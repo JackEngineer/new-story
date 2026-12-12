@@ -123,8 +123,11 @@ matrix('续读、追更、更新优先与完结荐读',async ({db,publish,page,c
   assert.ok(!(await newReader.locator('#followBook').isVisible()));
   await capture(newReader,'07-下一篇');
   await next.click();
+  // 两篇故事都有 article。等书签保存并跳转后，再核对新书正文。
+  await newReader.waitForURL(url=>url.pathname==='/'+second+'.html');
   await newReader.locator('article').first().waitFor();
   assert.equal(new URL(newReader.url()).pathname,'/'+second+'.html');
+  assert.equal(await newReader.locator('.text p').first().textContent(),'那年，只有一朵花在冬天开放。');
 }, {options});
 
 matrix('封面组从同一篇作品的封面与简介进入正文',async ({db,publish,page,capture})=>{
