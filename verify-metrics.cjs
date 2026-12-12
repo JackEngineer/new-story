@@ -45,10 +45,19 @@ matrix('拆信与有效阅读，排除自动定位、弹窗、后台和静止页
     delete document.visibilityState;
     document.dispatchEvent(new Event('visibilitychange'));
   });
-  const initialY=await p.evaluate(()=>scrollY);
+  // WebKit 可能先更新 scrollY，再派发 scroll。等阅读器处理完真实滚动才推进时钟。
+  await p.evaluate(()=>{
+    const start=scrollY;
+    window.readingScrolled=false;
+    addEventListener('scroll',function moved(){
+      if (scrollY<=start) return;
+      removeEventListener('scroll',moved);
+      window.readingScrolled=true;
+    });
+  });
   await p.mouse.move(210,500);
   await p.mouse.wheel(0,530);
-  await p.waitForFunction(y=>scrollY>y,initialY);
+  await p.waitForFunction(()=>window.readingScrolled);
   await later(p,1800);
   await capture(p,'measure-active');
   await later(p,54000);
