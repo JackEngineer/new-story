@@ -102,7 +102,10 @@ button:focus-visible, .home:focus-visible { outline: 2px solid var(--gold); outl
 }
 #tools.away:not(:focus-within) { visibility: hidden; transform: translateY(-100%); opacity: 0 }
 #brand { color: var(--bright); font: bold 21px var(--song); letter-spacing: .08em; flex: none; padding: 0 }
-#brand svg { color: var(--gold); width: 32px; height: 32px; stroke-width: 2 }
+#brand svg { width: 32px; height: 32px }
+#brand g { fill: var(--gold) }
+#brand .logo-page { fill: var(--bright) }
+#brand .logo-windows { fill: var(--bg) }
 h1 {
   min-width: 0;
   font: 15px var(--song);

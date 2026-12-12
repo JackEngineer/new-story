@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -47,6 +47,16 @@ async function fixture(t,origin,icp) {
 }
 const work = { title:'渡口</script>',author:'旅人',chapterTitle:'回信',intro:'海上的电波',cover:'harbor',
   consent:true,text:'被晨雾笼罩的港口。\n\n一个人放下了杯子。' };
+
+test('车站、车票、投稿和编辑室共用内嵌站标',async t=>{
+  const {get,editor} = await fixture(t);
+  const logo = (await readFile(new URL('./logo.svg',import.meta.url),'utf8')).trim();
+  for (const path of ['/','/ticket','/submit','/press']) {
+    const page = await (await get(path,path==='/press' ? editor : '')).text();
+    assert.ok(page.includes(logo),path);
+    assert.ok(!page.includes('<!--LOGO-->'),path);
+  }
+});
 
 test('站点可配置首页备案链接，未配置时不显示',async t=>{
   const site = await fixture(t,'https://story.example','鄂ICP备12345678号-1');

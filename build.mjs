@@ -56,11 +56,19 @@ export async function readChapter(file, index) {
   return parseChapter(markdown);
 }
 
+export async function readTemplate(name, root = projectDir) {
+  const template = await readFile(resolve(root, name), 'utf8');
+  if (!template.includes('<!--LOGO-->')) return template;
+  const logo = await readFile(resolve(root, 'logo.svg'), 'utf8');
+  return template.replace('<!--LOGO-->', () => logo.trim());
+}
+
 export async function readerAssets(root = projectDir) {
-  const [template, style, motion, worlds, scene, reader] = await Promise.all(
-    ['template.html', 'reader.css', 'motion.js', 'worlds.js', 'scene.js', 'reader.js']
+  const [template, style, motion, worlds, scene, reader] = await Promise.all([
+    readTemplate('template.html', root),
+    ...['reader.css', 'motion.js', 'worlds.js', 'scene.js', 'reader.js']
       .map(file => readFile(resolve(root, file), 'utf8')),
-  );
+  ]);
   return { template, style, scene: [motion, worlds, scene].join('\n'), reader };
 }
 

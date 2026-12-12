@@ -1,7 +1,7 @@
 import files, { lstat, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readChapter, readerAssets, renderBook, scriptJSON, within } from './build.mjs';
+import { readChapter, readerAssets, readTemplate, renderBook, scriptJSON, within } from './build.mjs';
 import { planScenes } from './cues.mjs';
 
 const file = fileURLToPath(import.meta.url);
@@ -78,9 +78,10 @@ function validateExtras({ stories, openings }) {
 }
 
 export async function homepage(books, extras, community) {
-  const [template, home, motion, station, covers, gallery, styles] = await Promise.all(
-    ['home.html', 'home.js', 'motion.js', 'station.js', 'covers.js', 'gallery.js', 'gallery.css'].map(asset),
-  );
+  const [template, home, motion, station, covers, gallery, styles] = await Promise.all([
+    readTemplate('home.html'),
+    ...['home.js', 'motion.js', 'station.js', 'covers.js', 'gallery.js', 'gallery.css'].map(asset),
+  ]);
   const data = { books, stories: extras.stories ?? [], openings: extras.openings ?? [], community };
   validateExtras(data);
   const coversAllowed = new Set(['mountain', 'harbor', 'city', 'train', 'clock', 'tide']);

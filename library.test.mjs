@@ -50,6 +50,17 @@ test('按书架明列的文件生成多书首页，更新只改变对应作品�
   assert.ok((await html('index')) !== index);
 });
 
+test('离线书架和阅读器直接内嵌同一份站标', async t => {
+  const { run, html } = await fixture(t);
+  await run();
+  const logo = (await readFile(new URL('./logo.svg', import.meta.url), 'utf8')).trim();
+  for (const name of ['index', 'isle']) {
+    const page = await html(name);
+    assert.ok(page.includes(logo), name);
+    assert.ok(!page.includes('<!--LOGO-->'), name);
+  }
+});
+
 test('选书试读只取开启的书的前两段，不改变正文章节', async t => {
   const { run, books, html, dir } = await fixture(t);
   await writeFile(join(dir, 'a.md'), '# 第一章 海上\n\n大雪纷飞。\n\n灯塔下的信。\n\n后面的秘密。');

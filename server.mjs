@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { openStore, Problem } from './store.mjs';
 import { defaultData, defaultPort, stationOrigin } from './access.mjs';
 import { homepage, privateShelf } from './library.mjs';
-import { readerAssets, renderBook } from './build.mjs';
+import { readerAssets, readTemplate, renderBook } from './build.mjs';
 
 const asset = name => readFile(new URL(name,import.meta.url),'utf8');
 const host = '127.0.0.1';
@@ -76,9 +76,9 @@ export async function createStation({dir=defaultData,shelf,origin,icp}={}) {
   }
   const filing = icp ? '<a class="filing" href="https://beian.miit.gov.cn/" rel="noreferrer" target="_blank">'+icp+'</a>' : '';
   const [assets, covers, writers, press, notes, style, personal, ticketPage] = await Promise.all([
-    readerAssets(), asset('covers.js'),asset('submit.html'),asset('press.html'),asset('notes.js'),asset('notes.css'),
+    readerAssets(), asset('covers.js'),readTemplate('submit.html'),readTemplate('press.html'),asset('notes.js'),asset('notes.css'),
     shelf ? privateShelf(shelf) : null,
-    asset('ticket.html'),
+    readTemplate('ticket.html'),
   ]);
   const liveReader = {...assets, reader:assets.reader+'\n'+notes,style:assets.style+'\n'+style};
   const withCovers = page => page.replace('/*COVERS*/',()=>covers);
