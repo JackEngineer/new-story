@@ -118,11 +118,11 @@ test('滚轮一次切换一本，选中封面随车站播放和暂停，暂停�
   await p.mouse.wheel(0, 42);
   await p.waitForFunction(() => document.querySelector('h1').innerText === '远行记1');
   const first = await frame();
-  await p.waitForTimeout(320);
-  assert.notEqual(await frame(), first);
+  // 像素动画会连续几帧停在同一格，等实际换帧再暂停。
+  await p.waitForFunction(previous => document.querySelector('.volume[data-side="0"] .jacket canvas').toDataURL() !== previous, first);
   await p.locator('#motion').click();
   const paused = await frame();
-  await p.waitForTimeout(320);
+  await p.waitForTimeout(650);
   assert.equal(await frame(), paused);
   await p.locator('#next').click();
   assert.equal(await p.locator('h1').innerText(), '远行记2');
