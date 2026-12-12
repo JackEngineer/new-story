@@ -61,7 +61,7 @@ function createGallery(books, stories, choose) {
     const length = chars.length
     if (length > 6 && length <= 10) chars.splice(length === 7 ? 4 : 5,0,'\n')
     title.textContent = chars.join('')
-    title.style.fontSize = (length > 14 ? 8 : length > 10 ? 10 : length === 6 ? 11.6 : length > 5 ? 13.4 : 14.5) + 'cqw'
+    title.style.fontSize = (length > 36 ? 5.6 : length > 24 ? 6.6 : length > 14 ? 8 : length > 10 ? 10 : length === 6 ? 11.6 : length > 5 ? 13.4 : 14.5) + 'cqw'
     node.querySelector('.sample b').textContent = item.heading
     node.querySelector('.sample').id = 'excerpt-' + i
     node.querySelector('.sample span').textContent = item.sample
@@ -204,21 +204,20 @@ function createGallery(books, stories, choose) {
     document.body.dataset.cover = item.cover
     const title = $('h1')
     title.textContent = item.title
-    title.classList.toggle('lengthy',Array.from(item.title).length > 10)
+    const length = Array.from(item.title).length
+    title.classList.toggle('lengthy',length > 10)
+    title.classList.toggle('extended',length > 24)
     $('.lede').textContent = item.intro
-    $('.kicker').textContent = item.book ? chapterCount(item.book) :
-      '短篇　·　约 ' + Math.max(1,Math.ceil(stories[item.short].text.join('').length / 400)) + ' 分钟'
     const start = $('#start'), alt = $('#chapters')
     const mark = item.book?.mark
-    const next = mark?.finished && mark.seenCount < item.book.count ? mark.seenCount+1 : 0
-    const label = next ? '读新章节' : mark?.chapter ? (mark.finished ? '再读一遍' : '继续阅读') : '读这本书'
-    start.innerHTML = (item.book ? label : '读这篇故事') + icon('right')
+    const next = item.book && unreadChapter(item.book)
+    $('.kicker').textContent = next ? item.book.author+'　·　有 '+(item.book.count-next+1)+' 章更新' :
+      mark?.chapter && !mark.finished ? item.book.author+'　·　上次读到第 '+mark.chapter+' 章' :
+      item.book ? chapterCount(item.book) :
+      '短篇　·　约 ' + Math.max(1,Math.ceil(stories[item.short].text.join('').length / 400)) + ' 分钟'
+    start.innerHTML = (item.book ? readLabel(item.book) : '读这篇故事') + icon('right')
     alt.innerHTML = item.book ? '章节目录' + icon('shelf') : '旅伴纸条' + icon('book')
-    start.onclick = () => {
-      if (mark?.finished) location.assign('./'+item.book.id+'.html#chapter-'+(next || 1))
-      else if (item.book) openBook(item.book)
-      else read(item.short)
-    }
+    start.onclick = () => item.book ? openBook(item.book) : read(item.short)
     alt.onclick = () => item.book ? openBook(item.book,true) : read(item.short,true)
     arrange()
     stops()

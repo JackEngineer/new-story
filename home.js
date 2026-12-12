@@ -11,7 +11,13 @@ const dialog=$('dialog'), page=$('.page')
 let view='novel', index=0
 let showLetter
 const chapterCount = book => (book.private?'私人预览':book.author || '长篇连载')+(book.complete?'　·　已完结，共 ':'　·　已更新 ')+book.count+' 章'
-const openBook = (book,toc=false) => location.assign('./'+book.id+'.html'+(toc?'#station-toc':'#station'))
+const unreadChapter = book => book.mark?.finished && book.mark.seenCount<book.count ? book.mark.seenCount+1 : 0
+const readLabel = book => unreadChapter(book) ? '读新章节' :
+  book.mark?.chapter ? (book.mark.finished ? '再读一遍' : '继续阅读') : '读这本书'
+function openBook(book,toc=false) {
+  const hash = toc ? '#station-toc' : book.mark?.finished ? '#chapter-'+(unreadChapter(book)||1) : '#station'
+  location.assign('./'+book.id+'.html'+hash)
+}
 const gallery=createGallery(books,stories,feature)
 function selectTab(mode,at,length){
   view=mode
@@ -166,6 +172,7 @@ document.addEventListener('keydown',e=>{
       e.preventDefault()
       return $('#unseal').click()
     }
+    if($('#another-letter')===null)return
   }
   if(view==='novel'){
     if(e.key==='Escape')gallery.close()
@@ -176,4 +183,4 @@ document.addEventListener('keydown',e=>{
   if(e.key==='ArrowLeft')home(view,index-1)
   if(e.key==='ArrowRight')home(view,index+1)
 })
-feature(gallery.last())
+if(!community || openings.length)feature(gallery.last())

@@ -1,9 +1,12 @@
 body[data-view=letter] #stage{display:grid;grid-template-columns:minmax(0,53fr) minmax(0,47fr);max-width:none;align-items:center;margin:0 0 9svh 1vw}
 body[data-view=letter] h1{font-size:clamp(28px,min(3.65vw,5.8svh),60px);line-height:1.46;text-wrap:balance;overflow-wrap:anywhere}
 body[data-view=letter] h1.long-line{font-size:clamp(24px,min(3.1vw,4.8svh),48px)}
-body[data-view=letter] :is(h1,.lede,.kicker){overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
-body[data-view=letter] .kicker{display:flex}
-body[data-view=letter] .lede{-webkit-line-clamp:2}
+body[data-view=letter] .shell{grid-template-columns:minmax(0,1fr)}
+body[data-view=letter] :is(h1,.lede,.kicker,details){overflow-wrap:anywhere;text-shadow:0 2px 6px #030b22,0 0 16px #061129}
+body[data-view=letter] details{max-width:32em;color:var(--gold);font-size:14px}
+body[data-view=letter] details p{color:var(--paper);line-height:1.7;margin:0 auto}
+body[data-view=letter] summary{cursor:pointer;line-height:44px}
+body[data-view=letter] summary:focus-visible{outline:2px solid var(--gold)}
 body[data-view=letter] .description{padding-right:3vw}
 body[data-view=letter] .veil{background:radial-gradient(ellipse 85% 80% at 25% 43%,#081631e0 4%,#08132b88 63%,transparent),linear-gradient(0deg,#051027dd,transparent 32%)}
 .mail{--width:min(32vw,49svh,490px);container-type:inline-size;position:relative;justify-self:center;width:var(--width);aspect-ratio:1.48;isolation:isolate;transform:rotate(-7deg);transition:transform .5s ease;outline-offset:12px}
@@ -27,6 +30,7 @@ body[data-view=letter] .veil{background:radial-gradient(ellipse 85% 80% at 25% 4
 .mail-no{position:absolute;z-index:3;bottom:11%;left:0;right:0;color:#80553b;font:600 3.2cqw var(--song);letter-spacing:.25em}
 .hidden-book{position:absolute;z-index:1;top:5%;left:31%;width:38%;aspect-ratio:2/3;background:#0b1930;box-shadow:1cqw 1cqw 2cqw #28142966;transition:transform .62s .26s cubic-bezier(.22,.86,.28,1.12)}
 .hidden-book strong{position:absolute;left:6%;right:6%;top:7%;height:40%;overflow:hidden;overflow-wrap:anywhere;text-wrap:balance;font:700 4.1cqw/1.3 var(--song);color:#ffedbb;text-shadow:0 2px 4px #030924;display:grid;align-content:center}
+.hidden-book strong.extended{font-size:2.7cqw}
 .hidden-book:after{content:"";position:absolute;inset:3%;border:1px solid #fbc470b3}
 .mail[aria-expanded=true] .hidden-book{transform:translateY(-60%) rotate(-9deg)}
 .mail[aria-expanded=true] .flap{z-index:0;transform:scaleY(-1);background:#d1a473}
@@ -36,15 +40,25 @@ body[data-view=letter] .veil{background:radial-gradient(ellipse 85% 80% at 25% 4
 @media(max-width:880px){body[data-view=letter] .choice{font-size:14px;padding-inline:15px;gap:12px;min-height:44px}}
 @media(max-width:700px) and (orientation:portrait),(max-width:540px),(max-width:850px) and (min-height:900px){
   body[data-view=letter] #stage{display:flex;flex-direction:column-reverse;gap:5svh;justify-content:center;margin:0;align-self:center}
-  body[data-view=letter] .veil{background:linear-gradient(0deg,#040e26e0,transparent 33%,#071432bf 45%,#071432ad 60%,transparent 78%)}
-  body[data-view=letter] #intro{text-align:center;margin:0}
+  body[data-view=letter] .veil{background:linear-gradient(0deg,#040e26e0,transparent 18%,#071432b8 33%,#071432cd 46%,#071432ad 60%,transparent 78%)}
+  body[data-view=letter] #intro{text-align:center;margin:0;max-width:100%}
+  body[data-view=letter] #stage:has(.opened){padding-top:min(10vw,7svh)}
+  body[data-view=letter] details{margin:auto;background:radial-gradient(ellipse 45% 80%,#071431ea 16%,transparent)}
   body[data-view=letter] .description{padding:0}
-  body[data-view=letter] h1,body[data-view=letter] h1.long-line{font-size:clamp(19px,min(5.85vw,3.5svh),36px);margin:10px 0;line-height:1.46;-webkit-line-clamp:3}
+  body[data-view=letter] h1,body[data-view=letter] h1.long-line{font-size:clamp(19px,min(5.85vw,3.5svh),36px);margin:10px 0;line-height:1.46}
   body[data-view=letter] .lede{font-size:14px}
   body[data-view=letter] :is(.choices,.kicker){justify-content:center}
   body[data-view=letter] .kicker:before{display:none}
   .mail{--width:min(60vw,32svh,350px)}
   .mail[aria-expanded=true]{transform:rotate(2deg) translateY(12%) scale(.86)}
+}
+@media(max-width:540px) and (max-height:740px){
+  body[data-view=letter] #stage:has(.extended){gap:2.2svh;padding-top:5svh}
+  body[data-view=letter] .extended + .mail{--width:min(40vw,22svh)}
+  body[data-view=letter] .extended h1{font-size:17px;line-height:1.35;margin:6px auto}
+  body[data-view=letter] .extended .lede{line-height:1.55;letter-spacing:.03em}
+  body[data-view=letter] .extended .kicker{line-height:1.6;letter-spacing:.06em}
+  body[data-view=letter] .extended .choices{margin-top:10px}
 }
 @media(max-height:500px) and (min-width:541px){
   body[data-view=letter] .shell{min-height:100svh}
@@ -52,7 +66,7 @@ body[data-view=letter] .veil{background:radial-gradient(ellipse 85% 80% at 25% 4
   body[data-view=letter] header{min-height:52px}
   body[data-view=letter] #stage{margin:0;align-self:center}
   .mail{--width:min(31vw,42svh)}
-  body[data-view=letter] h1,body[data-view=letter] h1.long-line{font-size:19px;margin:5px 0;line-height:1.45;-webkit-line-clamp:3}
+  body[data-view=letter] h1,body[data-view=letter] h1.long-line{font-size:19px;margin:5px 0;line-height:1.45}
   body[data-view=letter] .choices{margin-top:12px}
-  body[data-view=letter] .lede{display:none}
+  body[data-view=letter] .lede{font-size:13px;line-height:1.5}
 }

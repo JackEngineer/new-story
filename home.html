@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0d1830">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
-<title>新故事 · 今夜，你会在哪一站下车？</title>
+<title>新故事 · 今晚，读一个你原本不会遇见的故事。</title>
 <style>
 :root{color-scheme:dark;--paper:#fff2d6;--gold:#ffcf89;--edge:clamp(32px,6.3vw,130px);--song:"Songti SC","STSong","Noto Serif CJK SC",serif}
 *{box-sizing:border-box}
@@ -31,8 +31,9 @@ nav button[aria-pressed=true]:after{content:"";position:absolute;bottom:0;width:
 nav button:hover,.books:hover,.guest:hover,.turn:hover{color:var(--gold)}
 main{align-self:center;margin:0 0 6.8svh 2.1vw;max-width:min(690px,58vw)}
 #intro{animation:appear .55s both}
+[data-motion=off] #intro,[data-motion=off] dialog[open]{animation:none}
 @keyframes appear{from{opacity:0;transform:translateY(6px);filter:blur(5px)}to{opacity:1;transform:none;filter:none}}
-.kicker{display:flex;align-items:center;gap:14px;color:var(--gold);font-size:14px;letter-spacing:.17em;font-weight:500;min-height:28px}
+.kicker{display:flex;align-items:center;gap:14px;color:var(--gold);font-size:14px;letter-spacing:.17em;font-weight:500;min-height:28px;text-wrap:balance}
 .kicker:before{content:"";width:33px;height:1px;background:var(--gold)}
 h1{font:700 clamp(43px,min(4.65vw,7.2svh),86px)/1.4 var(--song);letter-spacing:.055em;margin:19px 0 16px;color:#fff6df;text-shadow:0 3px 24px #12244655}
 h1 span{display:block}

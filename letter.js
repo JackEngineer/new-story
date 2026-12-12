@@ -1,26 +1,32 @@
-// 已编排的短篇沿用原有分岔。站内上架作品只取读者已经能看到的首章试读。
+// 书架顺序独立于每日精选，保留离线短篇原有的分岔。
 ;(() => {
-  if (openings.length) return
-  const mail = gallery.items.filter(item => item.book?.preview && !item.book.private)
-  if (!mail.length) return
-  for (let i = mail.length - 1; i > 0; i--) {
-    const pick = Math.floor(Math.random() * (i + 1))
-    ;[mail[i], mail[pick]] = [mail[pick], mail[i]]
-  }
+  if (openings.length || !gallery.items.length) return
+  const catalog = new Map(gallery.items.filter(item=>item.book && !item.book.private).map(item=>[item.key,item]))
+  const mail = (community.letters || []).filter(letter=>catalog.has(letter.id) && letter.opening)
   const encounter = $('#encounter')
-  encounter.hidden = false
-  encounter.onclick = () => showLetter(view === 'letter' ? index + 1 : 0)
+  encounter.hidden = community.variant === 'A' || !mail.length
+  encounter.textContent = '今晚来信'
+  $('#long').before(encounter)
+  $('#long').textContent = '选故事'
+  encounter.onclick = () => showLetter(0)
 
-  function excerpt(item) {
-    const text = item.sample.split('\n')[0].trim() || item.intro
-    const line = text.match(/^.{10,}?[。！？!?][”」』]?/u)?.[0] ?? text
-    return [...line].length <= 39 ? line : [...line].slice(0,38).join('') + '…'
+  function event(event,bookId) {
+    window.dispatchEvent(new CustomEvent('storyevent',{detail:{event,bookId}}))
+  }
+  function impression(section,id) {
+    if (!section.isConnected) return
+    // 从回信打开的页面、后台标签页，在读者实际看到来信时再计入。
+    if (document.readyState==='loading') document.addEventListener('DOMContentLoaded',()=>impression(section,id),{once:true})
+    else if (document.hidden) document.addEventListener('visibilitychange',()=>impression(section,id),{once:true})
+    else if (dialog.open) dialog.addEventListener('close',()=>impression(section,id),{once:true})
+    else event('letter',id)
   }
   showLetter = at => {
+    const swap = view==='letter' && index!==at && mail.length>1
     selectTab('letter', at, mail.length)
     encounter.setAttribute('aria-pressed','true')
-    const item = mail[index], book = item.book
-    const sentence = excerpt(item)
+    const letter = mail[index], item = catalog.get(letter.id), book = item.book
+    const sentence = letter.opening
     const station = $('#stage')
     const active = station.contains(document.activeElement)
     document.body.dataset.cover = item.cover
@@ -48,22 +54,34 @@
     station.replaceChildren(section,envelope)
     const action = $('#unseal')
     const title = $('h1')
+    if (book.mark?.finished) $('.kicker').textContent = '重温读过的故事'
     title.textContent = sentence
     if ([...sentence].length > 23) title.className = 'long-line'
     function unseal() {
       if (envelope.getAttribute('aria-expanded')==='true') {
-        feature(gallery.items.indexOf(item))
         return openBook(book)
       }
       envelope.setAttribute('aria-expanded','true')
       envelope.setAttribute('aria-label','读《'+item.title+'》')
-      envelope.querySelector('strong').textContent = item.title
+      const coverTitle = envelope.querySelector('strong')
+      coverTitle.textContent = item.title
+      if (Array.from(item.title).length>20) coverTitle.className = 'extended'
       title.textContent = item.title
       title.classList.toggle('long-line',[...item.title].length>12)
       $('.kicker').textContent = chapterCount(book)
-      $('.lede').textContent = sentence
+      const continuation = letter.continuation && letter.continuation!==sentence ? letter.continuation : ''
+      $('.lede').textContent = continuation || letter.reason
       $('.lede').hidden = false
-      action.innerHTML = '读这本书'+icon('right')
+      if (continuation && letter.editorial && letter.reason!==continuation) {
+        const editorial = document.createElement('details')
+        editorial.innerHTML = '<summary>编辑推荐语</summary><p></p>'
+        editorial.querySelector('p').textContent = letter.reason
+        section.append(editorial)
+      }
+      action.innerHTML = readLabel(book)+icon('right')
+      section.classList.add('opened')
+      section.classList.toggle('extended',Array.from(item.title+book.author+$('.lede').textContent).length>68)
+      event('unseal',book.id)
       if (window.scenery?.active) window.dispatchEvent(new Event('storyturn'))
     }
     action.onclick = envelope.onclick = unseal
@@ -76,5 +94,19 @@
       $('.choices').append(next)
     }
     if (active) (document.getElementById('another-letter') || action).focus({preventScroll:true})
+    if (swap) event('swap',book.id)
+    impression(section,book.id)
   }
+
+  function tonight() {
+    const history = Array.from(catalog.values()).filter(item=>item.book.mark?.chapter)
+      .sort((a,b)=>b.book.mark.revision-a.book.mark.revision)
+    const updates = history.filter(item=>unreadChapter(item.book))
+    const current = updates.find(item=>item.book.mark.following) || updates[0] || history.find(item=>!item.book.mark.finished)
+    if (current) return feature(gallery.items.indexOf(current))
+    if (!encounter.hidden) return showLetter(0)
+    feature(mail.length ? gallery.items.indexOf(catalog.get(mail[0].id)) : gallery.last())
+  }
+  $('.brand').onclick = tonight
+  tonight()
 })()

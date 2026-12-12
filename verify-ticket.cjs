@@ -84,6 +84,7 @@ for (const engine of [chromium, webkit]) {
     for (const entry of ['/index.html', '/']) {
       const p = await page(1000);
       await p.goto(entry);
+      await p.locator('#long').click();
       const second = p.locator('.stop').nth(1);
       const title = (await second.innerText()).trim();
       await second.click();
@@ -123,6 +124,7 @@ for (const engine of [chromium, webkit]) {
       const id = submission.id;
       db.review('submissions', id, { action: 'approve' });
       await a.goto('/');
+      await a.locator('#long').click();
       await a.locator('#start').click();
       await a.locator('#saveBook').click();
       await a.locator('#saveBook[aria-pressed=true]').waitFor();

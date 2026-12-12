@@ -170,6 +170,7 @@ function renderEnd() {
   finishBook.hidden = !previewBar.hidden;
   finishBook.disabled = caughtUp();
   finishBook.textContent = caughtUp() ? (book.complete ? '已读完' : '已追平') : '标记读完';
+  get('#afterRead').hidden = !previewBar.hidden || !caughtUp();
 }
 
 function queueProgress(finish = false) {
@@ -238,38 +239,56 @@ if (ticket) {
   path.setAttribute('d', 'M6 4h12v17l-6-4-6 4Z');
   icon.append(path);
   shelf.append(icon);
-  let isSaved = stationMark?.saved === true;
-  function renderShelf() {
-    shelf.setAttribute('aria-pressed', isSaved);
-    shelf.setAttribute('aria-label', isSaved ? '取消收藏' : '收藏本书');
-    shelf.title = isSaved ? '取消收藏' : '收藏本书';
-  }
-  renderShelf();
-  shelf.onclick = async () => {
-    shelf.disabled = true;
-    const next = !isSaved;
-    let failure = '暂时无法保存收藏，请稍后再试';
-    try {
-      const response = await fetch(endpoint + '/shelf', {
-        method: 'POST', credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ticket: ticket.id, saved: next }),
-      });
-      const result = await response.json();
-      if (!response.ok || result?.ok !== true) {
-        if (typeof result?.error === 'string') failure = result.error;
-        throw new Error(failure);
-      }
-      isSaved = next;
-      renderShelf();
-      hint(isSaved ? '已收藏' : '已取消收藏');
-    } catch {
-      hint(failure);
-    } finally {
-      shelf.disabled = false;
-    }
-  };
   get('.actions').prepend(shelf);
+  function toggle(buttons, route, field, name) {
+    let active = stationMark?.[field] === true;
+    function render() {
+      const label = active ? '取消' + name : name === '收藏' ? '收藏本书' : '追更';
+      for (const button of buttons) {
+        button.setAttribute('aria-pressed', active);
+        button.setAttribute('aria-label', label);
+        button.title = label;
+        if (button !== shelf) button.textContent = active ? '已' + name : label;
+      }
+    }
+    async function change() {
+      for (const button of buttons) button.disabled = true;
+      let failure = '暂时无法保存' + name + '，请稍后再试';
+      try {
+        const response = await fetch(endpoint + route, {
+          method: 'POST', credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ticket: ticket.id, [field]: !active }),
+        });
+        const result = await response.json();
+        if (!response.ok || result?.ok !== true) {
+          if (typeof result?.error === 'string') failure = result.error;
+          throw new Error(failure);
+        }
+        active = !active;
+        render();
+        hint((active ? '已' : '已取消') + name);
+      } catch {
+        hint(failure);
+      } finally {
+        for (const button of buttons) button.disabled = false;
+      }
+    }
+    for (const button of buttons) button.onclick = change;
+    render();
+  }
+  toggle([shelf, get('#endSave')], '/shelf', 'saved', '收藏');
+  if (!book.complete) {
+    get('#followBook').hidden = false;
+    toggle([get('#followBook')], '/follow', 'following', '追更');
+  } else if (book.nextStory) {
+    const next = get('#nextStory');
+    next.href = './' + encodeURIComponent(book.nextStory.id) + '.html#station';
+    next.firstElementChild.after(element('strong', '《' + book.nextStory.title + '》 · ' + book.nextStory.author));
+    next.querySelector('span').textContent = book.nextStory.reason;
+    next.addEventListener('click', leaveReader);
+    next.hidden = false;
+  }
 }
 
 function change(property, value) {

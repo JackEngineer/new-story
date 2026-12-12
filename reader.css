@@ -218,6 +218,17 @@ footer { padding: 0 0 16vh; text-align: center; color: var(--muted); font: 16px 
 footer button { color: var(--gold); border: 1px solid var(--line); padding: 0 24px; font: 14px var(--sans) }
 #finishBook { margin-inline-start: 14px; padding-inline: 14px }
 #finishBook:disabled { border-color: transparent; opacity: 1; cursor: default }
+#afterRead { margin: 18px auto 0; padding: 0 18px; max-width: 35em }
+#followBook { background: var(--gold); color: var(--panel); margin-right: 8px }
+#followBook[aria-pressed=true] { color: var(--gold); background: transparent }
+#nextStory { display: grid; gap: 7px; padding: 22px 0; border-block: 1px solid var(--line); margin-bottom: 18px; color: var(--bright); line-height: 1.6; overflow-wrap: anywhere; text-decoration: none }
+#nextStory strong { font-size: 1.25em }
+#nextStory small { color: var(--gold); font-family: var(--sans) }
+#nextStory span { color: var(--text); letter-spacing: .04em }
+#nextStory:hover strong { color: var(--gold) }
+#nextStory:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px }
+.end-actions:has(.notes-end) { margin-top: 14px; gap: 6px 20px }
+.end-actions:has(.notes-end) :is(button,.home) { font-size: 14px; border-color: transparent; padding: 0; letter-spacing: 0 }
 #previewBar {
   position: fixed;
   z-index: 2;
