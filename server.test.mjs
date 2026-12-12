@@ -3,15 +3,30 @@ import { test } from 'node:test';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { request } from 'node:http';
 import { createStation } from './server.mjs';
 import { openStore } from './store.mjs';
 
-async function fixture(t) {
+function httpFetch(url,options={}) {
+  return new Promise((done,reject)=>{
+    const req = request(url,options,res=>{
+      const chunks = [];
+      res.on('data',chunk=>chunks.push(chunk));
+      res.on('error',reject);
+      res.on('end',()=>done(new Response(Buffer.concat(chunks),{status:res.statusCode,headers:res.headers})));
+    });
+    req.on('error',reject);
+    req.end(options.body);
+  });
+}
+
+async function fixture(t,origin,icp) {
   const dir = await mkdtemp(join(tmpdir(),'station-site-'));
   await writeFile(join(dir,'private.md'),'# 第一章 只在抽屉\n\n我的未发表私稿。');
   const shelf = join(dir,'shelf.json');
   await writeFile(shelf,JSON.stringify({books:[{id:'own',title:'抽屉里的手稿',chapters:['private.md']}]}));
-  const server = await createStation({dir,shelf});
+  const server = await createStation({dir,icp,...(origin ? {origin} : {shelf})});
   const db = openStore(dir);
   await new Promise(done => server.listen(0,'127.0.0.1',done));
   t.after(async () => {
@@ -20,9 +35,11 @@ async function fixture(t) {
     await rm(dir,{ recursive:true,force:true });
   });
   const base = 'http://127.0.0.1:' + server.address().port;
-  const get = (path,cookie='')=>fetch(base+path,{ headers:{cookie} });
-  const post = (path,data,cookie='',headers={}) => fetch(base+path,{
-    method:'POST',body:JSON.stringify(data),headers:{cookie,'Content-Type':'application/json',origin:base,...headers},
+  const siteFetch = origin ? httpFetch : fetch;
+  const headers = origin ? {host:new URL(origin).host} : {};
+  const get = (path,cookie='')=>siteFetch(base+path,{ headers:{cookie,...headers} });
+  const post = (path,data,cookie='',headers={}) => siteFetch(base+path,{
+    method:'POST',body:JSON.stringify(data),headers:{cookie,'Content-Type':'application/json',host:origin ? new URL(origin).host : new URL(base).host,origin:origin || base,...headers},
   });
   const session = async response => (await response).headers.get('set-cookie').split(';')[0];
   const editor = await session(post('/api/session',{ticket:db.ticket()}));
@@ -30,6 +47,80 @@ async function fixture(t) {
 }
 const work = { title:'渡口</script>',author:'旅人',chapterTitle:'回信',intro:'海上的电波',cover:'harbor',
   consent:true,text:'被晨雾笼罩的港口。\n\n一个人放下了杯子。' };
+
+test('站点可配置首页备案链接，未配置时不显示',async t=>{
+  const site = await fixture(t,'https://story.example','鄂ICP备12345678号-1');
+  const local = await fixture(t);
+  assert.match(await (await site.get('/')).text(),/href="https:\/\/beian\.miit\.gov\.cn\/"[^>]*>鄂ICP备12345678号-1<\/a>/);
+  assert.doesNotMatch(await (await local.get('/')).text(),/beian\.miit\.gov\.cn/);
+  await assert.rejects(createStation({icp:'<script>bad()</script>'}),{status:400});
+});
+
+test('HTTPS 站点使用固定域名、Secure 主机会话，忽略代理头且拒绝跨站请求',async t=>{
+  const origin = 'https://story.example';
+  const {get,post,base,editor,db,session} = await fixture(t,origin);
+  const requestPage = headers => httpFetch(base+'/',{headers});
+  assert.equal((await get('/')).status,200);
+  assert.equal((await requestPage({})).status,404);
+  assert.equal((await requestPage({host:'invalid.example','x-forwarded-host':'story.example','x-forwarded-proto':'https'})).status,404);
+  assert.equal((await requestPage({host:'story.example:443'})).status,404);
+  assert.equal((await requestPage({host:'story.example',origin:'https://invalid.example'})).status,403);
+  assert.equal((await requestPage({host:'story.example','x-forwarded-host':'invalid.example','x-forwarded-proto':'http',forwarded:'host=invalid.example;proto=http'})).status,200);
+  const duplicateHost = await new Promise((done,reject)=>{
+    const req = request(base,{headers:['Host','story.example','Host','invalid.example']},res=>{
+      res.resume(); res.on('end',()=>done(res.statusCode));
+    });
+    req.on('error',reject); req.end();
+  });
+  assert.equal(duplicateHost,404);
+  assert.match(editor,/^__Host-station_editor=/);
+  const login = await post('/api/session',{ticket:db.ticket()});
+  assert.match(login.headers.get('set-cookie'),/^__Host-station_editor=[\w-]+; Path=\/; HttpOnly; SameSite=Strict; Max-Age=43200; Secure$/);
+  const writerPage = await get('/submit');
+  assert.match(writerPage.headers.get('set-cookie'),/^__Host-station_writer=[\w-]+; Path=\/; HttpOnly; SameSite=Strict; Max-Age=31536000; Secure$/);
+  const writer = await session(get('/submit'));
+  assert.equal((await post('/api/submissions',work,writer)).status,201);
+  assert.equal((await get('/api/press',editor)).status,200);
+  assert.equal((await post('/api/logout',{},editor,{origin:base,'x-forwarded-proto':'https'})).status,403);
+  assert.equal((await post('/api/logout',{},editor,{origin:''})).status,403);
+  const logout = await post('/api/logout',{},editor);
+  assert.match(logout.headers.get('set-cookie'),/^__Host-station_editor=; Path=\/; HttpOnly; SameSite=Strict; Max-Age=0; Secure$/);
+  const agent = db.issueAgent('域名旅伴');
+  const {id} = db.submit('sample',work);
+  db.review('submissions',id,{action:'approve'});
+  const note = {chapter:1,paragraph:1,text:'海风吹过书页。'};
+  const agentHeaders = {host:'story.example','Content-Type':'application/json',authorization:'Bearer '+agent};
+  assert.equal((await httpFetch(base+'/api/books/'+id+'/notes',{method:'POST',headers:agentHeaders,body:JSON.stringify(note)})).status,201);
+  assert.equal((await httpFetch(base+'/api/books/'+id+'/notes',{method:'POST',headers:{...agentHeaders,origin:'https://invalid.example'},body:JSON.stringify(note)})).status,403);
+});
+
+test('拒绝非单一 HTTPS origin 和线上私人书架配置',async t=>{
+  const dir = await mkdtemp(join(tmpdir(),'station-origin-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  for (const origin of ['', 'http://story.example', 'https://story.example/path',
+    'https://story.example?x=1', 'https://story.example#x',
+    'https://name:secret@story.example', 'https://story.example https://invalid.example']) {
+    await assert.rejects(createStation({dir,origin}),{status:400},origin);
+  }
+  await assert.rejects(createStation({dir,origin:'https://story.example',shelf:'/not-read/shelf.json'}),{status:400});
+});
+
+test('管理命令按 STORY_ORIGIN 生成编辑链接且错误配置不会签发凭证',async t=>{
+  const dir = await mkdtemp(join(tmpdir(),'station-access-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const env = {...process.env,STORY_DATA:dir,STORY_PORT:'4367'};
+  delete env.STORY_SHELF;
+  delete env.STORY_ORIGIN;
+  const run = additions => execFileSync(process.execPath,['access.mjs','editor'],{env:{...env,...additions},encoding:'utf8'});
+  assert.match(run({}),/http:\/\/127\.0\.0\.1:4367\/enter#[\w-]{43}/);
+  assert.match(run({STORY_ORIGIN:'https://story.example'}),/https:\/\/story\.example\/enter#[\w-]{43}/);
+  for (const additions of [{STORY_ORIGIN:'http://story.example'},
+    {STORY_ORIGIN:'https://story.example',STORY_SHELF:'/not-read/shelf.json'}]) {
+    const result = spawnSync(process.execPath,['access.mjs','editor'],{env:{...env,...additions},encoding:'utf8'});
+    assert.equal(result.status,1);
+    assert.doesNotMatch(result.stdout,/enter#/);
+  }
+});
 
 test('只有编辑能在站内预览私人书，私稿不进入 Agent 目录、留言或静态资源',async t=>{
   const {get,post,editor} = await fixture(t);

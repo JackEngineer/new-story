@@ -158,6 +158,9 @@ footer[hidden]{display:flex!important;visibility:hidden}
 nav{gap:9px;margin-right:6px}nav button{font-size:12px}.brand{font-size:16px}.brand svg{width:24px}
 }
 /*GALLERY*/
+.filing{position:absolute;bottom:max(4px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);white-space:nowrap;font:12px/18px sans-serif;color:#a9b5cc;text-decoration:none}
+.filing:hover{color:var(--paper)}
+body .shell:has(.filing) footer{padding-bottom:max(26px,4.5svh,calc(22px + env(safe-area-inset-bottom)))}
 </style>
 </head>
 <body>
@@ -182,6 +185,7 @@ nav{gap:9px;margin-right:6px}nav button{font-size:12px}.brand{font-size:16px}.br
 <div id="route" role="group" aria-label="按书名选书"></div>
 <button class="guest" id="guest"></button>
 </footer>
+<!--FILING-->
 <button id="motion" aria-label="暂停背景"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 9v6m4-6v6"/></svg></button>
 <button data-scene="moon">点亮月旁的星图</button>
 <button data-scene="sky">划过一颗流星</button>

@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openStore, Problem } from './store.mjs';
-import { defaultData, defaultPort } from './access.mjs';
+import { defaultData, defaultPort, stationOrigin } from './access.mjs';
 import { homepage, privateShelf } from './library.mjs';
 import { readerAssets, renderBook } from './build.mjs';
 
@@ -65,11 +65,16 @@ function cookie(req,name) {
   const value = pair?.slice(name.length+1);
   return /^[a-zA-Z0-9_-]{43}$/.test(value || '') ? value : '';
 }
-function setCookie(res,name,value,seconds) {
-  res.setHeader('Set-Cookie',name+'='+value+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+seconds);
+function setCookie(res,name,value,seconds,secure) {
+  res.setHeader('Set-Cookie',name+'='+value+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+seconds+(secure ? '; Secure' : ''));
 }
 
-export async function createStation({dir=defaultData,shelf}={}) {
+export async function createStation({dir=defaultData,shelf,origin,icp}={}) {
+  const publicOrigin = stationOrigin(origin,shelf);
+  if (icp!==undefined && (typeof icp!=='string' || !/^[\u4e00-\u9fff]ICP备\d{6,12}号(?:-\d+)?$/.test(icp))) {
+    throw new Problem(400,'请检查 STORY_ICP 备案号。');
+  }
+  const filing = icp ? '<a class="filing" href="https://beian.miit.gov.cn/" rel="noreferrer" target="_blank">'+icp+'</a>' : '';
   const [assets, covers, writers, press, notes, style, personal, ticketPage] = await Promise.all([
     readerAssets(), asset('covers.js'),asset('submit.html'),asset('press.html'),asset('notes.js'),asset('notes.css'),
     shelf ? privateShelf(shelf) : null,
@@ -92,22 +97,23 @@ export async function createStation({dir=defaultData,shelf}={}) {
     const json = (data,status=200) => send(status,'application/json',JSON.stringify(data));
     try {
       const port = server.address().port;
-      const authority = host + ':' + port;
-      const origin = 'http://' + authority;
-      if (req.headers.host!==authority || !req.url.startsWith('/') || req.url.startsWith('//')) throw notFound();
+      const origin = publicOrigin || 'http://' + host + ':' + port;
+      const authority = new URL(origin).host;
+      if (req.headersDistinct.host?.length!==1 || req.headers.host!==authority || !req.url.startsWith('/') || req.url.startsWith('//')) throw notFound();
+      if (publicOrigin && req.headers.origin!==undefined && req.headers.origin!==origin) throw new Problem(403,'请在本站操作。');
       const {pathname:path,searchParams} = new URL(req.url,origin);
       // 不同本机站点共用一个主机名。浏览器不会根据端口隔离 Cookie。
-      const editorKey = 'station_editor_' + port;
-      const writerKey = 'station_writer_' + port;
+      const editorKey = publicOrigin ? '__Host-station_editor' : 'station_editor_' + port;
+      const writerKey = publicOrigin ? '__Host-station_writer' : 'station_writer_' + port;
       const session = cookie(req,editorKey);
       const editor = db.isEditor(session);
-      const requireEditor = () => { if(!editor) throw new Problem(403,'请用本机的编辑入口打开编辑室。'); };
+      const requireEditor = () => { if(!editor) throw new Problem(403,'请用编辑入口打开编辑室。'); };
       const raw = cookie(req,writerKey);
       let identity;
       const writer = () => {
         if (!identity) {
           identity = db.passes.identify(raw);
-          if (identity.cookie!==raw) setCookie(res,writerKey,identity.cookie,31536000);
+          if (identity.cookie!==raw) setCookie(res,writerKey,identity.cookie,31536000,publicOrigin);
         }
         return identity.owner;
       };
@@ -135,7 +141,8 @@ export async function createStation({dir=defaultData,shelf}={}) {
             const marks = new Map(db.passes.profile(writer()).books.map(mark=>[mark.id,mark]));
             for (const book of books) if (marks.has(book.id)) book.mark = marks.get(book.id);
           }
-          return html(sameSite(await homepage(books,privateView?.extras || {},{editor})));
+          const page = await homepage(books,privateView?.extras || {},{editor});
+          return html(sameSite(page.replace('<!--FILING-->',filing)));
         }
         if (path==='/enter') return html(entry);
         if (path==='/ticket') return html(withCovers(ticketPage));
@@ -178,12 +185,12 @@ export async function createStation({dir=defaultData,shelf}={}) {
       if (!agent && req.headers.origin!==origin) throw new Problem(403,'请在本站操作。');
       const data = await body(req);
       if (path==='/api/session') {
-        setCookie(res,editorKey,db.login(data.ticket),43200);
+        setCookie(res,editorKey,db.login(data.ticket),43200,publicOrigin);
         return json({ok:true});
       }
       if (path==='/api/logout') {
         db.logout(session);
-        setCookie(res,editorKey,'',0);
+        setCookie(res,editorKey,'',0,publicOrigin);
         return json({ok:true});
       }
       if (path.startsWith('/api/ticket/')) {
@@ -191,10 +198,10 @@ export async function createStation({dir=defaultData,shelf}={}) {
         if (path==='/api/ticket/issue') return json(db.passes.issue(owner,data.confirm,raw));
         if (path==='/api/ticket/restore') {
           const login = db.passes.restore(raw,data.code);
-          setCookie(res,writerKey,login.cookie,31536000);
+          setCookie(res,writerKey,login.cookie,31536000,publicOrigin);
         } else if (path==='/api/ticket/logout') {
           db.passes.logout(raw);
-          setCookie(res,writerKey,'',0);
+          setCookie(res,writerKey,'',0,publicOrigin);
         } else throw notFound();
         return json({ok:true});
       }
@@ -231,12 +238,13 @@ if (resolve(process.argv[1] || '')===fileURLToPath(import.meta.url)) {
   process.umask(0o077);
   try {
     const port = Number(process.env.STORY_PORT || defaultPort);
-    const station = await createStation({dir:process.env.STORY_DATA,shelf:process.env.STORY_SHELF});
+    const station = await createStation({dir:process.env.STORY_DATA,shelf:process.env.STORY_SHELF,
+      origin:process.env.STORY_ORIGIN,icp:process.env.STORY_ICP});
     station.on('error',e=>{console.error('车站未启动，请检查端口。',e.code);process.exitCode=1;});
-    station.listen(port,host,()=>console.log('新故事已开站  http://'+host+':'+station.address().port+'/'));
+    station.listen(port,host,()=>console.log('新故事已开站  '+(process.env.STORY_ORIGIN || 'http://'+host+':'+station.address().port)+'/'));
     for (const signal of ['SIGTERM','SIGINT']) process.once(signal,()=>station.close());
   } catch(e) {
-    console.error('启动失败，请检查本机书架与数据目录。',e.code || e.name);
+    console.error('启动失败，请检查站点配置、书架与数据目录。',e instanceof Problem ? e.message : e.code || e.name);
     process.exitCode=1;
   }
 }
