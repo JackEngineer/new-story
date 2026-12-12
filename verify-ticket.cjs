@@ -412,3 +412,19 @@ test('多个标签页同时阅读，旧版书签不能覆盖新记录', async t 
   assert.ok(Math.abs((await other.locator('.text p').nth(11).boundingBox()).y) < 3);
   assert.equal((await profile(p)).books[0].block, 12);
 });
+
+test('快速返回车站时，先等刚打开的书签落库再读取首页',async t=>{
+  const {db,page}=await visit(t);
+  const {id}=db.submit('example',sample);
+  db.review('submissions',id,{action:'approve'});
+  const p=await page(390);
+  await p.route('**/progress',async route=>{
+    await new Promise(done=>setTimeout(done,380));
+    await route.continue().catch(()=>{});
+  });
+  await p.goto('/'+id+'.html#station');
+  await p.locator('a.home').first().click();
+  await p.waitForURL('**/index.html');
+  assert.equal(await p.locator('#stage h1').innerText(),sample.title);
+  assert.match(await p.locator('#start').innerText(),/继续阅读/);
+});

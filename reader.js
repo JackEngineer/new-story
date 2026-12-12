@@ -159,7 +159,7 @@ window.readingState = {
 };
 let dirtyProgress = false;
 let progressTimer;
-let postingProgress = false;
+let postingProgress = null;
 let leaving = false;
 let observedY = 0;
 let failedSync = false;
@@ -187,12 +187,18 @@ function queueProgress(finish = false) {
 }
 finishBook.onclick = () => { queueProgress(true); update(); };
 
-async function flushProgress(keepalive = false) {
+function flushProgress(keepalive = false) {
   clearTimeout(progressTimer);
-  if (!ticket || !dirtyProgress || (postingProgress && !keepalive)) return;
-  const mark = recordedMark;
+  if (!ticket) return;
+  if (postingProgress || !dirtyProgress) return postingProgress;
   dirtyProgress = false;
-  postingProgress = true;
+  postingProgress = saveProgress(recordedMark,keepalive).finally(() => {
+    postingProgress = null;
+    if (dirtyProgress) return flushProgress(leaving);
+  });
+  return postingProgress;
+}
+async function saveProgress(mark,keepalive) {
   // 退出时页面可能早于网络响应被销毁。已写到服务端的记录会凭新修订号自动失效。
   if (keepalive) {
     try { storage?.setItem(pendingKey, JSON.stringify({ revision, mark })); } catch {}
@@ -211,21 +217,29 @@ async function flushProgress(keepalive = false) {
     }
     revision = result.revision;
     failedSync = false;
-    try { storage?.removeItem(pendingKey); } catch {}
+    try {
+      if (dirtyProgress) storage?.setItem(pendingKey,JSON.stringify({revision,mark:recordedMark}));
+      else storage?.removeItem(pendingKey);
+    } catch {}
   } catch {
     failedSync = true;
     try { storage?.setItem(pendingKey,JSON.stringify({revision,mark})); } catch {}
     hint('暂时无法同步阅读进度');
-  } finally {
-    postingProgress = false;
-    if (recordedMark !== mark && dirtyProgress) flushProgress(leaving);
   }
 }
 
-function leaveReader() {
+function leaveReader(event) {
+  const link = event?.type === 'click' && event.currentTarget;
+  if (link && (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) return;
   leaving = true;
   remember();
-  flushProgress(true);
+  const sync = flushProgress(true);
+  // 先让刚写下的书签可被下一页读取。网络不通时保留本地记录，不能困住读者。
+  if (sync && link) {
+    event.preventDefault();
+    Promise.race([sync, new Promise(resolve => setTimeout(resolve, 1400))])
+      .then(() => location.assign(link.href));
+  }
 }
 
 if (ticket) {
