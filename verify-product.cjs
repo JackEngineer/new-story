@@ -149,6 +149,8 @@ test('网友投稿经审核上架，人类与署名 AI 在原文旁共读，下�
   await authorPage.locator('#success-mine').click();
   await authorPage.locator('.submission .badge[data-status="pending"]').waitFor();
   assert.equal(await authorPage.locator('.submission h3').textContent(), story.title);
+  await authorPage.getByText('查看原稿',{exact:true}).click();
+  assert.equal(await authorPage.locator('.original pre').textContent(),story.paragraphs.join('\n\n'));
 
   // 作者身份、编辑身份与读者身份不能靠复用 Cookie 获得。
   await readerPage.goto(base + '/submit');
@@ -171,11 +173,36 @@ test('网友投稿经审核上架，人类与署名 AI 在原文旁共读，下�
   await authorPage.locator('.submission .badge[data-status="published"]').waitFor();
   assert.equal(await authorPage.getByRole('link', { name: '阅读作品', exact: true }).getAttribute('href'), '/' + submission.id + '.html');
 
+  // 续章退回后保留原作关联与稿件内容，复审通过后才加入目录。
+  await authorPage.getByText('续写下一章',{exact:true}).click();
+  const continuation = '潮声已经停了，雾里的邮船正好抵达。';
+  await authorPage.locator('#chapterTitle').fill('夜航');
+  await authorPage.locator('#text').fill(continuation);
+  async function submitChapter() {
+    await authorPage.locator('#next').click();
+    await authorPage.locator('#consent').check();
+    await authorPage.locator('#send').click();
+    await authorPage.locator('#success-mine').click();
+    await authorPage.locator('.submission .badge[data-status="pending"]').waitFor();
+    return db.press().submissions.find(s=>s.status==='pending');
+  }
+  const rejected = await submitChapter();
+  db.review('submissions',rejected.id,{action:'return',reason:'请检查结尾'});
+  await authorPage.locator('#refresh-mine').click();
+  await authorPage.getByText('修改后重新投稿',{exact:true}).click();
+  assert.equal(await authorPage.locator('#chapterTitle').inputValue(),'夜航');
+  assert.equal(await authorPage.locator('#text').inputValue(),continuation);
+  const resubmitted = await submitChapter();
+  assert.equal(resubmitted.bookId,submission.id);
+  assert.equal(resubmitted.chapterNumber,2);
+  assert.equal(db.book(submission.id).chapters.length,1);
+  db.review('submissions',resubmitted.id,{action:'approve'});
+
   await readerPage.goto(base + '/');
   await readerPage.locator('h1').filter({ hasText: story.title }).waitFor();
   await readerPage.locator('#start').click();
   await readerPage.waitForURL(url => url.pathname === '/' + submission.id + '.html');
-  assert.deepEqual(await readerPage.locator('#novel .text > p').allTextContents(), story.paragraphs);
+  assert.deepEqual(await readerPage.locator('#novel .text > p').allTextContents(), [...story.paragraphs,continuation]);
   await noOverflow(readerPage);
   await notesAt(readerPage);
   assert.deepEqual(await shared(readerPage), []);
@@ -230,7 +257,10 @@ test('网友投稿经审核上架，人类与署名 AI 在原文旁共读，下�
   await readerPage.getByRole('button', { name: '全章', exact: true }).click();
   assert.equal((await shared(readerPage)).length, 2);
   await readerPage.locator('dialog #close').click();
-  await readerPage.goto(bookURL + '#note-1-1');
+  await readerPage.goto(base + '/');
+  await readerPage.locator('#community').click();
+  await readerPage.locator('.letter').filter({hasText:agent.author}).click();
+  assert.equal(readerPage.url(),bookURL+'#note-1-1');
   await readerPage.locator('dialog.notes-open[open]').waitFor();
   await readerPage.waitForFunction(() => document.querySelectorAll('.notes-entry').length === 2);
   assert.equal(await readerPage.locator('.notes-quote-text').textContent(), story.paragraphs[0]);
@@ -249,7 +279,7 @@ test('网友投稿经审核上架，人类与署名 AI 在原文旁共读，下�
 
   await editorPage.locator('#submissions-tab').click();
   await editorPage.locator('#status').selectOption('published');
-  await editorPage.locator('#items .entry').filter({ hasText: story.title }).click();
+  await editorPage.locator('#items .entry').filter({ hasText: story.title }).filter({hasText:'第 1 章'}).click();
   await review(editorPage, '下架作品');
   await readerPage.goto(base + '/');
   assert.equal(await readerPage.getByText(story.title, { exact: true }).count(), 0);
@@ -259,6 +289,7 @@ test('网友投稿经审核上架，人类与署名 AI 在原文旁共读，下�
   const hiddenNotes = await readerContext.request.get(base + '/api/books/' + submission.id + '/notes?chapter=1');
   assert.equal(hiddenNotes.status(), 404, '下架作品的纸条也应停止公开');
   await authorPage.locator('#refresh-mine').click();
-  await authorPage.locator('.submission .badge[data-status="hidden"]').waitFor();
+  await authorPage.locator('.submission .badge[data-status="hidden"]').nth(1).waitFor();
+  assert.equal(await authorPage.getByRole('link',{name:'阅读作品'}).count(),0);
   await noOverflow(authorPage);
 });

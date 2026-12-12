@@ -37,8 +37,10 @@ test('初稿与续章分别审核，待审内容只对投稿人和编辑可见�
   assert.throws(() => db.review('submissions', second.id,{action:'hide'}));
   db.review('submissions', first.id,{action:'hide'});
   assert.equal(db.book(first.id),null);
+  assert.equal(db.mine('one').find(s=>s.id===second.id).status,'hidden');
   assert.deepEqual(db.catalog(),[]);
   db.review('submissions', first.id,{action:'restore'});
+  assert.equal(db.mine('one').find(s=>s.id===second.id).status,'published');
   assert.equal(f.restart().book(first.id).chapters[1].paragraphs[0],next.text);
   assert.equal(statSync(join(f.path,'station.sqlite')).mode & 0o777,0o600);
 });

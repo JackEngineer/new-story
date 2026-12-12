@@ -13,6 +13,9 @@
 @media(max-width:720px){.wrap{padding:0 20px}header{min-height:76px}.brand{font-size:21px;gap:8px}.brand svg{width:28px;height:28px}header nav{gap:19px}header nav a{display:none}.heading{padding:22px 0 28px;display:block}.heading h1{font-size:30px}.heading p{font-size:14px}.ticket{display:none}.workspace{grid-template-columns:1fr;min-height:0}.bookside{display:none}.editor{padding:25px 22px}.steps{margin-bottom:28px;padding-bottom:22px;gap:8px}.steps button{gap:7px;font-size:12px}.steps li{gap:5px}.steps b{width:25px;height:25px}.fields{grid-template-columns:1fr;gap:20px}.panel h2{font-size:25px;margin-bottom:22px}.covers{gap:8px}.cover-option span{font-size:10px}.editor-bottom{align-items:center;flex-wrap:wrap;row-gap:14px}.saved{max-width:130px;font-size:10px}.primary,.secondary{padding:10px 14px;gap:8px}.actions{gap:8px}textarea#text{min-height:350px;font-size:17px}.collection{padding:25px 22px}.collection h2{font-size:25px}.collection-top{padding-bottom:20px}.submission{gap:15px;grid-template-columns:48px minmax(0,1fr)}.submission canvas{width:48px;height:72px}.submission h3{font-size:19px}.item-head{gap:9px}.badge{font-size:10px;padding:2px 6px}.page-footer{font-size:11px;padding-bottom:24px}.reading .prose{max-height:450px}.reading .prose p{font-size:17px}.notice{gap:8px}.success{padding:45px 20px}}
 @media(max-width:390px){.wrap{padding:0 14px}.editor{padding:22px 17px}.covers{gap:5px}.saved{max-width:100%;width:100%}.editor-bottom .actions{width:100%;justify-content:space-between}.steps button{gap:6px}.steps li:not(:last-child):after{margin-left:0}.page-footer{gap:9px}.collection{padding:22px 17px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+.original{margin:12px 0;color:#624a37}
+.original summary{cursor:pointer;font-size:14px;min-height:32px}
+.original pre{font:17px/1.9 var(--song,serif);white-space:pre-wrap;overflow-wrap:anywhere;max-height:52svh;overflow:auto;padding:12px 16px;background:#fff9ed;border-left:2px solid #bf9152}
 </style>
 </head>
 <body>
@@ -158,7 +161,11 @@ function begin(item,continuation) {
   writing(); clearDraft(); reset();
   for (const key of fields) $(key).value = typeof item[key] === 'string' ? item[key].slice(0,$(key).maxLength) : '';
   const cover = coverChoices.find(c => c.id === item.cover)?.id || 'train'; document.querySelector('input[name="cover"][value="' + cover + '"]').checked = true;
-  if (continuation) { $('chapterTitle').value = ''; $('text').value = ''; mode(item.bookId || item.id); reached = 1; }
+  if (continuation) {
+    if (item.chapterNumber === 1) { $('chapterTitle').value = ''; $('text').value = ''; }
+    mode(item.bookId || item.id);
+    reached = 1;
+  }
   repaint(); saveDraft(); showStep(continuation ? 1 : 0);
 }
 function renderMine() {
@@ -170,6 +177,9 @@ function renderMine() {
     const label = item.chapterNumber > 1 ? '第 ' + item.chapterNumber + ' 章 · ' + item.chapterTitle : item.chapterTitle;
     content.append(create('p',label + (dateText(item.createdAt) ? '　·　' + dateText(item.createdAt) : '')));
     if (item.reason && (item.status === 'returned' || item.status === 'hidden')) content.append(create('p',String(item.reason),'reason'));
+    const original = create('details',undefined,'original');
+    original.append(create('summary','查看原稿'),create('pre',item.text));
+    content.append(original);
     const actions = create('div',undefined,'item-actions');
     if (item.status === 'pending') actions.append(act('撤回投稿',() => {
       if (content.querySelector('.withdraw-confirm')) return;
@@ -177,7 +187,10 @@ function renderMine() {
       const yes = act('确认撤回',async () => { yes.disabled = true; cancel.disabled = true; $('mine-message').textContent = ''; try { const result = await request('/api/submissions/' + item.id + '/withdraw',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}); if (!validSubmission(result?.submission) || result.submission.status !== 'withdrawn') throw new Error('回复未能确认撤回，请刷新后查看。'); mine = mine.map(row => row.id === item.id ? result.submission : row); renderMine(); } catch (error) { $('mine-message').textContent = error.message; yes.disabled = false; cancel.disabled = false; } });
       const cancel = act('保留投稿',() => confirm.remove()); confirm.append(yes,cancel); content.append(confirm); yes.focus();
     }));
-    if (item.status === 'returned' || item.status === 'withdrawn') actions.append(act('修改后重新投稿',() => begin(item,Number(item.chapterNumber) > 1)));
+    const canRevise = item.chapterNumber === 1 || item.chapterNumber > item.chapterCount;
+    if (canRevise && (item.status === 'returned' || item.status === 'withdrawn')) {
+      actions.append(act('修改后重新投稿',() => begin(item,Number(item.chapterNumber) > 1)));
+    }
     if (item.status === 'published') { const target = validId(item.bookId) ? item.bookId : item.id; const link = create('a','阅读作品'); link.href = '/' + target + '.html'; actions.append(link); }
     const isRoot = item.status === 'published' && (item.chapterNumber === 1 || item.bookId === item.id);
     const hasPendingChapter = mine.some(row => row.status === 'pending' && row.bookId === (item.bookId || item.id) && Number(row.chapterNumber) > 1);

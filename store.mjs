@@ -140,7 +140,9 @@ export function openStore(dir) {
       ensure(active(item.bookId),'请先恢复原书。',409);
     }
     if (table==='notes') run('UPDATE notes SET status=? WHERE id=?',to,id);
-    else {
+    else if (action==='hide' || action==='restore') {
+      run('UPDATE submissions SET status=?,updatedAt=? WHERE bookId=? AND status=?',to,now(),id,from);
+    } else {
       const feedback = action==='return' ? field(reason,'退回原因',300,1,true) : '';
       run('UPDATE submissions SET status=?,reason=?,updatedAt=? WHERE id=?',to,feedback,now(),id);
     }
