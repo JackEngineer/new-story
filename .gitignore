@@ -15,6 +15,7 @@
 !/verify-reader.cjs
 !/verify-station.cjs
 !/worlds.js
+!/covers.js
 !/home.html
 !/home.js
 !/library.mjs
