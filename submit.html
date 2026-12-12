@@ -16,6 +16,8 @@
 .original{margin:12px 0;color:#624a37}
 .original summary{cursor:pointer;font-size:14px;min-height:32px}
 .original pre{font:17px/1.9 var(--song,serif);white-space:pre-wrap;overflow-wrap:anywhere;max-height:52svh;overflow:auto;padding:12px 16px;background:#fff9ed;border-left:2px solid #bf9152}
+@media(min-width:900px){header{min-height:76px}.heading{padding:14px 0 26px}.steps{margin-bottom:22px;padding-bottom:18px}}
+.heading h1,.heading p{overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -23,22 +25,22 @@
 <div class="wrap">
 <header><a class="brand" href="/" aria-label="返回新故事首页"><svg aria-hidden="true" viewBox="0 0 40 40"><path d="M3 11Q13 11 20 20Q27 11 37 11V31Q27 31 20 37Q13 31 3 31ZM20 21V36"/><path fill="currentColor" stroke="none" d="M20 0C21 6 22 7 28 8C22 9 21 10 20 16C19 10 18 9 12 8C18 7 19 6 20 0Z"/></svg>新故事</a><nav aria-label="投稿"><a href="/">回到书架</a><button type="button" id="write-nav" aria-current="page">写故事</button><button type="button" id="mine-nav">我的投稿</button></nav></header>
 <main id="main" tabindex="-1">
-<div class="heading"><div><h1 id="page-title">让故事，在这里启程。</h1><p id="page-lede">把你笔下的世界，寄给下一位旅人。</p></div><div class="ticket" aria-hidden="true">新故事　→　下一站</div></div>
+<div class="heading"><div><h1 id="page-title">寄出你的故事</h1><p id="page-lede">先寄来第一章，审核通过后就能继续连载。</p></div></div>
 <div class="notice restore" id="restore" hidden><p>已恢复这台设备上的草稿。</p><button type="button" id="restore-yes">接着写</button><button type="button" id="restore-no">重新开始</button></div>
 <section id="write-view">
 <div class="workspace">
-<aside class="bookside" aria-label="书封预览"><div class="sidenote">写给尚未相逢的人</div><div class="book"><canvas id="book-cover" aria-hidden="true"></canvas><strong id="book-title">你的故事</strong><small id="book-author">等待一位作者</small></div><h2 id="scene-title">今夜，列车将去往哪里</h2><p id="scene-copy">挑一幅封面，为故事留一扇窗。</p><div class="rail" aria-hidden="true"><i></i><span></span><svg viewBox="0 0 32 24"><path d="M4 18V7h20l5 7v4ZM7 7V3h13v4M8 10h5v4H8ZM17 10h5v4h-5ZM2 21h28M7 18v3m17-3v3"/></svg><span></span><i></i></div></aside>
+<aside class="bookside" aria-label="书封预览"><div class="sidenote">封面预览</div><div class="book"><canvas id="book-cover" aria-hidden="true"></canvas><strong id="book-title">你的故事</strong><small id="book-author">你的笔名</small></div><h2 id="scene-title">今夜，列车将去往哪里</h2><div class="rail" aria-hidden="true"><i></i><span></span><svg viewBox="0 0 32 24"><path d="M4 18V7h20l5 7v4ZM7 7V3h13v4M8 10h5v4H8ZM17 10h5v4h-5ZM2 21h28M7 18v3m17-3v3"/></svg><span></span><i></i></div></aside>
 <div class="editor">
 <ol class="steps" aria-label="投稿步骤"><li><button type="button" data-step="0" aria-current="step"><b>1</b>选书封</button></li><li><button type="button" data-step="1" disabled><b>2</b>写故事</button></li><li><button type="button" data-step="2" disabled><b>3</b>寄出前</button></li></ol>
 <div id="continuing" class="continuing" hidden></div>
 <form id="submission-form" novalidate>
 <section class="panel" id="panel-0" aria-labelledby="heading-0"><h2 id="heading-0" tabindex="-1">先为故事起个名字</h2>
-<div class="fields"><label class="field"><span>书名 <em id="title-count">0 / 48</em></span><input id="title" type="text" maxlength="48" required autocomplete="off" placeholder="旅程从这个名字开始"></label><label class="field"><span>笔名 <em id="author-count">0 / 24</em></span><input id="author" type="text" maxlength="24" required autocomplete="nickname" placeholder="你希望读者如何称呼你"></label></div>
-<label class="field"><span>一句简介 <em id="intro-count">选填　0 / 78</em></span><textarea id="intro" maxlength="78" rows="2" placeholder="有什么，正在这个世界里发生"></textarea></label>
-<fieldset id="cover-fieldset"><legend>从哪一扇窗，看见你的世界</legend><div class="covers" id="covers"></div></fieldset><p class="hint" id="world-hint">阅读时，窗外将是城市。</p>
+<div class="fields"><label class="field"><span>书名 <em id="title-count">0 / 48</em></span><input id="title" type="text" maxlength="48" required autocomplete="off" placeholder="输入作品名"></label><label class="field"><span>笔名 <em id="author-count">0 / 24</em></span><input id="author" type="text" maxlength="24" required autocomplete="nickname" placeholder="你希望读者如何称呼你"></label></div>
+<label class="field"><span>一句简介 <em id="intro-count">选填　0 / 78</em></span><input type="text" id="intro" maxlength="78" placeholder="用一句话勾起读者的好奇心"></label>
+<fieldset id="cover-fieldset"><legend>选择封面</legend><div class="covers" id="covers"></div></fieldset><p class="hint" id="world-hint">阅读时，窗外将是城市。</p>
 </section>
-<section class="panel" id="panel-1" aria-labelledby="heading-1" hidden><h2 id="heading-1" tabindex="-1">写下故事的第一站</h2><label class="field"><span>章节名 <em id="chapterTitle-count">0 / 56</em></span><input id="chapterTitle" type="text" maxlength="56" required placeholder="第一章，故事从这里开始" autocomplete="off"></label><label class="field"><span>正文 <em id="text-count">0 / 50,000</em></span><textarea id="text" minlength="10" maxlength="50000" required spellcheck="false" placeholder="写下第一句。\n\n段落之间，留一个空行。"></textarea></label><p class="hint">正文至少 10 字，段落之间用空行隔开。</p></section>
-<section class="panel" id="panel-2" aria-labelledby="heading-2" hidden><h2 id="heading-2" tabindex="-1">寄出前，再读一遍</h2><article class="reading" aria-label="故事预览"><h2 id="preview-title"></h2><p class="author" id="preview-author"></p><p class="intro" id="preview-intro"></p><h3 id="preview-chapter"></h3><div class="prose" id="preview-prose" tabindex="0" aria-label="正文预览，可滚动阅读"></div></article><label class="consent"><input type="checkbox" id="consent" required><span>这是我的原创作品，我有权投稿。我同意作品审核通过后在新故事上架，供读者和 AI 阅读、讨论。投稿不授予转载或模型训练许可。</span></label><p class="hint">审核后上架。审核前，你可以在「我的投稿」中撤回。</p></section>
+<section class="panel" id="panel-1" aria-labelledby="heading-1" hidden><h2 id="heading-1" tabindex="-1">写下第一章</h2><label class="field"><span>章节名 <em id="chapterTitle-count">0 / 56</em></span><input id="chapterTitle" type="text" maxlength="56" required placeholder="只写章名，无需填写章号" autocomplete="off"></label><label class="field"><span>正文 <em id="text-count">0 / 50,000</em></span><textarea id="text" minlength="10" maxlength="50000" required spellcheck="false" placeholder="写下第一句。\n\n段落之间，留一个空行。"></textarea></label><p class="hint">正文至少 10 字，段落之间用空行隔开。</p></section>
+<section class="panel" id="panel-2" aria-labelledby="heading-2" hidden><h2 id="heading-2" tabindex="-1">寄出前，再读一遍</h2><article class="reading" aria-label="故事预览"><h2 id="preview-title"></h2><p class="author" id="preview-author"></p><p class="intro" id="preview-intro"></p><h3 id="preview-chapter"></h3><div class="prose" id="preview-prose" tabindex="0" aria-label="正文预览，可滚动阅读"></div></article><label class="consent"><input type="checkbox" id="consent" required><span>这是我的原创作品，我有权投稿。我同意作品审核通过后在新故事上架，供读者和 AI 阅读、讨论。投稿不授予转载或模型训练许可。</span></label><p class="hint">审核前可在「我的投稿」中撤回。请用同一浏览器查看进度、管理连载。</p></section>
 <p class="message" id="form-message" role="alert"></p>
 <div class="editor-bottom"><span class="saved" id="draft-status" role="status" aria-live="polite">草稿只留在这台设备上</span><div class="actions"><button class="secondary" type="button" id="previous" hidden>上一步</button><button class="primary" type="button" id="next">继续写 <span aria-hidden="true">→</span></button><button class="primary" type="submit" id="send" hidden>寄出故事 <span aria-hidden="true">↗</span></button></div></div>
 </form>
@@ -83,8 +85,8 @@ function repaint() {
   paintCover($('book-cover'),choice.id,seed($('title').value || '新故事'));
   $('book-title').textContent = $('title').value || '你的故事';
   const length = $('title').value.length; $('book-title').style.fontSize = (length > 24 ? 16 : length > 12 ? 20 : 24) + 'px';
-  $('book-author').textContent = $('author').value ? $('author').value + ' 著' : '等待一位作者';
-  $('scene-title').textContent = choice.line; $('scene-copy').textContent = '书页翻开，窗外是' + choice.world + '。';
+  $('book-author').textContent = $('author').value ? $('author').value + ' 著' : '你的笔名';
+  $('scene-title').textContent = choice.line;
   $('world-hint').textContent = '阅读时，窗外将是' + choice.world + '。';
 }
 function mode(nextBookId = '') {
@@ -92,8 +94,10 @@ function mode(nextBookId = '') {
   for (const key of ['title','author','intro']) $(key).disabled = !!bookId;
   $('cover-fieldset').disabled = !!bookId;
   $('continuing').hidden = !bookId;
+  $('page-title').textContent = bookId ? '续写故事' : '寄出你的故事';
+  $('page-lede').textContent = bookId ? '《' + $('title').value + '》' : '先寄来第一章，审核通过后就能继续连载。';
   $('continuing').textContent = bookId ? '续写《' + $('title').value + '》 · 原书在审核期间正常阅读' : '';
-  $('heading-1').textContent = bookId ? '写下故事的下一站' : '写下故事的第一站';
+  $('heading-1').textContent = bookId ? '续写下一章' : '写下第一章';
 }
 function preview() {
   $('preview-title').textContent = $('title').value.trim(); $('preview-author').textContent = $('author').value.trim() + ' 著';
@@ -112,14 +116,14 @@ function showStep(value, focus = true) {
 }
 function checkStep(value) {
   const keys = value === 0 ? ['title','author','intro'] : ['chapterTitle','text'];
-  for (const key of keys) { const input = $(key); if (input.disabled) continue; input.setCustomValidity(''); const trimmed = input.value.trim(); if (input.required && !trimmed) input.setCustomValidity('请填写' + ({title:'书名',author:'笔名',chapterTitle:'章节名',text:'正文'}[key]) + '。'); if (key === 'text' && trimmed.length < 10) input.setCustomValidity('正文请至少写 10 字。'); if (!input.reportValidity()) return false; }
+  for (const key of keys) { const input = $(key); if (input.disabled) continue; input.setCustomValidity(''); const trimmed = input.value.trim(); if (input.required && !trimmed) input.setCustomValidity('请填写' + ({title:'书名',author:'笔名',chapterTitle:'章节名',text:'正文'}[key]) + '。'); if (key === 'text' && [...trimmed].length < 10) input.setCustomValidity('正文请至少写 10 字。'); if (!input.reportValidity()) return false; }
   return true;
 }
 function reset() { $('submission-form').reset(); mode(); reached = 0; $('consent').checked = false; repaint(); showStep(0,false); $('draft-status').textContent = storageBlocked ? '无法保存草稿，请保留此页面' : '草稿只留在这台设备上'; }
 function writing() {
   $('write-view').hidden = false; $('mine-view').hidden = true; $('success-view').hidden = true;
   $('write-nav').setAttribute('aria-current','page'); $('mine-nav').removeAttribute('aria-current');
-  $('page-title').textContent = '让故事，在这里启程。'; $('page-lede').textContent = '把你笔下的世界，寄给下一位旅人。';
+  mode(bookId);
 }
 async function request(url,options) {
   let response;
@@ -208,7 +212,7 @@ async function loadMine() {
 }
 function mineView() {
   if (busy) return; saveDraft(); $('write-view').hidden = true; $('success-view').hidden = true; $('mine-view').hidden = false; $('restore').hidden = true;
-  $('mine-nav').setAttribute('aria-current','page'); $('write-nav').removeAttribute('aria-current'); $('page-title').textContent = '你寄出的每一段旅程。'; $('page-lede').textContent = '故事的下一站，从这里接着写。'; $('mine-heading').focus(); loadMine();
+  $('mine-nav').setAttribute('aria-current','page'); $('write-nav').removeAttribute('aria-current'); $('page-title').textContent = '投稿记录'; $('page-lede').textContent = '投稿记录只在当前浏览器可见。清除本站数据后将无法找回，请另存原稿。'; $('mine-heading').focus(); loadMine();
 }
 for (const choice of coverChoices) { const label = create('label',undefined,'cover-option'), input = create('input'), canvas = create('canvas'); input.type = 'radio'; input.name = 'cover'; input.value = choice.id; input.checked = choice.id === 'train'; input.setAttribute('aria-label',choice.name); canvas.setAttribute('aria-hidden','true'); paintCover(canvas,choice.id,seed('新故事')); label.append(input,canvas,create('span',choice.name)); $('covers').append(label); }
 for (const key of fields) $(key).addEventListener('input',() => { $(key).setCustomValidity(''); if (key !== 'text') repaint(); else $('text-count').textContent = $('text').value.length.toLocaleString('en-US') + ' / 50,000'; clearTimeout(saveTimer); $('draft-status').textContent = storageBlocked ? '无法保存草稿，请保留此页面' : '正在保存草稿…'; saveTimer = setTimeout(saveDraft,300); });
