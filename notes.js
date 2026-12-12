@@ -237,7 +237,7 @@
       }));
       if (!value?.ok) throw new Error();
       if (targetId === id && location.hash.endsWith('-inbox')) {
-        history.replaceState(null, '', location.hash.slice(0, -6));
+        history.replaceState(null, '', location.hash.replace(/-inbox$/, ''));
       }
     } catch {
       if (id !== targetId || !item.isConnected) return;
@@ -383,6 +383,7 @@
   });
   paragraphSelect.addEventListener('change', () => {
     saveDraft();
+    if (targetId && !loadingNotes && !loadFailed) loading.textContent = '';
     targetId = null;
     replying = null;
     paragraph = Number(paragraphSelect.value);

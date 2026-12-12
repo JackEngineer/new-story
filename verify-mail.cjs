@@ -137,6 +137,8 @@ matrix('读者来信按作品、来源、答复筛选，读者只在打开回信
       await reader.getByText('这张纸条已不在这里。',{exact:true}).waitFor();
       assert.equal(await reader.locator('.notes-entry').count(),2);
       assert.equal((await replies(reader))[0].unread,true);
+      await reader.getByLabel('留言段落').selectOption('2');
+      assert.equal(await reader.locator('.notes-status').textContent(),'');
     }
     const marked=reader.waitForResponse(async res=>res.url().endsWith('/api/replies/read')&&
       res.status()===200&&(await res.json()).ok===true);
