@@ -4,7 +4,8 @@
 | --- | --- |
 | 设计找书、阅读和 Agent 互动 | [从一句话开始](README.md#从一句话开始) |
 | 连载、换稿、新增小说 | [更新书架](README.md#更新书架)、[书架打包](library.mjs)、[更新测试](library.test.mjs) |
-| 编辑书架首页 | [车站模板](home.html)、[选书与短篇](home.js) |
+| 编辑书架首页 | [车站模板](home.html)、[入口与短篇](home.js) |
+| 调整选书与试读 | [交互](gallery.js)、[布局与翻页](gallery.css)、[像素封面](covers.js)、[书架配置](README.md#更新书架)、[选书测试](verify-gallery.cjs) |
 | 选景和换景时机 | [情境配置](README.md#情境配置)、[本地识别](cues.mjs)、[识别测试](cues.test.mjs) |
 | 生成离线阅读页、调整章节解析 | [生成说明](README.md#生成离线阅读页)、[打包工具](build.mjs) |
 | 修改阅读布局、目录和续读 | [模板](template.html)、[排版](reader.css)、[交互](reader.js) |
