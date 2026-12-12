@@ -114,12 +114,15 @@ export function createSelections({db,one,all,run,atomic,field,ensure,paragraphs,
     next(day,id,marks) {
       const current = one('SELECT owner,author FROM submissions WHERE id=?',id);
       const rows = ranked(day,marks).filter(b=>b.id!==id && !b.read);
-      const choice = rows.find(b=>b.owner!==current.owner && b.author!==current.author) || rows[0];
+      const different = rows.find(b=>b.owner!==current.owner &&
+        b.author.normalize('NFKC').trim()!==current.author.normalize('NFKC').trim());
+      const choice = different || rows[0];
       if (!choice) return null;
       const {title,author,pick} = choice;
-      const reason = pick?.reason || (choice.owner!==current.owner && author!==current.author
-        ? '换一位作者，读读'+author+'的第一章。' : '这篇你还没有读过。');
-      return {id:choice.id,title,author,reason};
+      const next = {id:choice.id,title,author};
+      if (pick?.reason) return {...next,reason:pick.reason};
+      const {opening}=excerpt(paragraphs(choice.text),pick?.opening || choice.opening);
+      return {...next,reason:different?'换一位作者':'还没读过',opening};
     },
   };
 }

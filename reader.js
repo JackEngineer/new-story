@@ -299,7 +299,8 @@ if (ticket) {
     const next = get('#nextStory');
     next.href = './' + encodeURIComponent(book.nextStory.id) + '.html#station';
     next.firstElementChild.after(element('strong', '《' + book.nextStory.title + '》 · ' + book.nextStory.author));
-    next.querySelector('span').textContent = book.nextStory.reason;
+    if (book.nextStory.opening) next.firstElementChild.textContent += ' · ' + book.nextStory.reason;
+    next.querySelector('span').textContent = book.nextStory.opening || book.nextStory.reason;
     next.addEventListener('click', leaveReader);
     next.hidden = false;
   }

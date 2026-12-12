@@ -120,6 +120,7 @@ matrix('续读、追更、更新优先与完结荐读',async ({db,publish,page,c
   await next.scrollIntoViewIfNeeded();
   assert.match(await next.innerText(),/午夜的温室/);
   assert.match(await next.innerText(),/枫叶/);
+  assert.equal(await next.locator('span').textContent(),'那年，只有一朵花在冬天开放。');
   assert.ok(!(await newReader.locator('#followBook').isVisible()));
   await capture(newReader,'07-下一篇');
   await next.click();

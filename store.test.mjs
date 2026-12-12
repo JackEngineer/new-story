@@ -122,3 +122,25 @@ test('每日自动精选按日轮换，已有主推不随新稿漂移，编辑�
   assert.equal(f.db.selections.next(today,a,[{id:b,chapter:1}]).title,'后来');
   assert.ok(!JSON.stringify(letter(today)).includes('owner'));
 });
+
+test('书末优先推荐不同作者，用原文承接，没有推荐语时沿用作者选句',t=>{
+  const {db}=setup(t);
+  const day='2026-12-13';
+  function publish(owner,author,title,opening='') {
+    const {id}=db.submit(owner,{...draft,author,title,opening});
+    db.review('submissions',id,{action:'approve'});
+    return id;
+  }
+  const current=publish('a','云','夜渡');
+  const same=publish('a','云','海峡');
+  const other=publish('b','汐','雾港','等船靠岸，海面起雾了。');
+  const next=()=>db.selections.next(day,current,[]);
+  assert.equal(next().id,other);
+  assert.equal(next().opening,'等船靠岸，海面起雾了。');
+  assert.match(next().reason,/换一位作者/);
+  db.selections.schedule(day,{date:day,bookId:other,opening:'第一行从灯塔开始。',reason:'看灯塔怎样引出一场大雾。'});
+  assert.equal(next().reason,'看灯塔怎样引出一场大雾。');
+  assert.equal(next().opening,undefined);
+  assert.equal(db.selections.next(day,current,[{id:other,chapter:1}]).id,same);
+  assert.equal(db.selections.next(day,current,[{id:other,chapter:1},{id:same,chapter:1}]),null);
+});
