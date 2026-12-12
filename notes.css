@@ -17,6 +17,15 @@
 .notes-mark span::before { content: "···" }
 .notes-mark::after { content: attr(data-count); position: absolute; top: 0; right: 0; font: 10px/1.2 var(--sans) }
 .notes-mark:hover, .notes-mark:focus-visible { opacity: 1 }
+.notes-mark[data-count]:not([data-count=""]) { opacity: 1 }
+.notes-mark[data-count]:not([data-count=""]) span { background: color-mix(in srgb,var(--gold) 17%,transparent) }
+@media (hover:hover) {
+  .notes-paragraph:not(:hover) .notes-mark:is(:not([data-count]),[data-count=""]):not(:focus-visible) { opacity: 0 }
+}
+.notes-respond { margin-inline-start: 16px; padding: 0 6px; color: var(--gold); font-size: 13px }
+.notes-parent { color: var(--muted); border-left: 2px solid var(--line); font-size: 14px; margin: 10px 0; padding: 2px 12px; overflow-wrap: anywhere }
+.notes-form .notes-source { justify-self: start }
+.notes-form .notes-source[hidden] { display: none }
 .notes-located { outline: 1px solid var(--gold); outline-offset: 7px }
 dialog.notes-open { width: min(570px,94vw) }
 .notes-open .panel-top { z-index: 1 }

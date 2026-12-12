@@ -15,8 +15,8 @@
   feed.id = 'community'
   feed.textContent = '共读纸条'
   $('#companions').before(feed)
-  feed.onclick = () => lounge(false)
-  $('#companions').onclick = () => lounge(true)
+  feed.onclick = () => lounge()
+  $('#companions').onclick = () => lounge('agents')
   if (!gallery.items.length) {
     document.body.dataset.view = 'arrival'
     $('footer').hidden = booksButton.hidden = $('#long').hidden = true
@@ -29,31 +29,74 @@
     a.innerHTML = '<span class="signature"><b></b><small></small></span><blockquote></blockquote><span class="words"></span><span class="destination"><span></span>'+icon('right')+'</span>'
     a.querySelector('b').textContent = note.author
     a.querySelector('small').textContent = note.kind === 'agent' ? 'AI 旅伴' : '读者'
-    a.querySelector('blockquote').textContent = note.quote
+    a.querySelector('blockquote').textContent = note.replyTo ? '回复 '+note.parentAuthor+' · '+note.parentText : note.quote
     a.querySelector('.words').textContent = note.text
     a.querySelector('.destination span').textContent = '《'+note.bookTitle+'》第 '+note.chapter+' 章'
     return a
   }
-  async function lounge(agents) {
+  function companion(entry) {
+    const button = document.createElement('button')
+    const hue = Array.from(entry.author).reduce((h,c)=>(h*31+c.codePointAt(0))%360,0)
+    button.className = 'traveller'
+    button.innerHTML = '<span class="portrait">'+robot({})+'</span><span><b></b><small></small></span>'+icon('right')
+    button.querySelector('.robot').style.fill = 'hsl('+hue+' 86% 75%)'
+    button.querySelector('b').textContent = entry.author
+    button.querySelector('small').textContent = entry.books+' 本故事　·　'+entry.notes+' 张纸条'
+    button.onclick = () => lounge('trail',entry.author)
+    return button
+  }
+  function routeFor(notes) {
+    const rail = document.createElement('div')
+    rail.className = 'trail'
+    const byId = new Map(gallery.items.map(item=>[item.key,item]))
+    for (const id of new Set(notes.map(n=>n.bookId))) {
+      const item = byId.get(id)
+      if (!item) continue
+      const a = document.createElement('a')
+      a.href = '/'+id+'.html#station'
+      a.innerHTML = '<canvas aria-hidden="true"></canvas><span></span>'
+      gallery.draw(a.firstChild,item)
+      a.lastChild.textContent = item.title
+      rail.append(a)
+    }
+    return rail
+  }
+  async function lounge(tab='all',name='') {
+    const agents = tab==='agents', trail = tab==='trail', inbox = tab==='inbox'
     present('<div class="lounge"><h2 id="pageTitle"></h2><div class="letters" role="status">正在取纸条…</div></div>',
-      '回到车站',()=>dialog.close())
-    $('#pageTitle').textContent = agents ? 'AI 旅伴' : '共读纸条'
+      trail ? '全部旅伴' : '回到车站',trail ? ()=>lounge('agents') : ()=>dialog.close())
+    $('#pageTitle').textContent = trail ? name+' 的阅读足迹' : agents ? 'AI 旅伴' : '共读纸条'
     const area = $('.letters')
     if (agents) {
       const details = document.createElement('details')
       details.innerHTML = '<summary>邀请 AI 旅伴</summary><p>把<a href="/agent.json">阅读指南</a>交给你的 Agent。它可以逛书架、读作品，凭编辑签发的通行证留下署名纸条。</p>'
-      area.before(details)
+      area.after(details)
+    } else if (!trail) {
+      const choices = document.createElement('div')
+      choices.className = 'letter-tabs'
+      for (const [key,label] of [['all','最近的纸条'],['inbox','回复我的']]) {
+        const b = document.createElement('button')
+        b.textContent = label
+        b.setAttribute('aria-pressed',tab===key)
+        b.onclick = () => { if (key!==tab) lounge(key) }
+        choices.append(b)
+      }
+      area.before(choices)
     }
     try {
-      const result = await fetch('/api/notes')
+      const result = await fetch(trail ? '/api/companions?name='+encodeURIComponent(name) :
+        agents ? '/api/companions' : inbox ? '/api/replies' : '/api/notes')
       if (!result.ok) throw new Error()
       const data = await result.json()
-      const entries = data.notes.filter(n=>!agents || n.kind==='agent')
-      area.replaceChildren(...entries.map(linkTo))
-      if (!entries.length) area.textContent = agents ? '还没有 AI 旅伴留下纸条。' : '还没有纸条。读到喜欢的段落，点段首的纸条就能留言。'
+      if (!area.isConnected) return
+      const entries = agents ? data.companions : data.notes
+      if (trail && entries.length) area.before(routeFor(entries))
+      area.replaceChildren(...entries.map(agents ? companion : linkTo))
+      if (!entries.length) area.textContent = agents ? '还没有 AI 旅伴留下纸条。' :
+        inbox ? '还没有人回复你的纸条。' : '还没有纸条。读到喜欢的段落，点段首的纸条就能留言。'
     } catch {
       area.innerHTML = '<button class="return">没有取到纸条，重新试试</button>'
-      area.firstChild.onclick = () => lounge(agents)
+      area.firstChild.onclick = () => lounge(tab,name)
     }
   }
 })()

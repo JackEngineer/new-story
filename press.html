@@ -194,6 +194,7 @@
     } else {
       body.append(node('p','byline',locationLabel(item)));
       if (item.quote) body.append(node('blockquote','quote',text(item.quote)));
+      if (item.replyTo) body.append(node('p','byline','回复 '+text(item.parentAuthor)),node('blockquote','quote',text(item.parentText)));
       body.append(node('p','note-text',text(item.text)));
     }
     const actions = node('div','actions');

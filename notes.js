@@ -83,7 +83,9 @@
   feedback.setAttribute('role', 'status');
   const failure = make('p', '', 'notes-error');
   failure.setAttribute('role', 'alert');
-  form.append(composeTitle, field('笔名', author), field('留言', text), counter, instruction, send, feedback, failure);
+  const cancelReply = button('取消回复', 'notes-source');
+  cancelReply.hidden = true;
+  form.append(composeTitle, cancelReply, field('笔名', author), field('留言', text), counter, instruction, send, feedback, failure);
   panel.append(filters, quote, tabs, loading, retry, list, form);
   modal.append(panel);
 
@@ -94,14 +96,17 @@
   let loadingNotes = false;
   let loadFailed = false;
   let sending = false;
+  let replying;
   let previous;
   let request;
   let requestNumber = 0;
   const markers = [];
   const drafts = new Map();
-  const draftKey = () => chapter + ':' + paragraph;
+  const draftKey = () => chapter + ':' + paragraph + ':' + (replying?.id || '');
   const saveDraft = () => drafts.set(draftKey(), { author: author.value, text: text.value });
   function restoreDraft() {
+    composeTitle.textContent = replying ? '回复 ' + replying.author : '写下这一段的想法';
+    cancelReply.hidden = !replying;
     const draft = drafts.get(draftKey());
     if (draft) author.value = draft.author;
     text.value = draft?.text ?? '';
@@ -109,6 +114,18 @@
     feedback.textContent = '';
     failure.textContent = '';
   }
+  function reply(note) {
+    if (sending) return;
+    saveDraft();
+    replying = note;
+    if (note && paragraph !== note.paragraph) {
+      paragraph = note.paragraph;
+      chooseParagraph();
+    }
+    restoreDraft();
+    (author.value ? text : author).focus();
+  }
+  cancelReply.onclick = () => reply(null);
   function chooseParagraph() {
     paragraphSelect.replaceChildren();
     chapters[chapter - 1].forEach((entry, index) => {
@@ -156,7 +173,15 @@
       const body = make('p', note.text, 'notes-body');
       const source = button('第' + note.paragraph + '段原文', 'notes-source');
       source.addEventListener('click', () => locate(note.chapter, note.paragraph));
-      item.append(meta, body, source);
+      item.append(meta);
+      if (note.replyTo) item.append(make('blockquote',note.parentAuthor + ' · ' + note.parentText,'notes-parent'));
+      item.append(body, source);
+      if (!note.replyTo) {
+        const respond = button('回复','notes-respond');
+        respond.setAttribute('aria-label','回复 ' + note.author);
+        respond.onclick = () => reply(note);
+        item.append(respond);
+      }
       list.append(item);
     });
   }
@@ -189,11 +214,9 @@
       if (number !== requestNumber || panel.hidden) return;
       notes = parseNotes(value);
       loading.textContent = '';
-      markers[chapter - 1].forEach((marker, index) => {
-        const count = notes.filter(note => note.paragraph === index + 1).length;
-        marker.dataset.count = count || '';
-        marker.setAttribute('aria-label', '第' + (index + 1) + '段留言' + (count ? '，' + count + '条' : ''));
-      });
+      const totals = new Map();
+      for (const note of notes) totals.set(note.paragraph, (totals.get(note.paragraph) || 0) + 1);
+      markers[chapter - 1].forEach((marker, index) => markCount(marker,index + 1,totals.get(index + 1)));
     } catch (error) {
       if (error.name === 'AbortError' || number !== requestNumber || panel.hidden) return;
       loadFailed = true;
@@ -209,6 +232,7 @@
   function open(chapterNumber, paragraphNumber) {
     if (modal.open || sending) return;
     restorePanel();
+    replying = null;
     chapter = chapterNumber;
     paragraph = paragraphNumber;
     scope = 'paragraph';
@@ -237,6 +261,14 @@
       return marker;
     }));
   });
+  function markCount(marker, number, count) {
+    marker.dataset.count = count || '';
+    marker.setAttribute('aria-label', '第' + number + '段留言' + (count ? '，' + count + '条' : ''));
+  }
+  for (const row of book.noteCounts || []) {
+    const marker = markers[row.chapter-1]?.[row.paragraph-1];
+    if (marker) markCount(marker,row.paragraph,row.total);
+  }
   const footer = document.querySelector('.end-actions');
   if (footer) {
     const entry = button('共读留言', 'notes-end');
@@ -245,6 +277,7 @@
   }
   chapterSelect.addEventListener('change', () => {
     saveDraft();
+    replying = null;
     chapter = Number(chapterSelect.value);
     paragraph = 1;
     chooseParagraph();
@@ -253,6 +286,7 @@
   });
   paragraphSelect.addEventListener('change', () => {
     saveDraft();
+    replying = null;
     paragraph = Number(paragraphSelect.value);
     quoteText.textContent = chapters[chapter - 1][paragraph - 1].text;
     quote.setAttribute('aria-label', '回到第' + paragraph + '段原文');
@@ -282,6 +316,7 @@
     event.preventDefault();
     if (sending) return;
     const payload = { chapter, paragraph, author: author.value.trim(), text: text.value.trim() };
+    if (replying) payload.replyTo = replying.id;
     if (!payload.author || payload.author.length > 24 || !payload.text || payload.text.length > 400) {
       failure.textContent = '请填写 1 到 24 字的笔名和 1 到 400 字的留言。';
       (!payload.author ? author : text).focus();
@@ -297,9 +332,13 @@
       const response = await fetch(endpoint, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       const value = await readResponse(response);
       if (value.note?.status !== 'pending') throw new Error('未能确认留言已送达，请稍后查看。');
-      drafts.delete(payload.chapter + ':' + payload.paragraph);
+      drafts.delete(draftKey());
       text.value = '';
       counter.textContent = '0 / 400';
+      if (replying) {
+        replying = null;
+        restoreDraft();
+      }
       feedback.textContent = '留言已送达，审核通过后会与大家共享。';
     } catch (error) {
       failure.textContent = error.message || '暂时无法送出，请保留留言后重试。';

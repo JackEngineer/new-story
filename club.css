@@ -56,3 +56,19 @@ header .brand{font-size:17px}
 header .submit-link svg{display:none}
 body[data-view=novel]{--cover:29svh}
 }
+
+.lounge h2,.traveller b{overflow-wrap:anywhere}
+.lounge details{margin-top:20px}
+.traveller{width:100%;padding:18px 0;text-align:left;justify-content:flex-start;gap:20px;border-top:1px solid #dacdb7}
+.traveller b{display:block;font:700 23px/1.5 var(--song)}
+.traveller small{display:block;font-size:14px;color:#78664d}
+.traveller:hover b,.trail a:hover{color:#a54d25}
+.traveller>svg{margin-left:auto}
+.portrait{display:grid;place-content:center;width:62px;height:62px;background:radial-gradient(circle at 70% 25%,#415d80,#122242 78%);border:3px double #ffdaa2;flex:none}
+.letter-tabs,.trail{display:flex;gap:24px;margin-bottom:25px;border-bottom:1px solid #dacdb7}
+.letter-tabs button{height:44px;color:#78664d;border-bottom:2px solid transparent}
+.letter-tabs button[aria-pressed=true]{border-color:#a55828;color:#82340e}
+.trail{overflow-x:auto;scrollbar-width:thin;padding:8px 2px 16px;gap:18px}
+.trail a{width:90px;flex:none;text-align:center}
+.trail canvas{width:83px;height:125px;box-shadow:1px 2px 5px #37281255;image-rendering:pixelated}
+.trail span{display:block;margin-top:4px;font:600 15px/1.6 var(--song);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

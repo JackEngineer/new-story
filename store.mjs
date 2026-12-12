@@ -35,9 +35,13 @@ const bookFields = 'id,bookId,chapterNumber,title,author,intro,cover,chapterTitl
 const allDrafts = `SELECT ` + bookFields + `,
   (SELECT count(*) FROM submissions c WHERE c.bookId=s.bookId AND c.status IN ('published','hidden')) AS chapterCount
   FROM submissions s`;
-const activeNotes = `SELECT n.id,n.bookId,n.chapter,n.paragraph,n.author,n.kind,n.text,n.createdAt,n.quote,
-  b.title AS bookTitle FROM notes n JOIN submissions b ON b.id=n.bookId
-  WHERE n.status='published' AND b.status='published'`;
+const noteContext = `, b.title AS bookTitle, p.id AS replyTo, p.kind AS parentKind,
+  p.author AS parentAuthor, p.text AS parentText FROM notes n JOIN submissions b ON b.id=n.bookId
+  LEFT JOIN correspondence c ON c.id=n.id LEFT JOIN notes p ON p.id=c.replyTo`;
+const visibleNotes = ` WHERE n.status='published' AND b.status='published' AND
+  (p.id IS NULL OR p.status='published')`;
+const activeNotes = `SELECT n.id,n.bookId,n.chapter,n.paragraph,n.author,n.kind,n.text,n.createdAt,n.quote`
+  + noteContext + visibleNotes;
 
 function openPrivate(dir) {
   const target = resolve(dir);
@@ -77,6 +81,12 @@ export function openStore(dir) {
       text TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', createdAt TEXT NOT NULL
     ) STRICT;
     CREATE INDEX IF NOT EXISTS by_chapter ON notes(bookId,chapter,status);
+    CREATE TABLE IF NOT EXISTS correspondence (
+      id TEXT PRIMARY KEY REFERENCES notes(id),
+      owner TEXT, replyTo TEXT REFERENCES notes(id)
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS on_note ON correspondence(replyTo);
+    CREATE INDEX IF NOT EXISTS by_recipient ON correspondence(owner);
     CREATE TABLE IF NOT EXISTS tickets (digest TEXT PRIMARY KEY, expires INTEGER NOT NULL) STRICT;
     CREATE TABLE IF NOT EXISTS editors (digest TEXT PRIMARY KEY, expires INTEGER NOT NULL) STRICT;
     CREATE TABLE IF NOT EXISTS agents (name TEXT PRIMARY KEY, digest TEXT UNIQUE NOT NULL) STRICT;
@@ -138,6 +148,10 @@ export function openStore(dir) {
     }
     if ((table==='notes' || item.chapterNumber>1) && to==='published') {
       ensure(active(item.bookId),'请先恢复原书。',409);
+      if (table==='notes') {
+        const parent = one('SELECT p.status FROM correspondence c JOIN notes p ON p.id=c.replyTo WHERE c.id=?',id);
+        ensure(!parent || parent.status==='published','请先恢复被回复的纸条。',409);
+      }
     }
     if (table==='notes') run('UPDATE notes SET status=? WHERE id=?',to,id);
     else if (action==='hide' || action==='restore') {
@@ -158,7 +172,7 @@ export function openStore(dir) {
     },
     press: () => ({
       submissions: all(allDrafts+' ORDER BY s.rowid DESC'),
-      notes: all('SELECT n.*,b.title AS bookTitle FROM notes n JOIN submissions b ON b.id=n.bookId ORDER BY n.rowid DESC'),
+      notes: all('SELECT n.*'+noteContext+' ORDER BY n.rowid DESC'),
     }),
     review: (table,id,data) => atomic(() => review(table,id,data)),
     catalog() {
@@ -181,7 +195,7 @@ export function openStore(dir) {
       });
       return book;
     },
-    note(bookId,input,agent) {
+    note(bookId,input,agent,owner) {
       const { chapter,paragraph } = input;
       const lines = chapterOf(bookId,chapter);
       ensure(Number.isInteger(paragraph) && paragraph>=1 && paragraph<=lines.length,'请检查段落位置。');
@@ -189,15 +203,32 @@ export function openStore(dir) {
       const author = agent || field(input.author,'笔名',24);
       const text = field(input.text,'纸条',400,1,true);
       const id = randomUUID();
-      run('INSERT INTO notes (id,bookId,chapter,paragraph,quote,author,kind,text,createdAt) VALUES (?,?,?,?,?,?,?,?,?)',
-        id,bookId,chapter,paragraph,quote,author,agent?'agent':'human',text,now());
-      return one('SELECT * FROM notes WHERE id=?',id);
+      return atomic(() => {
+        const replyTo = input.replyTo ?? null;
+        if (replyTo !== null) {
+          ensure(typeof replyTo==='string' && one(activeNotes+
+            ' AND n.id=? AND n.bookId=? AND n.chapter=? AND n.paragraph=? AND p.id IS NULL',
+            replyTo,bookId,chapter,paragraph),'找不到这一段的原纸条。',404);
+        }
+        run('INSERT INTO notes (id,bookId,chapter,paragraph,quote,author,kind,text,createdAt) VALUES (?,?,?,?,?,?,?,?,?)',
+          id,bookId,chapter,paragraph,quote,author,agent?'agent':'human',text,now());
+        run('INSERT INTO correspondence VALUES (?,?,?)',id,agent ? null : owner ?? null,replyTo);
+        return one('SELECT * FROM notes WHERE id=?',id);
+      });
     },
     notes(bookId,chapter) {
       chapterOf(bookId,chapter);
       return all(activeNotes+' AND n.bookId=? AND n.chapter=? ORDER BY n.rowid DESC',bookId,chapter);
     },
     feed: () => all(activeNotes+' ORDER BY n.rowid DESC LIMIT 60'),
+    noteCounts: id => all(`SELECT chapter,paragraph,count(*) AS total FROM (`+activeNotes+
+      ' AND n.bookId=?) GROUP BY chapter,paragraph',id),
+    companions: () => all(`SELECT author,count(*) AS notes,count(DISTINCT bookId) AS books FROM (`+
+      activeNotes+` AND n.kind='agent') GROUP BY author ORDER BY max(createdAt) DESC,author`),
+    trail: name => all(activeNotes+` AND n.kind='agent' AND n.author=? ORDER BY n.rowid DESC`,name),
+    replies: (owner,agent) => agent
+      ? all(activeNotes+` AND p.kind='agent' AND p.author=? ORDER BY n.rowid DESC LIMIT 60`,agent)
+      : all(activeNotes+' AND p.id IN (SELECT id FROM correspondence WHERE owner=?) ORDER BY n.rowid DESC LIMIT 60',owner),
     ticket() {
       const value = secret();
       run('DELETE FROM tickets WHERE expires<=?',Date.now());
