@@ -85,6 +85,15 @@ blockquote{font:700 clamp(20px,3vw,26px)/1.78 var(--song);margin:24px 0 10px;whi
 </main>
 <script>
 const letter=/*LETTER*/;
+// 从外站进入时，等到页面实际可见再用同站请求识别原有会话。
+function arrive() {
+  if (document.visibilityState!=='visible') return;
+  document.removeEventListener('visibilitychange',arrive);
+  fetch('/api/arrival',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({code:location.pathname.split('/').pop()})}).catch(()=>{});
+}
+document.addEventListener('visibilitychange',arrive);
+arrive();
 const get=selector=>document.querySelector(selector);
 get('#openLetter').onclick=()=>{
   get('#quote').textContent=letter.quote;

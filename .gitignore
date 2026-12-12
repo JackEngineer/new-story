@@ -59,3 +59,9 @@
 !/share.css
 !/share.js
 !/verify-share.cjs
+!/metrics.mjs
+!/metrics.test.mjs
+!/stats.mjs
+!/measure.js
+!/verify-metrics.cjs
+!/TRIAL.md

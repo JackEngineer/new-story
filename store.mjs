@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { within } from './build.mjs';
 import { planScenes } from './cues.mjs';
+import { createMetrics } from './metrics.mjs';
 import { createSharing } from './sharing.mjs';
 import { createTravellers } from './travellers.mjs';
 import { createSelections } from './selections.mjs';
@@ -203,6 +204,13 @@ export function openStore(dir) {
   return {
     close: () => db.close(),
     owns,selections,sharing,
+    metrics:createMetrics({db,one,run,secret,hash,ensure}),
+    recipient(id) {
+      const result=one(`SELECT recipient.owner,n.bookId FROM correspondence reply
+        JOIN correspondence recipient ON recipient.id=reply.replyTo JOIN notes n ON n.id=reply.id
+        WHERE reply.id=? AND recipient.owner IS NOT NULL AND reply.owner IS NOT recipient.owner`,id);
+      return result && one(activeNotes+filter(result.owner)+' AND n.id=?',id)?result:null;
+    },
     allowShare:sharing.permission,
     aiEnabled:travellers.enabled,
     roster(owner) { return travellers.roster(owner,this.companions(),this.trail); },

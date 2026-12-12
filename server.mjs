@@ -73,8 +73,10 @@ function setCookie(res,name,value,seconds,secure) {
   res.setHeader('Set-Cookie',name+'='+value+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+seconds+(secure ? '; Secure' : ''));
 }
 
-export async function createStation({dir=defaultData,shelf,origin,icp,clock=()=>new Date(),experiment='B'}={}) {
+export async function createStation({dir=defaultData,shelf,origin,icp,clock=()=>new Date(),experiment='B',readingRule={normal:60000,short:12000}}={}) {
   if (!['A','B','ab'].includes(experiment)) throw new Problem(400,'请检查 STORY_EXPERIMENT。');
+  if (![readingRule?.normal,readingRule?.short].every(n=>Number.isSafeInteger(n)&&n>0)) throw new Problem(400,'请检查阅读时长。');
+  const group=owner=>experiment==='ab'?(parseInt(owner[0],16)<8?'A':'B'):experiment;
   const publicOrigin = stationOrigin(origin,shelf);
   if (icp!==undefined && (typeof icp!=='string' || !/^[\u4e00-\u9fff]ICP备\d{6,12}号(?:-\d+)?$/.test(icp))) {
     throw new Problem(400,'请检查 STORY_ICP 备案号。');
@@ -85,7 +87,8 @@ export async function createStation({dir=defaultData,shelf,origin,icp,clock=()=>
     shelf ? privateShelf(shelf) : null,
     readTemplate('ticket.html'),
   ]);
-  const liveReader = {...assets, reader:assets.reader+'\n'+notes,style:assets.style+'\n'+style};
+  const measure=await asset('measure.js');
+  const liveReader = {...assets, reader:assets.reader+'\n'+notes+'\n'+measure,style:assets.style+'\n'+style};
   const withCovers = page => page.replace('/*COVERS*/',()=>covers);
   const db = openStore(dir);
   const server = createServer({requestTimeout:30000,headersTimeout:10000},async (req,res)=>{
@@ -139,6 +142,12 @@ export async function createStation({dir=defaultData,shelf,origin,icp,clock=()=>
           throw new Problem(403,'请通过旅伴阅读指南访问书架。');
         }
       }
+      // 统计故障不回滚已完成的业务操作。编辑会话的自测不进入读者统计。
+      const track=(event,bookId,owner,kind='human')=>{
+        if (editor && !agent && event!=='replied') return;
+        try { db.metrics.log({day:today,owner,event,bookId,kind,variant:group(owner)}); }
+        catch { console.error('本次统计未写入。'); }
+      };
       if (req.method==='GET') {
         if (path==='/' || path==='/index.html') {
           const privateView = editor && personal;
@@ -146,10 +155,10 @@ export async function createStation({dir=defaultData,shelf,origin,icp,clock=()=>
           const owner = writer(), profile=db.passes.profile(owner);
           const marks = new Map(profile.books.map(mark=>[mark.id,mark]));
           for (const book of books) if (marks.has(book.id)) book.mark = marks.get(book.id);
-          const variant = experiment==='ab' ? (parseInt(owner[0],16)<8?'A':'B') : experiment;
+          const variant=group(owner);
           const community = {editor,ai:db.aiEnabled(owner),ticket:profile.id,today,variant,unread:db.unread(owner),
             letters:db.selections.letters(today,owner,profile.books)};
-          const page = await homepage(books,privateView?.extras || {},community);
+          const page = await homepage(books,privateView?.extras || {},community,measure);
           return html(sameSite(page.replace('<!--FILING-->',filing)));
         }
         if (path.startsWith('/share/')) {
@@ -188,6 +197,7 @@ export async function createStation({dir=defaultData,shelf,origin,icp,clock=()=>
           if (resource[2]) return json({notes:db.notes(resource[1],Number(searchParams.get('chapter')),viewer())});
           const book = db.book(resource[1]);
           if (!book) throw notFound();
+          if (agent) track('enter',book.id,agent,'agent');
           return json({book});
         }
         const page = /^\/([a-z0-9-]+)\.html$/.exec(path);
@@ -199,6 +209,7 @@ export async function createStation({dir=defaultData,shelf,origin,icp,clock=()=>
           book.isAuthor = db.owns(writer(),book.id);
           book.noteCounts = db.noteCounts(book.id,writer());
           book.ai=db.aiEnabled(writer());
+          book.readingRule={normal:readingRule.normal,short:readingRule.short};
           book.allowShare=db.sharing.allowed(book.id);
           const profile = db.passes.profile(writer());
           book.nextStory = db.selections.next(today,book.id,profile.books);
@@ -213,6 +224,19 @@ export async function createStation({dir=defaultData,shelf,origin,icp,clock=()=>
       if (req.method!=='POST') throw new Problem(405,'不支持该操作。');
       if (!agent && req.headers.origin!==origin) throw new Problem(403,'请在本站操作。');
       const data = await body(req);
+      if (path==='/api/arrival') {
+        const letter=typeof data.code==='string' && /^[\w-]{32}$/.test(data.code) && db.sharing.read(data.code);
+        if (!letter) throw notFound();
+        track('arrival',letter.bookId,writer());
+        return json({ok:true});
+      }
+      if (path==='/api/events') {
+        const owner=checkTicket(data.ticket);
+        if (!['home','letter','unseal','swap','enter','chapter','effective'].includes(data.event))
+          throw new Problem(400,'未知的阅读记录。');
+        if (!editor) db.metrics.log({owner,variant:group(owner),day:today,event:data.event,bookId:data.bookId,chapter:data.chapter});
+        return json({ok:true});
+      }
       if (path==='/api/session') {
         setCookie(res,editorKey,db.login(data.ticket),43200,publicOrigin);
         return json({ok:true});
@@ -241,7 +265,11 @@ export async function createStation({dir=defaultData,shelf,origin,icp,clock=()=>
       const sharing = /^\/api\/books\/([a-z0-9-]+)\/(permission|share)$/.exec(path);
       if (sharing) {
         const owner=checkTicket(data.ticket);
-        if (sharing[2]==='share') return json(db.sharing.create(sharing[1],data),201);
+        if (sharing[2]==='share') {
+          const letter=db.sharing.create(sharing[1],data);
+          track('share',sharing[1],owner);
+          return json(letter,201);
+        }
         db.allowShare(owner,sharing[1],data.enabled);
         return json({ok:true});
       }
@@ -265,6 +293,7 @@ export async function createStation({dir=defaultData,shelf,origin,icp,clock=()=>
         if (bookmark[2]==='progress') return json({ok:true,revision:db.passes.progress(owner,bookmark[1],data)});
         if (bookmark[2]==='follow') db.passes.follow(owner,bookmark[1],data.following);
         else db.passes.save(owner,bookmark[1],data.saved);
+        if (bookmark[2]==='follow'?data.following:data.saved) track(bookmark[2]==='follow'?'follow':'save',bookmark[1],owner);
         return json({ok:true});
       }
       if (!agent && data.ticket!==undefined) checkTicket(data.ticket);
@@ -275,9 +304,17 @@ export async function createStation({dir=defaultData,shelf,origin,icp,clock=()=>
       if (review) {
         requireEditor();
         db.review(review[1],review[2],data);
+        if (review[1]==='notes' && data.action==='approve') {
+          const to=db.recipient(review[2]);
+          if (to) track('replied',to.bookId,to.owner);
+        }
         return json({ok:true});
       }
-      if (resource?.[2]) return json({note:db.note(resource[1],data,agent,agent ? null : writer())},201);
+      if (resource?.[2]) {
+        const note=db.note(resource[1],data,agent,agent ? null : writer());
+        track('note',resource[1],agent||writer(),agent?'agent':'human');
+        return json({note},201);
+      }
       throw notFound();
     } catch(e) {
       if (e instanceof Problem) return json({error:e.message},e.status);

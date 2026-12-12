@@ -77,7 +77,7 @@ function validateExtras({ stories, openings }) {
   }
 }
 
-export async function homepage(books, extras, community) {
+export async function homepage(books, extras, community, measure='') {
   const [template, home, motion, station, covers, gallery, styles] = await Promise.all([
     readTemplate('home.html'),
     ...['home.js', 'motion.js', 'station.js', 'covers.js', 'gallery.js', 'gallery.css'].map(asset),
@@ -91,7 +91,7 @@ export async function homepage(books, extras, community) {
   const [css, script, letterCss, letter] = community
     ? await Promise.all(['club.css','club.js','letter.css','letter.js'].map(asset)) : ['', '', '', ''];
   return template.replace('/*GALLERY*/', () => styles + css + letterCss)
-    .replace('/*HOME*/', () => [covers, gallery, home, script, letter].join('\n'))
+    .replace('/*HOME*/', () => [covers, gallery, home, measure, script, letter].join('\n'))
     .replace('/*SCENE*/', () => motion + '\n' + station)
     .replace('<!--SHELF-->', () => scriptJSON(data));
 }
