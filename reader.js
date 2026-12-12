@@ -54,7 +54,7 @@ const articles = book.chapters.map((chapter, index) => {
   return article;
 });
 const blocksByChapter = articles.map(article => [article.firstChild, ...article.lastChild.children]);
-const setWeather = mountLandscape(articles);
+const setWeather = mountLandscape(articles, book);
 
 const defaults = { theme: 'night', font: 'song', spacing: 'normal', size: innerWidth < 600 ? 18 : 20 };
 const oldKey = 'new-story:' + Array.from(book.title).reduce((hash, c) =>
@@ -153,7 +153,8 @@ function update() {
   progress.style.transform = 'scaleX(' + ratio + ')';
   progress.setAttribute('aria-valuenow', Math.round(ratio * 100));
   const chapter = Math.max(0, chapterAt(scrollY + innerHeight * .25));
-  setWeather(chapter);
+  const readingLine = scrollY + innerHeight * .4;
+  setWeather(chapter, scrollY >= max - 1 ? scrollY + innerHeight : readingLine);
   for (let i = 0; i < contents.children.length; i++) {
     if (i === chapter) contents.children[i].setAttribute('aria-current', 'location');
     else contents.children[i].removeAttribute('aria-current');

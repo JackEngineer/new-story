@@ -5,15 +5,16 @@ import { planScenes, SCENES } from './cues.mjs';
 const chapter = (paragraphs, title = '远行', heading = '第一章') => ({ heading, title, paragraphs });
 
 test('无环境证据时使用回退场景，章序不参与判断', () => {
-  assert.deepEqual(SCENES, ['night', 'rain', 'embers', 'leaves', 'dawn', 'snow', 'storm', 'mist']);
+  assert.deepEqual(SCENES, ['night', 'rain', 'embers', 'leaves', 'dawn', 'snow', 'storm', 'mist', 'sunset']);
   for (const heading of ['第一章', '第二章', '第九十九章']) {
     assert.deepEqual(planScenes(chapter(['他把钥匙放在桌上。'], '远行', heading)), { scene: 'night', cues: [] });
   }
   assert.deepEqual(planScenes(chapter(['他走进房间。']), { fallback: 'mist' }), { scene: 'mist', cues: [] });
 });
 
-test('八种场景来自章名或开头的具体环境', () => {
+test('场景来自章名或开头的具体环境', () => {
   const examples = {
+    sunset: '夕阳西下，最后一班船离开了码头。',
     night: '夜幕降临，月光洒在台阶上。',
     rain: '窗外下起了小雨。',
     embers: '屋里的炉火静静燃烧。',
@@ -23,6 +24,9 @@ test('八种场景来自章名或开头的具体环境', () => {
     storm: '雷声隆隆，闪电划破天空。',
     mist: '浓雾笼罩着山谷。',
   };
+  for (const [sentence, kind] of [['屋顶又漏雨了。', 'rain'], ['天刚擦亮。', 'dawn'], ['次日清晨，村口来了客人。', 'dawn'], ['山后火光冲天。', 'embers']]) {
+    assert.equal(planScenes(chapter([sentence])).scene, kind);
+  }
   for (const [scene, paragraph] of Object.entries(examples)) {
     assert.equal(planScenes(chapter([paragraph])).scene, scene);
   }

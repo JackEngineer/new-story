@@ -1,3 +1,4 @@
+import { planScenes } from './cues.mjs';
 import { open, readFile, realpath, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,10 +18,14 @@ export function parseChapter(markdown) {
   return { heading: match[1], title, paragraphs };
 }
 
-export function renderBook(book, { template, style, scene, reader }) {
-  const json = JSON.stringify(book).replace(/[<>&\u2028\u2029]/gu, character => ({
+export function scriptJSON(value) {
+  return JSON.stringify(value).replace(/[<>&\u2028\u2029]/gu, character => ({
     '<': '\\u003c', '>': '\\u003e', '&': '\\u0026', '\u2028': '\\u2028', '\u2029': '\\u2029',
   })[character]);
+}
+
+export function renderBook(book, { template, style, scene, reader }) {
+  const json = scriptJSON(book);
   const values = new Map([
     ['<!--BOOK-->', json], ['<!--STYLE-->', style], ['<!--SCENE-->', scene], ['<!--READER-->', reader],
   ]);
@@ -30,9 +35,33 @@ export function renderBook(book, { template, style, scene, reader }) {
   return template.replace(/<!--(?:BOOK|STYLE|SCENE|READER)-->/gu, marker => values.get(marker));
 }
 
-function within(directory, target) {
+export function within(directory, target) {
   const path = relative(directory, target);
   return path === '' || (path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path));
+}
+
+export async function readChapter(file, index) {
+  if (typeof file !== 'string' || extname(file).toLowerCase() !== '.md') throw new Error('输入文件必须是 Markdown 文件。');
+  let markdown;
+  let handle;
+  try {
+    handle = await open(file, 'r');
+    if (!(await handle.stat()).isFile()) throw new Error();
+    markdown = new TextDecoder('utf-8', { fatal: true }).decode(await handle.readFile());
+  } catch {
+    throw new Error(`第 ${index + 1} 个章节无法作为 UTF-8 Markdown 文件读取。`);
+  } finally {
+    await handle?.close();
+  }
+  return parseChapter(markdown);
+}
+
+export async function readerAssets(root = projectDir) {
+  const [template, style, motion, worlds, scene, reader] = await Promise.all(
+    ['template.html', 'reader.css', 'motion.js', 'worlds.js', 'scene.js', 'reader.js']
+      .map(file => readFile(resolve(root, file), 'utf8')),
+  );
+  return { template, style, scene: [motion, worlds, scene].join('\n'), reader };
 }
 
 export async function buildBook({ title, out, files, assetsDir = projectDir }) {
@@ -51,28 +80,14 @@ export async function buildBook({ title, out, files, assetsDir = projectDir }) {
   const output = resolve(outputParent, basename(requested));
 
   const chapters = [];
-  for (const file of files) {
-    if (typeof file !== 'string' || extname(file).toLowerCase() !== '.md') throw new Error('输入文件必须是 Markdown 文件。');
-    let markdown;
-    let handle;
-    try {
-      handle = await open(file, 'r');
-      if (!(await handle.stat()).isFile()) throw new Error();
-      markdown = new TextDecoder('utf-8', { fatal: true }).decode(await handle.readFile());
-    } catch {
-      throw new Error(`第 ${chapters.length + 1} 个章节无法作为 UTF-8 Markdown 文件读取。`);
-    } finally {
-      await handle?.close();
-    }
-    chapters.push(parseChapter(markdown));
+  for (const [index, file] of files.entries()) {
+    const chapter = await readChapter(file, index);
+    chapters.push({ ...chapter, ...planScenes(chapter) });
   }
 
   let html;
   try {
-    const [template, style, motion, scene, reader] = await Promise.all(
-      ['template.html', 'reader.css', 'motion.js', 'scene.js', 'reader.js'].map(file => readFile(resolve(assetRoot, file), 'utf8')),
-    );
-    html = renderBook({ title: title.trim(), chapters }, { template, style, scene: motion + '\n' + scene, reader });
+    html = renderBook({ title: title.trim(), chapters }, await readerAssets(assetRoot));
   } catch {
     throw new Error('阅读器资源不可用或模板占位符不完整。');
   }

@@ -52,8 +52,11 @@ body { margin: 0; overflow-anchor: none; isolation: isolate }
   image-rendering: pixelated;
   z-index: -1;
   opacity: .32;
+  background-color: color-mix(in srgb, var(--tint) 34%, transparent);
+  background-image: linear-gradient(var(--bg), transparent 28%, transparent 78%, var(--bg));
   mask-image: linear-gradient(to right, black, transparent var(--edge), transparent calc(100% - var(--edge)), black);
 }
+:root[data-motion="on"] #margins { transition: background-color 1.2s ease }
 body:has(dialog[open]) { overflow: hidden }
 [hidden] { display: none !important }
 svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round }
@@ -118,11 +121,12 @@ h1 {
   inset: 0 0 auto;
   height: 2px;
   pointer-events: none;
-  background: var(--gold);
+  background: var(--accent, var(--gold));
   transform-origin: left;
   transform: scaleX(0);
   z-index: 3;
 }
+:root[data-motion="on"] #track { transition: background-color 1.2s ease }
 .chapter {
   isolation: isolate;
   background: var(--bg);
@@ -161,7 +165,10 @@ h1 {
               radial-gradient(ellipse 33% 65% at 50% 59%,var(--bg),transparent);
 }
 :root:not([data-theme="night"]) .chapter canvas { opacity: .2; filter: grayscale(.55) }
-:root:not([data-theme="night"]) #margins { opacity: .19 }
+:root:not([data-theme="night"]) #margins {
+  opacity: .19;
+  background-color: color-mix(in srgb, var(--tint-ink) 29%, transparent);
+}
 .number, .ornament { display: flex; align-items: center; justify-content: center; gap: 18px; color: var(--gold) }
 .number { font: 16px var(--song); letter-spacing: .24em; text-indent: .24em }
 .number::before, .number::after, .ornament::before, .ornament::after {
@@ -292,11 +299,15 @@ output { min-width: 58px; text-align: center }
   .group { gap: 6px; font-size: 14px }
   .group > span { flex-basis: 40px }
 }
+@media (max-width: 425px) {
+  #toc svg { display: none }
+  h1 { font-size: 14px; margin-inline: 7px }
+}
 @media (max-width: 365px) {
   #tools { padding-inline: 10px }
   h1 { font-size: 13px; margin-inline: 5px }
-  #toc svg { display: none }
+  .actions { gap: 0 }
 }
 @media (prefers-reduced-motion: reduce) {
-  #tools { transition: none }
+  #tools, :root[data-motion="on"] #margins, :root[data-motion="on"] #track { transition: none }
 }
