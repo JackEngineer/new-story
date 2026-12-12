@@ -205,3 +205,16 @@ test('带旧版本的进度不能覆盖另一台设备的较新书签，完结�
   assert.equal(f.db.mine(a.owner)[0].complete,1);
   assert.ok(f.db.passes.progress(a.owner,id,{...end,finished:false,revision})>revision);
 });
+
+test('快速刷新重复提交同一位置时复用版本，旧页的不同位置继续拒绝', t=>{
+  const {db}=setup(t);
+  const id=publish(db,'writer');
+  const {owner}=db.passes.identify();
+  const start={chapter:1,block:0,fraction:0,finished:false,seenCount:1,revision:0};
+  const first=db.passes.progress(owner,id,start);
+  assert.equal(db.passes.progress(owner,id,start),first);
+  assert.throws(()=>db.passes.progress(owner,id,{...start,block:1}),{status:409});
+  const second=db.passes.progress(owner,id,{...end,revision:first});
+  assert.equal(db.passes.progress(owner,id,{...end,revision:first}),second);
+  assert.throws(()=>db.passes.progress(owner,id,start),{status:409});
+});

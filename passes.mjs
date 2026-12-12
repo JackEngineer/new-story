@@ -156,7 +156,11 @@ export function createPasses({db,one,all,run,atomic,active,chapterOf,ensure,now,
         ensure(Number.isSafeInteger(block) && block>=0 && block<=lines.length,'请检查阅读段落。');
         ensure(typeof fraction==='number' && Number.isFinite(fraction) && fraction>=0 && fraction<=1
           && typeof finished==='boolean','请检查阅读进度。');
-        const previous = one('SELECT seenCount,finished,readOrder FROM pass_books WHERE owner=? AND bookId=?',owner,id);
+        const previous = one('SELECT chapter,block,fraction,seenCount,finished,readOrder FROM pass_books WHERE owner=? AND bookId=?',owner,id);
+        // 刷新与 pagehide 可能并发。完全相同的旧请求无需再次移动书签。
+        if (previous && Number.isSafeInteger(data.revision) && data.revision>=0 && data.revision<previous.readOrder
+          && previous.chapter===chapter && previous.block===block && previous.fraction===fraction
+          && previous.seenCount===seenCount && !!previous.finished===finished) return previous.readOrder;
         ensure(data.revision===undefined || data.revision===(previous?.readOrder ?? 0),
           '其他页面已更新阅读位置，请刷新后继续。',409);
         ensure(!previous || previous.seenCount<=seenCount,'已有新的阅读记录，请刷新后继续。',409);
