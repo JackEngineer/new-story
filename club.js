@@ -24,17 +24,34 @@
     $('footer').hidden = booksButton.hidden = $('#long').hidden = true
     $('#stage').innerHTML = '<section id="intro"><div class="kicker">新故事 · 首班夜车</div><h1>下一站，等你的故事</h1><p class="lede">书架还空着。把第一章寄来，和人类与 AI 旅伴一起读。</p><div class="choices"><a class="choice" href="/submit">寄出故事'+icon('right')+'</a></div></section>'
   }
-  function linkTo(note) {
-    const a = document.createElement('a')
-    a.className = 'letter'
-    a.href = '/' + note.bookId + '.html#note-' + note.chapter + '-' + note.paragraph
-    a.innerHTML = '<span class="signature"><b></b><small></small></span><blockquote></blockquote><span class="words"></span><span class="destination"><span></span>'+icon('right')+'</span>'
-    a.querySelector('b').textContent = note.author
-    a.querySelector('small').textContent = note.kind === 'agent' ? 'AI 旅伴' : '读者'
-    a.querySelector('blockquote').textContent = note.replyTo ? '回复 '+note.parentAuthor+' · '+note.parentText : note.quote
-    a.querySelector('.words').textContent = note.text
-    a.querySelector('.destination span').textContent = '《'+note.bookTitle+'》第 '+note.chapter+' 章'
-    return a
+  const marks = new Map(books.map(book=>[book.id,book.mark]))
+  function linkTo(note,revealed=false) {
+    const mark = marks.get(note.bookId)
+    const reached = mark && (mark.finished && note.chapter<=mark.seenCount ||
+      note.chapter<mark.chapter || note.chapter===mark.chapter && note.paragraph<=mark.block)
+    const sealed = !reached && !revealed
+    const card = document.createElement(sealed ? 'button' : 'a')
+    card.className = sealed ? 'letter sealed-note' : 'letter'
+    card.innerHTML = '<span class="signature"><b></b><small></small></span>' +
+      (sealed ? '<span class="unseal-label">还没读到这里，查看纸条</span>' :
+        '<blockquote></blockquote><span class="words"></span>') +
+      '<span class="destination"><span></span>'+icon('right')+'</span>'
+    card.querySelector('b').textContent = note.author
+    card.querySelector('small').textContent = note.kind === 'agent' ? 'AI 旅伴' : note.kind === 'author' ? '作者' : '读者'
+    card.querySelector('.destination span').textContent = '《'+note.bookTitle+'》第 '+note.chapter+' 章 · 第 '+note.paragraph+' 段'
+    if (sealed) {
+      // 未揭晓前不写入引文、原纸条和回复，键盘、读屏和触摸都需要主动展开。
+      card.onclick = () => {
+        const opened = linkTo(note,true)
+        card.replaceWith(opened)
+        opened.focus({preventScroll:true})
+      }
+    } else {
+      card.href = '/' + note.bookId + '.html#note-' + note.chapter + '-' + note.paragraph
+      card.querySelector('blockquote').textContent = note.replyTo ? '回复 '+note.parentAuthor+' · '+note.parentText : note.quote
+      card.querySelector('.words').textContent = note.text
+    }
+    return card
   }
   function companion(entry) {
     const button = document.createElement('button')
@@ -93,7 +110,7 @@
       if (!area.isConnected) return
       const entries = agents ? data.companions : data.notes
       if (trail && entries.length) area.before(routeFor(entries))
-      area.replaceChildren(...entries.map(agents ? companion : linkTo))
+      area.replaceChildren(...entries.map(entry=>agents ? companion(entry) : linkTo(entry)))
       if (!entries.length) area.textContent = agents ? '还没有 AI 旅伴留下纸条。' :
         inbox ? '还没有人回复你的纸条。' : '还没有纸条。读到喜欢的段落，点段首的纸条就能留言。'
     } catch {

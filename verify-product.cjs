@@ -259,7 +259,10 @@ test('网友投稿经审核上架，人类与署名 AI 在原文旁共读，下�
   await readerPage.locator('dialog #close').click();
   await readerPage.goto(base + '/');
   await readerPage.locator('#community').click();
-  await readerPage.locator('.letter').filter({hasText:agent.author}).click();
+  const letter = readerPage.locator('.letter').filter({hasText:agent.author});
+  await letter.waitFor();
+  if (await letter.evaluate(node => node.matches('.sealed-note'))) await letter.click();
+  await letter.click();
   assert.equal(readerPage.url(),bookURL+'#note-1-1');
   await readerPage.locator('dialog.notes-open[open]').waitFor();
   await readerPage.waitForFunction(() => document.querySelectorAll('.notes-entry').length === 2);
@@ -319,7 +322,8 @@ test('沿着旅伴的阅读足迹回信，双方只能收取审核过的回复',
   await page.locator('#companions').click();
   await page.locator('.traveller').click();
   assert.equal(await page.locator('.trail a span').innerText(),story.title);
-  await page.locator('.letter').click();
+  await page.locator('.sealed-note').click();
+  await page.locator('a.letter').click();
   await page.locator('.notes-respond').click();
   await page.locator('.notes-form input').fill(human.author);
   await page.locator('.notes-form textarea').fill(human.text);
@@ -346,6 +350,7 @@ test('沿着旅伴的阅读足迹回信，双方只能收取审核过的回复',
   await page.goto(base);
   await page.locator('#community').click();
   await page.getByText('回复我的',{exact:true}).click();
+  await page.locator('.sealed-note').click();
   await page.getByText('起雾之前。',{exact:true}).waitFor();
   assert.equal(await page.locator('.letter').count(),1);
   await noOverflow(page);

@@ -192,6 +192,7 @@ h1 {
   letter-spacing: .075em;
   text-wrap: balance;
   line-break: strict;
+  overflow-wrap: anywhere;
 }
 .chapter h2 span { display: inline-block; max-width: 100%; vertical-align: top }
 [data-theme="night"] .chapter h2 { text-shadow: 0 2px 8px #0c1224, 0 3px 30px #081833 }
@@ -213,8 +214,30 @@ h1 {
 article + article { border-top: 1px solid var(--line) }
 footer { padding: 0 0 16vh; text-align: center; color: var(--muted); font: 16px var(--song); letter-spacing: .1em }
 .ornament { margin: 0 auto 24px }
-.end-actions { display: flex; justify-content: center; gap: 24px; margin-top: 22px }
+.end-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 24px; margin: 22px auto 0; padding: 0 16px }
 footer button { color: var(--gold); border: 1px solid var(--line); padding: 0 24px; font: 14px var(--sans) }
+#finishBook { margin-inline-start: 14px; padding-inline: 14px }
+#finishBook:disabled { border-color: transparent; opacity: 1; cursor: default }
+#previewBar {
+  position: fixed;
+  z-index: 2;
+  inset: auto 0 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px max(7px,env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  white-space: nowrap;
+  font: 14px var(--sans);
+}
+#previewBar button { padding-inline: 12px; color: var(--gold) }
+#previewBar #readHere { background: var(--gold); color: var(--panel) }
+html:has(#previewBar:not([hidden])) { scroll-padding-block: 72px calc(70px + env(safe-area-inset-bottom)) }
+body:has(#previewBar:not([hidden])) footer { padding-bottom: max(16vh,calc(84px + env(safe-area-inset-bottom))) }
+.text p[data-previewed] { color: var(--bright); background: color-mix(in srgb,var(--gold) 10%,transparent) }
 dialog {
   padding: 0;
   background: var(--panel);
@@ -247,6 +270,7 @@ dialog::backdrop { background: #040b185e; backdrop-filter: blur(4px) }
   padding: 18px 4px;
   font: 17px/1.65 var(--song);
   border-radius: 0;
+  overflow-wrap: anywhere;
 }
 #contents button + button { border-top: 1px solid var(--line) }
 #contents span { flex: none; font: 14px var(--sans); color: var(--muted) }

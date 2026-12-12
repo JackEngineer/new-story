@@ -8,7 +8,7 @@ const progress = get('#track');
 
 history.scrollRestoration = 'manual';
 document.title = book.title + ' · 新故事';
-get('h1').textContent = book.title;
+get('h1').textContent = get('h1').title = book.title;
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -33,7 +33,7 @@ function paragraph(source) {
 const articles = book.chapters.map((chapter, index) => {
   const entry = element('button');
   entry.append(element('span', chapter.heading), chapter.title);
-  entry.onclick = () => jump(index);
+  entry.onclick = () => jump(index, !!ticket);
   contents.append(entry);
 
   const article = element('article');
@@ -105,7 +105,13 @@ function chapterAt(y) {
   return articles.findLastIndex(article => article.offsetTop <= y + 1);
 }
 
+// 短章或高屏无法把目标滚到顶端时，记住明确选择的落点，直到再次滚动。
+let anchor;
+function currentChapter() {
+  return anchor?.chapter ?? Math.max(0, chapterAt(scrollY + innerHeight * .25));
+}
 function position() {
+  if (anchor) return anchor;
   const chapter = Math.max(0, chapterAt(scrollY));
   const article = articles[chapter];
   const blocks = blocksByChapter[chapter];
@@ -122,6 +128,7 @@ function restore(mark) {
   const here = blocks[mark.block]?.offsetTop ?? article.offsetTop;
   const next = blocks[mark.block + 1]?.offsetTop ?? article.offsetTop + article.offsetHeight;
   const fraction = Number.isFinite(mark.fraction) ? Math.min(1, Math.max(0, mark.fraction)) : 0;
+  anchor = { chapter: mark.chapter, block: mark.block, fraction };
   scrollTo(0, here + (next - here) * fraction);
   lastY = scrollY;
   observedY = scrollY;
@@ -139,9 +146,17 @@ if (ticket && storage) {
     else if (local) storage.removeItem(pendingKey);
   } catch {}
 }
-const initialMark = pending ?? (Number.isInteger(stationMark?.chapter) && stationMark.chapter > 0 && stationMark.chapter <= articles.length
-  ? { ...stationMark, chapter: stationMark.chapter - 1 } : saved);
+// 车票只信任服务器和同一修订号下的离线记录。偏好缓存不充当书签。
+const initialMark = !ticket ? saved : pending ?? (Number.isInteger(stationMark?.chapter) && stationMark.chapter > 0 && stationMark.chapter <= articles.length
+  ? { ...stationMark, chapter: stationMark.chapter - 1 } : null);
 let recordedMark = initialMark;
+const previewBar = get('#previewBar');
+const finishBook = get('#finishBook');
+const caughtUp = () => !!recordedMark?.finished && recordedMark.seenCount === articles.length;
+window.readingState = {
+  get preview() { return !previewBar.hidden; },
+  get mark() { return recordedMark ? { ...recordedMark, chapter: recordedMark.chapter + 1 } : null; },
+};
 let dirtyProgress = false;
 let progressTimer;
 let postingProgress = false;
@@ -149,27 +164,27 @@ let leaving = false;
 let observedY = 0;
 let failedSync = false;
 
-function stationPosition() {
-  const mark = position();
-  const last = blocksByChapter.at(-1).at(-1);
-  const atEnd = last.getBoundingClientRect().bottom <= innerHeight + 2;
-  const alreadyFinished = recordedMark?.finished && recordedMark.seenCount === articles.length;
-  return {
-    ...(atEnd ? { chapter: articles.length - 1, block: blocksByChapter.at(-1).length - 1, fraction: 1 }
-      : { ...mark, fraction: Math.min(mark.fraction,1) }),
-    finished: atEnd || Boolean(alreadyFinished),
-    seenCount: articles.length,
-  };
+function renderEnd() {
+  if (!ticket) return;
+  get('#bookEnd').textContent = book.complete ? '全文完' : '连载中';
+  finishBook.hidden = !previewBar.hidden;
+  finishBook.disabled = caughtUp();
+  finishBook.textContent = caughtUp() ? (book.complete ? '已读完' : '已追平') : '标记读完';
 }
 
-function queueProgress() {
-  if (!ticket) return;
-  recordedMark = stationPosition();
+function queueProgress(finish = false) {
+  if (!ticket || !previewBar.hidden || caughtUp()) return;
+  const mark = finish
+    ? { chapter: articles.length - 1, block: blocksByChapter.at(-1).length - 1, fraction: 1 }
+    : position();
+  recordedMark = { ...mark, finished: finish, seenCount: articles.length };
+  if (finish) renderEnd();
   dirtyProgress = true;
   remember();
   clearTimeout(progressTimer);
   progressTimer = setTimeout(() => flushProgress(), 450);
 }
+finishBook.onclick = () => { queueProgress(true); update(); };
 
 async function flushProgress(keepalive = false) {
   clearTimeout(progressTimer);
@@ -177,11 +192,15 @@ async function flushProgress(keepalive = false) {
   const mark = recordedMark;
   dirtyProgress = false;
   postingProgress = true;
+  // 退出时页面可能早于网络响应被销毁。已写到服务端的记录会凭新修订号自动失效。
+  if (keepalive) {
+    try { storage?.setItem(pendingKey, JSON.stringify({ revision, mark })); } catch {}
+  }
   try {
     const response = await fetch(endpoint + '/progress', {
       method: 'POST', credentials: 'same-origin', keepalive,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ticket: ticket.id, chapter: mark.chapter + 1, block: mark.block, fraction: mark.fraction, finished: mark.finished, seenCount: mark.seenCount }),
+      body: JSON.stringify({ ticket: ticket.id, revision, chapter: mark.chapter + 1, block: mark.block, fraction: mark.fraction, finished: mark.finished, seenCount: mark.seenCount }),
     });
     const result = await response.json();
     if (!response.ok || result?.ok !== true) {
@@ -265,7 +284,7 @@ function change(property, value) {
 function remember() {
   if (!storage) return;
   try {
-    storage.setItem(key, JSON.stringify({ ...prefs, ...position(), finished: recordedMark?.finished, seenCount: recordedMark?.seenCount }));
+    storage.setItem(key, JSON.stringify(ticket ? prefs : { ...prefs, ...position() }));
   } catch {
     storage = null;
     hint('浏览器无法保存进度，本次仍可阅读');
@@ -278,10 +297,10 @@ let readingMark;
 function update() {
   readingMark = position();
   const max = root.scrollHeight - innerHeight;
-  const ratio = max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : 1;
+  const ratio = max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : ticket && !caughtUp() ? 0 : 1;
   progress.style.transform = 'scaleX(' + ratio + ')';
   progress.setAttribute('aria-valuenow', Math.round(ratio * 100));
-  const chapter = Math.max(0, chapterAt(scrollY + innerHeight * .25));
+  const chapter = currentChapter();
   const readingLine = scrollY + innerHeight * .4;
   setWeather(chapter, scrollY >= max - 1 ? scrollY + innerHeight : readingLine);
   for (let i = 0; i < contents.children.length; i++) {
@@ -301,11 +320,41 @@ function showTools(visible) {
   tools.classList.toggle('away', !visible);
 }
 
-function jump(index) {
+// 目录、纸条与分享只改变视野。显式选择「从这里读」后才更换书签。
+window.readerPreview = (node, block = 'center') => {
+  const chapter = articles.indexOf(node.closest('article'));
+  if (chapter < 0) return;
+  get('[data-previewed]')?.removeAttribute('data-previewed');
+  if (node.matches('p')) node.setAttribute('data-previewed', '');
+  anchor = { chapter, block: Math.max(0, blocksByChapter[chapter].indexOf(node)), fraction: 0 };
+  previewBar.hidden = false;
+  get('#backToMark').textContent = recordedMark ? '回到书签' : '从头读';
+  renderEnd();
+  node.scrollIntoView({ block, behavior: 'instant' });
+  lastY = observedY = scrollY;
+  showTools(true);
+  update();
+};
+function endPreview(here) {
+  get('[data-previewed]')?.removeAttribute('data-previewed');
+  previewBar.hidden = true;
+  history.replaceState(null, '', '#station');
+  if (here) recordedMark = null;
+  renderEnd();
+  if (!here) restore(recordedMark ?? { chapter: 0, block: 0, fraction: 0 });
+  else if (anchor?.block === 0) restore(anchor);
+  lastY = observedY = scrollY;
+  update();
+  if (!recordedMark) queueProgress();
+}
+get('#readHere').onclick = () => endPreview(true);
+get('#backToMark').onclick = () => endPreview(false);
+
+function jump(index, preview = !previewBar.hidden) {
   if (!articles[index]) return;
   menu.close();
-  scrollTo(0, articles[index].offsetTop);
-  lastY = scrollY;
+  if (preview) return window.readerPreview(articles[index], 'start');
+  restore({ chapter: index, block: 0, fraction: 0 });
   showTools(true);
   update();
   remember();
@@ -354,8 +403,7 @@ addEventListener('keydown', event => {
   if (event.key === 'Escape' || event.key === 'Tab') showTools(true);
   if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
     event.preventDefault();
-    const index = chapterAt(scrollY + innerHeight * .25);
-    jump(index + (event.key === 'ArrowRight' ? 1 : -1));
+    jump(currentChapter() + (event.key === 'ArrowRight' ? 1 : -1));
   }
 });
 
@@ -364,35 +412,57 @@ function linkedChapter() {
   const index = linked ? Number(linked[1]) - 1 : -1;
   return articles[index] ? index : -1;
 }
+function previewQuote() {
+  const linked = /^#quote-([1-9]\d*)-([1-9]\d*)$/.exec(location.hash);
+  const node = linked && blocksByChapter[Number(linked[1]) - 1]?.[Number(linked[2])];
+  if (ticket && node) window.readerPreview(node);
+}
 
 applyPreferences();
 const linked = linkedChapter();
-if (linked >= 0) {
+const viaNote = /^#note-/.test(location.hash);
+const viaQuote = /^#quote-/.test(location.hash);
+const openAtChapter = linked >= 0 && (!ticket || (initialMark?.finished &&
+  (linked === initialMark.seenCount || (linked === 0 && initialMark.seenCount === articles.length))));
+if (openAtChapter) {
   history.replaceState(null, '', '#station');
   recordedMark = null;
 }
-restore(linked >= 0 ? { chapter: linked, block: 0, fraction: 0 } : initialMark);
-observedY = scrollY;
-update();
-if (ticket && (linked >= 0 || !initialMark || stationMark?.chapter === 0)) queueProgress();
-else if (pending) {
-  dirtyProgress = true;
-  flushProgress();
-}
-if (readingMark.block > 0) showTools(false);
-if (fromDirectory) {
-  history.replaceState(null, '', '#station');
-  panel(true);
-}
+renderEnd();
+// 章节末尾的讨论入口由同一脚本中的共读模块添加，等它排版后再恢复位置。
+queueMicrotask(() => {
+  if (viaQuote) previewQuote();
+  if (linked >= 0 && !openAtChapter) window.readerPreview(articles[linked], 'start');
+  if (!previewBar.hidden || viaNote || viaQuote) return;
+  restore(openAtChapter ? { chapter: linked, block: 0, fraction: 0 } : initialMark);
+  observedY = scrollY;
+  update();
+  if (ticket && !fromDirectory && (openAtChapter || !initialMark)) queueProgress();
+  else if (pending && !fromDirectory) {
+    dirtyProgress = true;
+    flushProgress();
+  }
+  if (readingMark.block > 0) showTools(false);
+  if (fromDirectory) {
+    history.replaceState(null, '', '#station');
+    panel(true);
+  }
+});
 if (!storage) hint('浏览器无法保存进度，本次仍可阅读');
 addEventListener('scroll', () => {
-  if (Math.abs(scrollY - observedY) > 1) queueProgress();
+  if (!menu.open && Math.abs(scrollY - observedY) > 1) {
+    anchor = null;
+    // 末段出现在屏内不等于读完。只有长文实际向下滚至书末，或按下完成键，才更新完成状态。
+    const atEnd = scrollY > observedY && scrollY + innerHeight >= root.scrollHeight - 1;
+    queueProgress(atEnd && get('#novel').offsetHeight > innerHeight);
+  }
   observedY = scrollY;
   update();
 }, { passive: true });
 addEventListener('hashchange', () => {
   const index = linkedChapter();
-  if (index >= 0) jump(index);
+  if (index >= 0) jump(index, !!ticket);
+  previewQuote();
 });
 addEventListener('pagehide', leaveReader);
 addEventListener('online', async () => {

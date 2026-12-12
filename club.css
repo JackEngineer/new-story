@@ -14,9 +14,14 @@ nav{gap:clamp(18px,2.4vw,36px)}
 .lounge p a{color:#83421f;text-decoration:underline;text-underline-offset:4px}
 .letter{display:block;padding:24px 0;overflow-wrap:anywhere;border-bottom:1px solid #ded1b9}
 .letter:first-child{padding-top:4px}
+.sealed-note{width:100%;text-align:left;line-height:inherit}
+.unseal-label{display:block;width:fit-content;padding:8px 12px;border:1px solid #d9cbb3;border-radius:5px;margin-top:12px;font-size:14px;color:#704320}
+.sealed-note:is(:hover,:focus-visible) .unseal-label{background:#f3e7d1}
+.letter:focus-visible{outline-color:#a55828}
 .letter blockquote{font:16px/1.8 var(--song);padding-left:14px;border-left:2px solid #b48655;margin:12px 0;color:#78664d;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .signature,.destination{display:flex;align-items:center;gap:12px}
-.signature small{color:#85491b}
+.signature small{flex:none;color:#85491b}
+.destination svg{flex:none}
 .words{white-space:pre-wrap;font-size:17px}
 .destination{justify-content:space-between;color:#885029;font-size:14px;margin-top:14px}
 .letter:hover .destination{color:#a63710}

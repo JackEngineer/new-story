@@ -34,9 +34,15 @@
   <div id="track" role="progressbar" aria-label="全书阅读进度" aria-valuemin="0" aria-valuemax="100"></div>
   <canvas id="margins" aria-hidden="true"></canvas>
   <main id="novel"></main>
+  <aside id="previewBar" aria-label="预览原文" hidden>
+    <span>预览中</span>
+    <button id="backToMark">回到书签</button>
+    <button id="readHere">从这里读</button>
+  </aside>
   <footer>
     <div class="ornament" aria-hidden="true">✦</div>
-    <span>已读完本册</span>
+    <span id="bookEnd">已读完本册</span>
+    <button id="finishBook" hidden>标记读完</button>
     <div class="end-actions">
       <button id="lastToc">查看目录</button>
       <a class="home" href="./index.html" aria-label="返回首页" hidden>返回首页</a>

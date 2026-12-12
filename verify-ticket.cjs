@@ -272,3 +272,141 @@ test('故事来信只选已上架首章，先读一句再揭晓，窄屏、键�
   await p.locator('#deck').waitFor();
   await visible(p);
 });
+
+for (const engine of [chromium, webkit]) {
+  test(engine.name() + ' 纸条、原文与章节预览独立于车票和续读位置', async t => {
+    const { db, page } = await visit(t, engine);
+    const p = await page(390);
+    const { id } = db.submit('samples', sample);
+    db.review('submissions', id, { action: 'approve' });
+    const path = '/' + id + '.html';
+    const publish = () => {
+      const chapter = db.submit('samples', { ...sample, bookId: id });
+      db.review('submissions', chapter.id, { action: 'approve' });
+    };
+    publish();
+    const writes = [];
+    p.on('request', request => {
+      if (request.url().endsWith('/progress')) writes.push(request.postDataJSON().chapter);
+    });
+    await p.goto(path + '#note-2-38');
+    await p.locator('dialog.notes-open[open]').waitFor();
+    await p.goto('/ticket');
+    assert.deepEqual(writes, [], '只看纸条不能写入进度');
+    assert.deepEqual((await profile(p)).books, []);
+
+    await p.goto(path + '#station-toc');
+    await p.locator('#contents button').last().click();
+    await p.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await p.goto('/ticket');
+    assert.deepEqual(writes, [], '从目录预览也不能写入进度');
+
+    publish();
+    await p.goto(path + '#station');
+    await scrollToLine(p, 38 * 2 + 12);
+    await marked(p, 12, 3);
+    const bookmark = (await profile(p)).books[0];
+    assert.equal(bookmark.chapter, 3);
+    await p.goto('/ticket');
+    await p.goto(path + '#note-1-6');
+    await p.locator('.notes-quote').click();
+    await p.locator('.notes-located').waitFor();
+    await p.mouse.wheel(0, 450);
+    await p.getByRole('button', { name: '回到书签' }).click();
+    const target = p.locator('article').nth(2).locator('.text p').nth(11);
+    assert.ok(Math.abs((await target.boundingBox()).y) < 3);
+    await p.goto('/ticket');
+    assert.deepEqual((await profile(p)).books[0], bookmark);
+
+    await p.goto(path + '#quote-1-15');
+    await p.getByRole('button', { name: '从这里读' }).waitFor();
+    await p.reload();
+    await p.goto('/ticket');
+    assert.deepEqual((await profile(p)).books[0], bookmark);
+    await p.goto(path);
+    assert.ok(Math.abs((await target.boundingBox()).y) < 3);
+    await p.keyboard.press('Escape');
+    await p.locator('#toc').click();
+    await p.locator('#contents button').nth(1).click();
+    await p.getByRole('button', { name: '从这里读' }).click();
+    await marked(p, 0, 3);
+    assert.equal((await profile(p)).books[0].chapter, 2);
+    await visible(p);
+  });
+
+  test(engine.name() + ' 一屏短篇及末段刚刚可见都不代表读完', async t => {
+    const { db, page } = await visit(t, engine);
+    const p = await page(768);
+    const { id } = db.submit('samples', { ...sample, text: '第一朵云，是从谁的屋顶上逃出来的？' });
+    db.review('submissions', id, { action: 'approve' });
+    await p.goto('/' + id + '.html');
+    await marked(p, 0);
+    assert.equal((await profile(p)).books[0].finished, false);
+    await p.getByRole('button', { name: '标记读完' }).click();
+    await marked(p, 1);
+    assert.equal((await profile(p)).books[0].finished, true);
+    await p.getByText('已追平', { exact: true }).waitFor();
+
+    const second = db.submit('samples', { ...sample, title: '另一朵云' });
+    db.review('submissions', second.id, { action: 'approve' });
+    await p.goto('/' + second.id + '.html');
+    await p.locator('.text p').last().evaluate(p => p.scrollIntoView({ block: 'end' }));
+    await p.goto('/ticket');
+    const record = (await profile(p)).books.find(b => b.id === second.id);
+    assert.ok(record && !record.finished, '要区分末段可见和主动读至页面底部');
+  });
+}
+
+for (const engine of [chromium, webkit]) {
+  test(engine.name() + ' 短章能记住指定位置，键盘切章和预览确认不依赖页面滚动', async t => {
+    const { db, page } = await visit(t, engine);
+    const p = await page(1440);
+    await p.setViewportSize({ width:1440, height:1400 });
+    const brief = { ...sample, text:'这是只有一段的微型车站故事。' };
+    const { id } = db.submit('samples', brief);
+    db.review('submissions', id, { action:'approve' });
+    const path = '/' + id + '.html';
+    await p.goto(path);
+    await p.locator('#finishBook').click();
+    await marked(p, 1);
+    const chapter = db.submit('samples', { ...brief, bookId:id, chapterTitle:'另一站' });
+    db.review('submissions', chapter.id, { action:'approve' });
+    await p.goto('/ticket');
+    await p.getByRole('link', { name:'读新章节' }).click();
+    await marked(p, 0, 2);
+    assert.equal((await profile(p)).books[0].chapter, 2);
+    const nextWrite = () => p.waitForResponse(r => r.url().endsWith('/progress') && r.ok());
+    for (const [key, expected] of [['ArrowLeft',1], ['ArrowRight',2]]) {
+      const saved = nextWrite();
+      await p.keyboard.press(key);
+      await saved;
+      assert.equal((await profile(p)).books[0].chapter, expected);
+    }
+    await p.goto(path + '#quote-2-1');
+    const saved = nextWrite();
+    await p.locator('#readHere').click();
+    await saved;
+    const mark = (await profile(p)).books[0];
+    assert.deepEqual([mark.chapter, mark.block, mark.finished], [2, 1, false]);
+  });
+}
+
+test('多个标签页同时阅读，旧版书签不能覆盖新记录', async t => {
+  const { db, page } = await visit(t);
+  const { id } = db.submit('samples', sample);
+  db.review('submissions', id, { action:'approve' });
+  const p = await page(768);
+  await p.goto('/' + id + '.html');
+  await scrollToLine(p, 4);
+  await marked(p, 4);
+  const other = await p.context().newPage();
+  await other.goto(p.url());
+  await scrollToLine(p, 12);
+  await marked(p, 12);
+  const stale = other.waitForResponse(r => r.url().endsWith('/progress'));
+  await scrollToLine(other, 20);
+  assert.equal((await stale).status(), 409);
+  await other.reload();
+  assert.ok(Math.abs((await other.locator('.text p').nth(11).boundingBox()).y) < 3);
+  assert.equal((await profile(p)).books[0].block, 12);
+});

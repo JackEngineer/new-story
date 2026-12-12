@@ -37,13 +37,13 @@
   const chapterSelect = make('select');
   chapterSelect.setAttribute('aria-label', '留言章节');
   book.chapters.forEach((chapter, index) => {
-    const option = make('option', [chapter.heading, chapter.title].filter(Boolean).join(' '));
+    const option = make('option', chapter.heading || '第' + (index + 1) + '章');
     option.value = index + 1;
     chapterSelect.append(option);
   });
   const paragraphSelect = make('select');
   paragraphSelect.setAttribute('aria-label', '留言段落');
-  filters.append(field('章节', chapterSelect), field('段落', paragraphSelect));
+  filters.append(chapterSelect, paragraphSelect);
   const quote = button('', 'notes-quote');
   const quoteLabel = make('span', '回到原文', 'notes-quote-label');
   const quoteText = make('span', '', 'notes-quote-text');
@@ -67,6 +67,10 @@
   author.required = true;
   author.maxLength = 24;
   author.autocomplete = 'nickname';
+  if (book.isAuthor) {
+    author.value = book.author;
+    author.readOnly = true;
+  }
   const text = make('textarea');
   text.name = 'text';
   text.required = true;
@@ -85,7 +89,8 @@
   failure.setAttribute('role', 'alert');
   const cancelReply = button('取消回复', 'notes-source');
   cancelReply.hidden = true;
-  form.append(composeTitle, cancelReply, field('笔名', author), field('留言', text), counter, instruction, send, feedback, failure);
+  const byline = book.isAuthor ? make('p', '作者 · ' + book.author, 'notes-byline') : field('笔名', author);
+  form.append(composeTitle, cancelReply, byline, field('留言', text), counter, instruction, send, feedback, failure);
   panel.append(filters, quote, tabs, loading, retry, list, form);
   modal.append(panel);
 
@@ -102,10 +107,20 @@
   let requestNumber = 0;
   const markers = [];
   const drafts = new Map();
+  // 主动点过的段落仅在当前页面揭晓。预览不会解锁之前的章节或写入书签。
+  const revealed = new Set();
+  let entryChapter;
+  let entryParagraph;
+  function canRead(number, block) {
+    const mark = window.readingState?.mark ?? book.ticket?.mark;
+    return (mark && ((mark.finished && number <= mark.seenCount) || number < mark.chapter ||
+        (number === mark.chapter && block <= mark.block))) ||
+      (number === entryChapter && block <= entryParagraph) || revealed.has(number + ':' + block);
+  }
   const draftKey = () => chapter + ':' + paragraph + ':' + (replying?.id || '');
   const saveDraft = () => drafts.set(draftKey(), { author: author.value, text: text.value });
   function restoreDraft() {
-    composeTitle.textContent = replying ? '回复 ' + replying.author : '写下这一段的想法';
+    composeTitle.textContent = replying ? '回复 ' + replying.author : '写给第 ' + paragraph + ' 段';
     cancelReply.hidden = !replying;
     const draft = drafts.get(draftKey());
     if (draft) author.value = draft.author;
@@ -129,20 +144,22 @@
   function chooseParagraph() {
     paragraphSelect.replaceChildren();
     chapters[chapter - 1].forEach((entry, index) => {
-      const preview = entry.text.replace(/\s+/g, ' ').slice(0, 28);
+      const preview = canRead(chapter,index + 1) ? entry.text.replace(/\s+/g, ' ').slice(0, 28) : '未读';
       const option = make('option', '第' + (index + 1) + '段 ' + preview);
       option.value = index + 1;
       paragraphSelect.append(option);
     });
     paragraphSelect.value = paragraph;
-    quoteText.textContent = chapters[chapter - 1][paragraph - 1].text;
-    quote.setAttribute('aria-label', '回到第' + paragraph + '段原文');
+    const reached = canRead(chapter,paragraph);
+    quoteLabel.textContent = reached ? '回到原文' : '还没读到这里';
+    quoteText.textContent = reached ? chapters[chapter - 1][paragraph - 1].text : '查看第 ' + paragraph + ' 段原文';
+    quote.setAttribute('aria-label', (reached ? '回到' : '查看') + '第' + paragraph + '段原文');
   }
   function locate(chapterNumber, paragraphNumber) {
     const node = chapters[chapterNumber - 1]?.[paragraphNumber - 1]?.node;
     if (!node) return;
     modal.close();
-    node.scrollIntoView({ block: 'center', behavior: 'instant' });
+    window.readerPreview(node);
     node.setAttribute('tabindex', '-1');
     node.focus({ preventScroll: true });
     node.classList.add('notes-located');
@@ -154,6 +171,7 @@
   function render() {
     selectedTab.setAttribute('aria-pressed', scope === 'paragraph');
     chapterTab.setAttribute('aria-pressed', scope === 'chapter');
+    quote.hidden = scope === 'chapter';
     list.replaceChildren();
     if (loadingNotes || loadFailed) return;
     const visible = notes.filter(note => scope === 'chapter' || note.paragraph === paragraph);
@@ -161,12 +179,31 @@
       list.append(make('li', scope === 'chapter' ? '这一章还没有共享留言。' : '这一段还没有共享留言。', 'notes-empty'));
       return;
     }
+    const locked = new Set();
     visible.forEach(note => {
+      if (!canRead(note.chapter,note.paragraph)) {
+        if (locked.has(note.paragraph)) return;
+        locked.add(note.paragraph);
+        const row = make('li', '', 'notes-unread');
+        const show = button('第 ' + note.paragraph + ' 段尚未读到，查看讨论', 'notes-reveal');
+        show.onclick = () => {
+          revealed.add(note.chapter + ':' + note.paragraph);
+          chooseParagraph();
+          render();
+          list.querySelector('[data-paragraph="' + note.paragraph + '"]').focus();
+        };
+        row.append(show);
+        list.append(row);
+        return;
+      }
       const item = make('li', '', 'notes-entry');
+      item.tabIndex = -1;
+      item.dataset.paragraph = note.paragraph;
       const meta = make('div', '', 'notes-meta');
       const name = make('strong', note.author);
-      const kind = make('span', note.kind === 'agent' ? 'AI' : '读者', 'notes-kind');
+      const kind = make('span', note.kind === 'agent' ? 'AI' : note.kind === 'author' ? '作者' : '读者', 'notes-kind');
       if (note.kind === 'agent') kind.classList.add('notes-agent');
+      if (note.kind === 'author') kind.classList.add('notes-author');
       const time = make('time', new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(note.createdAt)));
       time.dateTime = note.createdAt;
       meta.append(name, kind, time);
@@ -189,7 +226,7 @@
     if (!value || !Array.isArray(value.notes)) throw new Error('留言暂时无法读取，请稍后再试。');
     return value.notes.filter(note => note && note.chapter === chapter &&
       Number.isInteger(note.paragraph) && note.paragraph >= 1 && note.paragraph <= chapters[chapter - 1].length &&
-      (note.kind === 'human' || note.kind === 'agent') && typeof note.author === 'string' &&
+      ['human','agent','author'].includes(note.kind) && typeof note.author === 'string' &&
       typeof note.text === 'string' && typeof note.createdAt === 'string' && Number.isFinite(Date.parse(note.createdAt)));
   }
   async function readResponse(response) {
@@ -229,13 +266,16 @@
       }
     }
   }
-  function open(chapterNumber, paragraphNumber) {
+  function open(chapterNumber, paragraphNumber, view = 'paragraph') {
     if (modal.open || sending) return;
     restorePanel();
     replying = null;
     chapter = chapterNumber;
     paragraph = paragraphNumber;
-    scope = 'paragraph';
+    scope = view;
+    revealed.add(chapter + ':' + paragraph);
+    entryChapter = window.readingState?.preview ? null : chapter;
+    entryParagraph = paragraph;
     previous = { title: title.textContent, contents: contents.hidden, prefs: prefs.hidden };
     contents.hidden = true;
     prefs.hidden = true;
@@ -246,6 +286,7 @@
     chooseParagraph();
     restoreDraft();
     modal.showModal();
+    modal.scrollTop = 0;
     load();
   }
   chapters.forEach((entries, chapterIndex) => {
@@ -260,6 +301,14 @@
       entry.node.append(marker);
       return marker;
     }));
+    if (chapterIndex < chapters.length - 1) {
+      const rail = make('div', '', 'notes-rail');
+      const discuss = button('本章讨论', 'notes-chapter-end');
+      discuss.setAttribute('aria-label', '第' + (chapterIndex + 1) + '章讨论');
+      discuss.onclick = () => open(chapterIndex + 1,entries.length,'chapter');
+      rail.append(discuss);
+      entries[0].node.closest('article').append(rail);
+    }
   });
   function markCount(marker, number, count) {
     marker.dataset.count = count || '';
@@ -272,7 +321,7 @@
   const footer = document.querySelector('.end-actions');
   if (footer) {
     const entry = button('共读留言', 'notes-end');
-    entry.addEventListener('click', () => open(chapters.length, chapters.at(-1).length));
+    entry.addEventListener('click', () => open(chapters.length, chapters.at(-1).length, 'chapter'));
     footer.append(entry);
   }
   chapterSelect.addEventListener('change', () => {
@@ -288,14 +337,18 @@
     saveDraft();
     replying = null;
     paragraph = Number(paragraphSelect.value);
-    quoteText.textContent = chapters[chapter - 1][paragraph - 1].text;
-    quote.setAttribute('aria-label', '回到第' + paragraph + '段原文');
+    chooseParagraph();
     restoreDraft();
     render();
   });
   selectedTab.addEventListener('click', () => { scope = 'paragraph'; render(); });
   chapterTab.addEventListener('click', () => { scope = 'chapter'; render(); });
-  quote.addEventListener('click', () => locate(chapter, paragraph));
+  quote.addEventListener('click', () => {
+    if (canRead(chapter,paragraph)) return locate(chapter,paragraph);
+    revealed.add(chapter + ':' + paragraph);
+    chooseParagraph();
+    render();
+  });
   retry.addEventListener('click', load);
   text.addEventListener('input', () => { counter.textContent = text.value.length + ' / 400'; });
   function restorePanel() {
@@ -358,7 +411,7 @@
     const target = chapters[linkedChapter - 1]?.[linkedParagraph - 1];
     if (!target || sending) return;
     if (modal.open) modal.close();
-    target.node.scrollIntoView({ block: 'center', behavior: 'instant' });
+    window.readerPreview(target.node);
     open(linkedChapter, linkedParagraph);
   }
   openLinkedNote();

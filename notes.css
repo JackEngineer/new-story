@@ -22,14 +22,16 @@
 @media (hover:hover) {
   .notes-paragraph:not(:hover) .notes-mark:is(:not([data-count]),[data-count=""]):not(:focus-visible) { opacity: 0 }
 }
-.notes-respond { margin-inline-start: 16px; padding: 0 6px; color: var(--gold); font-size: 13px }
+.notes-respond { margin-inline-start: 16px; padding: 0 6px; color: var(--gold); font-size: 14px }
 .notes-parent { color: var(--muted); border-left: 2px solid var(--line); font-size: 14px; margin: 10px 0; padding: 2px 12px; overflow-wrap: anywhere }
+.notes-byline { margin: 0; color: var(--gold) }
 .notes-form .notes-source { justify-self: start }
 .notes-form .notes-source[hidden] { display: none }
 .notes-located { outline: 1px solid var(--gold); outline-offset: 7px }
 dialog.notes-open { width: min(570px,94vw) }
+dialog.notes-open::backdrop { -webkit-backdrop-filter: blur(7px); backdrop-filter: blur(7px) }
 .notes-open .panel-top { z-index: 1 }
-.notes-panel { padding: 20px 26px 26px; font: 15px/1.6 var(--sans); letter-spacing: 0; text-align: start }
+.notes-panel { padding: 20px 26px 26px; font: 15px/1.6 var(--sans); letter-spacing: 0; text-align: start; overflow-wrap: anywhere }
 .notes-panel :is(input, textarea, select) {
   display: block;
   min-width: 0;
@@ -46,12 +48,13 @@ dialog.notes-open { width: min(570px,94vw) }
 .notes-panel :is(input, textarea, select):focus-visible { outline: 2px solid var(--gold); outline-offset: 2px }
 .notes-panel textarea { resize: vertical; min-height: 100px }
 .notes-panel :disabled { opacity: .6 }
-.notes-filters { display: grid; grid-template-columns: 1fr; gap: 12px }
+.notes-filters { display: grid; grid-template-columns: minmax(84px,1fr) minmax(0,2fr); gap: 10px; margin-bottom: 12px }
+.notes-filters select { height: 44px; text-overflow: ellipsis; white-space: nowrap; overflow: hidden }
 .notes-field { display: grid; min-width: 0; gap: 5px; color: var(--muted) }
 .notes-field > span { font-size: 13px }
-.notes-quote { display: block; width: 100%; text-align: start; margin: 18px 0; padding: 10px 14px; border-left: 2px solid var(--gold); border-radius: 0; background: color-mix(in srgb,var(--gold) 5%,transparent) }
+.notes-quote { display: block; width: 100%; text-align: start; margin: 10px 0; padding: 10px 14px; border-left: 2px solid var(--gold); border-radius: 0; background: color-mix(in srgb,var(--gold) 5%,transparent) }
 .notes-quote-label { display: block; margin-bottom: 5px; font: 12px var(--sans); color: var(--gold) }
-.notes-quote-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; font: 16px/1.75 var(--song); color: var(--text) }
+.notes-quote-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font: 16px/1.75 var(--song); color: var(--text) }
 .notes-tabs { display: flex; gap: 8px; border-bottom: 1px solid var(--line) }
 .notes-tabs button { min-width: 70px; border-radius: 0; border-bottom: 2px solid transparent }
 .notes-tabs [aria-pressed="true"] { color: var(--gold); border-bottom-color: var(--gold) }
@@ -59,15 +62,17 @@ dialog.notes-open { width: min(570px,94vw) }
 .notes-status:empty, .notes-feedback:empty, .notes-error:empty { display: none }
 .notes-retry { color: var(--gold); padding: 0 12px; border: 1px solid var(--line) }
 .notes-list { margin: 0; padding: 0; list-style: none }
-.notes-entry { padding: 20px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere }
+.notes-entry, .notes-unread { padding: 16px 0 8px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; scroll-margin-top: 76px }
+.notes-reveal { width: 100%; font-size: 14px; color: var(--gold); background: var(--line) }
 .notes-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 7px }
 .notes-meta strong { color: var(--bright); font-weight: 600; max-width: 100% }
 .notes-kind { font-size: 11px; color: var(--muted); border: 1px solid var(--line); padding: 0 5px; white-space: nowrap }
 .notes-agent { color: var(--gold); border-color: color-mix(in srgb,var(--gold) 45%,transparent) }
+.notes-author { color: var(--panel); background: var(--gold); border-radius: 2px }
 .notes-meta time { font-size: 12px; color: var(--muted); margin-left: auto; white-space: nowrap }
 .notes-body { white-space: pre-wrap; margin: 10px 0 4px; font: 16px/1.85 var(--song) }
-.notes-source { min-height: 36px; padding: 0; color: var(--gold); font-size: 12px }
-.notes-form { margin-top: 24px; display: grid; gap: 12px }
+.notes-source { padding: 0; color: var(--gold); font-size: 14px }
+.notes-form { margin-top: 24px; display: grid; grid-template-columns: minmax(0,1fr); gap: 12px }
 .notes-form h3 { font: 18px/1.5 var(--song); color: var(--bright); margin: 0 0 4px }
 .notes-counter { font-size: 12px; color: var(--muted); text-align: end; margin-top: -10px }
 .notes-instruction { font-size: 12px; color: var(--muted); margin: -6px 0 0 }
@@ -76,7 +81,10 @@ dialog.notes-open { width: min(570px,94vw) }
 .notes-feedback { color: var(--gold) }
 .notes-error { color: var(--text); border-left: 2px solid var(--gold); padding-left: 10px }
 .end-actions:has(.notes-end) { flex-wrap: wrap }
+.notes-rail { height: 0; text-align: center }
+.notes-chapter-end { transform: translateY(-115%); font: 14px var(--sans); color: var(--gold); padding-inline: 20px }
 @media (max-width: 740px) {
+  .notes-mark { width: 32px }
   dialog.notes-open { width: 100%; max-height: 90svh }
   .notes-panel { padding: 16px 18px 24px }
   .notes-open .panel-top { padding-left: 18px }
@@ -84,5 +92,5 @@ dialog.notes-open { width: min(570px,94vw) }
 @media (max-width: 320px) {
   .notes-panel { padding-inline: 12px }
   .notes-meta time { margin-left: 0; flex-basis: 100% }
-  .notes-mark { left: -12px; width: 24px; min-width: 24px }
+  .notes-mark { left: -12px }
 }
