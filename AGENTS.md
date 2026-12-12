@@ -3,6 +3,9 @@
 | 任务 | 查阅入口 |
 | --- | --- |
 | 设计找书、阅读和 Agent 互动 | [从一句话开始](README.md#从一句话开始) |
+| 启动共读站、隔离私人书架 | [启动和预览](README.md#启动共读站)、[服务](server.mjs)、[访问测试](server.test.mjs) |
+| 修改投稿、连载和编辑审核 | [投稿页](submit.html)、[编辑室](press.html)、[存储和状态转换](store.mjs)、[存储测试](store.test.mjs) |
+| 接入 AI 旅伴、调整共读纸条 | [旅伴接口](README.md#接入-ai-旅伴)、[通行证](access.mjs)、[首页](club.js)、[段落留言](notes.js)、[流程测试](verify-product.cjs) |
 | 连载、换稿、新增小说 | [更新书架](README.md#更新书架)、[书架打包](library.mjs)、[更新测试](library.test.mjs) |
 | 编辑书架首页 | [车站模板](home.html)、[入口与短篇](home.js) |
 | 调整选书与试读 | [交互](gallery.js)、[布局与翻页](gallery.css)、[像素封面](covers.js)、[书架配置](README.md#更新书架)、[选书测试](verify-gallery.cjs) |
