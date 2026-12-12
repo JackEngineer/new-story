@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="night">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>新故事</title>
+  <style><!--STYLE--></style>
+</head>
+<body>
+  <header id="tools">
+    <button id="brand" aria-label="本书目录">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M3 11Q13 11 20 20Q27 11 37 11V31Q27 31 20 37Q13 31 3 31ZM20 21V36M8 18Q13 19 16 22M8 24Q13 25 16 28M24 22Q27 19 32 18M24 28Q27 25 32 24"/><path fill="currentColor" stroke="none" d="M20 0C21 6 22 7 28 8C22 9 21 10 20 16C19 10 18 9 12 8C18 7 19 6 20 0Z"/></svg>
+      <span>新故事</span>
+    </button>
+    <h1></h1>
+    <div class="actions">
+      <button id="toc" aria-label="目录" title="目录">
+        <svg viewBox="0 0 24 24"><path d="M8 5h13M8 12h13M8 19h13M3 5h.3M3 12h.3M3 19h.3"/></svg>目录
+      </button>
+      <button id="layout" aria-label="排版" title="排版"><b>Aa</b><span>排版</span></button>
+      <button id="focus" aria-label="隐藏工具栏" title="隐藏工具栏，轻点正文恢复">
+        <svg viewBox="0 0 24 24"><path d="M3 9V4h5M16 4h5v5M21 15v5h-5M8 20H3v-5"/></svg>
+      </button>
+    </div>
+  </header>
+  <div id="track" role="progressbar" aria-label="全书阅读进度" aria-valuemin="0" aria-valuemax="100"></div>
+  <main id="novel"></main>
+  <footer>
+    <div class="ornament" aria-hidden="true">✦</div>
+    <span>已读完本册</span>
+    <button id="lastToc">查看目录</button>
+  </footer>
+  <dialog aria-labelledby="panelName">
+    <div class="panel-top">
+      <h2 id="panelName"></h2>
+      <button id="close" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <nav id="contents" aria-label="章节目录"></nav>
+    <section id="prefs" aria-label="阅读偏好">
+      <div class="group" id="themes" role="group" aria-label="底色">
+        <button data-value="night">月夜</button><button data-value="paper">暖纸</button><button data-value="day">晨光</button>
+      </div>
+      <div class="group"><span>字号</span>
+        <div class="stepper">
+          <button id="smaller" aria-label="减小字号">A−</button>
+          <output id="size"></output>
+          <button id="larger" aria-label="增大字号">A+</button>
+        </div>
+      </div>
+      <div class="group" id="fonts" role="group" aria-label="字体">
+        <span>字体</span><button data-value="song">宋体</button><button data-value="sans">黑体</button>
+      </div>
+      <div class="group" id="spacing" role="group" aria-label="行距">
+        <span>行距</span><button data-value="compact">紧凑</button><button data-value="normal">适中</button><button data-value="wide">宽松</button>
+      </div>
+    </section>
+  </dialog>
+  <div id="hint" role="status"></div>
+  <script type="application/json" id="book-data"><!--BOOK--></script>
+  <script><!--SCENE--></script>
+  <script><!--READER--></script>
+</body>
+</html>
