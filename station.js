@@ -1,4 +1,4 @@
-(()=>{
+;(()=>{
 const canvas=document.querySelector('#night'), glints=document.querySelector('#glints')
 if(!canvas || !glints || !window.scenery)return
 const screen=canvas.getContext('2d'), g=glints.getContext('2d')
@@ -6,7 +6,8 @@ let c, w, h, stars=[], reflections=[], scene, clock=0
 const layers=Object.fromEntries(['sky','clouds','land','train','front'].map(name=>[name,document.createElement('canvas')]))
 const train={phase:'arriving',offset:-22,speed:10,age:0,boost:1}
 const ripples=[], meteors=[]
-let pointer=null, nextMeteor=3
+let pointer=null, nextMeteor=3, bookTime=-10, breeze=0
+const sparks=[]
 function useLayer(name){
   c=layers[name].getContext('2d')
   c.clearRect(0,0,w,h)
@@ -295,12 +296,47 @@ function light(x,y,r,color,alpha){
   halo.addColorStop(0,color);halo.addColorStop(1,'transparent')
   pixel(g,x-r,y-r,r*2,r*2,halo,alpha)
 }
+const constellation=[
+  [[0,12],[-7,8],[-16,7],[-16,-10],[-8,-8],[0,-2],[8,-8],[16,-10],[16,7],[7,8],[0,12]],
+  [[0,-2],[0,12]],
+  ...[-1,1].flatMap(d=>[0,5].map(y=>[[d*11,y-4],[d*7,y-3],[d*4,y-1]]))
+]
+function starBook(age){
+  const {mx,my,rad,narrow}=scene
+  const size=Math.min(1.7,rad/16)
+  const x=mx-rad*(narrow?2.35:1.72),y=my-rad*(narrow?1.26:.99)
+  const fade=clamp((5-age)*1.3,0,1)
+  let step=0
+  for(const path of constellation){
+    let prev
+    for(const [dx,dy] of path){
+      const on=clamp((age-step++*.045)*6,0,1)
+      const a=x+dx*size,b=y+dy*size
+      if(prev){
+        const n=Math.ceil(Math.hypot(a-prev.x,b-prev.y))
+        for(let i=0;i<n*on;i++){
+          pixel(g,prev.x+(a-prev.x)*i/n,prev.y+(b-prev.y)*i/n,1,1,'#ffe1a0',fade*.46)
+        }
+      }
+      light(a,b,4,'#ffb552',on*fade*.64)
+      pixel(g,a,b,1,1,'#fff7c2',on*fade)
+      prev={x:a,y:b}
+    }
+  }
+  const tip=y-size*12
+  const u=fade*clamp((age-.7)*3,0,1)
+  const r=3+Math.sin(age*6)
+  light(x,tip,13,'#ffba5c',u*.82)
+  pixel(g,x-r,tip,r*2+1,1,'#fff7c2',u)
+  pixel(g,x,tip-r-1,1,r*2+3,'#fff7c2',u)
+  pixel(g,x-1,tip-1,3,3,'#fff7c2',u)
+}
 function render(time){
   if(!scene)return
   const {sea,rail,trainEnd,poleX,poleTop}=scene
   screen.globalAlpha=1
   screen.drawImage(layers.sky,0,0)
-  const drift=Math.floor(time*1.6)%w
+  const drift=Math.floor(time*1.6+breeze+ w)%w
   screen.drawImage(layers.clouds,drift,0)
   screen.drawImage(layers.clouds,drift-w,0)
   screen.drawImage(layers.land,0,0)
@@ -316,19 +352,19 @@ function render(time){
       if(radius<0)continue
       for(let i=0;i<56;i++){
         const angle=i/56*Math.PI*2
-        pixel(screen,ripple.x+Math.cos(angle)*radius,ripple.y+Math.sin(angle)*radius*.25,2,1,'#ffdcab',Math.max(0,(1-age/2.3)*.7))
+        const y=ripple.y+Math.sin(angle)*radius*.25
+        if(y>=sea)pixel(screen,ripple.x+Math.cos(angle)*radius,y,2,1,'#ffdcab',Math.max(0,(1-age/2.3)*.75))
       }
     }
   }
-  const shake=train.phase==='departing' && train.speed>20?Math.round(Math.sin(time*21)*.5):0
   screen.globalAlpha=1
-  screen.drawImage(layers.train,Math.round(train.offset+trainEnd-layers.train.width+34),shake)
+  screen.drawImage(layers.train,Math.round(train.offset+trainEnd-layers.train.width+34),0)
   screen.drawImage(layers.front,0,0)
   g.clearRect(0,0,w,h)
   const moving=train.phase==='departing' || train.phase==='away'
   const signalY=poleTop+5+(moving?41:34)
   light(poleX-4,signalY,9,moving?'#83efa0':'#ff6240',.7)
-  pixel(g,poleX-5,signalY-1,3,3,moving?'#a0ffc0':'#ffc28b')
+  pixel(g,poleX-5,signalY-1,3,3,moving?'#a0ffc0':'#ff7751')
   for(const s of stars){
     const u=time*s.rate+s.offset
     const twinkle=.35+.65*(Math.sin(u*2)+1)*.5
@@ -347,15 +383,27 @@ function render(time){
   }
   for(const meteor of meteors){
     const age=time-meteor.born
-    const x=meteor.x+age*78,y=meteor.y+age*34
-    for(let i=0;i<36;i++)pixel(g,x-i,y-i*.44,1,1,'#c8eaff',Math.max(0,Math.sin(Math.min(1,age/1.25)*Math.PI)*(1-i/36)))
+    const direction=meteor.x>w*.68?-1:1
+    const x=meteor.x+direction*age*78,y=meteor.y+age*34
+    for(let i=0;i<36;i++)pixel(g,x-i*direction,y-i*.44,1,1,'#c8eaff',Math.max(0,Math.sin(Math.min(1,age/1.25)*Math.PI)*(1-i/36)))
     light(x,y,4,'#d7eeff',Math.max(0,Math.sin(age/1.25*Math.PI))*.6)
   }
+  for(const spark of sparks){
+    const age=time-spark.born
+    const x=spark.x+Math.sin(age*6+spark.phase)*age*8
+    const y=spark.y-age*(8+spark.phase*2)
+    light(x,y,5,'#ffe089',.54*(1-age))
+    pixel(g,x,y,1,1,'#fff8cf',1-age)
+  }
+  if(time-bookTime<5)starBook(time-bookTime)
   g.globalAlpha=screen.globalAlpha=1
 }
 function tick(time,dt){
   clock=time
+  const target=pointer?(pointer.x/w-.5)*16:0
+  breeze+=(target-breeze)*dt*3
   phases[train.phase](Math.min(dt,.1))
+  while(sparks.length && time-sparks[0].born>=1)sparks.shift()
   for(let i=ripples.length-1;i>=0;i--)if(time-ripples[i].born>2.3)ripples.splice(i,1)
   for(let i=meteors.length-1;i>=0;i--)if(time-meteors[i].born>1.25)meteors.splice(i,1)
   if(time>nextMeteor){
@@ -365,33 +413,55 @@ function tick(time,dt){
   render(time)
 }
 function point(event){
-  if(document.querySelector('dialog[open]') || event.target.closest('button,a,input,textarea,select,dialog,main'))return null
+  if(event.target.closest('button,a,input,textarea,select,dialog,main'))return null
   const bounds=canvas.getBoundingClientRect()
   return {x:(event.clientX-bounds.left)*w/bounds.width,y:(event.clientY-bounds.top)*h/bounds.height}
 }
 document.addEventListener('pointermove',event=>{
   if(!window.scenery.active){pointer=null;return}
   pointer=point(event)
+  const last=sparks.at(-1)
+  if(pointer && (!last || Math.hypot(last.x-pointer.x,last.y-pointer.y)>6)){
+    sparks.push({...pointer,born:clock,phase:Math.random()*6})
+    if(sparks.length>16)sparks.shift()
+  }
 },{passive:true})
 document.addEventListener('pointerleave',()=>{pointer=null},{passive:true})
-document.addEventListener('pointerdown',event=>{
-  if(!window.scenery.active || !event.isPrimary || event.button>0)return
-  const at=point(event)
-  if(!at)return
-  const {sea,rail,top,trainEnd,carWidth}=scene
+function region(at){
+  const {sea,rail,top,trainEnd,carWidth,mx,my,rad}=scene
   const head=trainEnd+train.offset,tail=head-4*(carWidth+2)
-  if(at.y>top-5 && at.y<rail+4 && at.x>tail && at.x<head+12){
-    if(train.phase==='docked')depart()
-    else if(train.phase==='arriving'){train.boost=Math.min(2,train.boost+.4)}
+  if(at.y>top-5 && at.y<rail+4 && at.x>tail && at.x<head+12)return 'train'
+  if(Math.hypot(at.x-mx,at.y-my)<rad*1.18)return 'moon'
+  if(at.y>sea && at.y<top-3)return 'lake'
+  if(at.y<sea)return 'sky'
+}
+function respond(place,at){
+  if(!window.scenery.active)return
+  if(place==='train'){
+    if(train.phase==='docked' || train.phase==='arriving')depart()
     else if(train.phase==='departing')train.boost=Math.min(2,train.boost+.5)
-  }else if(at.y>sea && at.y<top-3){
+    else train.age=1.4
+  }else if(place==='moon'){
+    bookTime=clock
+  }else if(place==='lake'){
     ripples.push({...at,born:clock})
     if(ripples.length>8)ripples.shift()
-  }else if(at.y<sea){
+  }else if(place==='sky'){
     meteors.push({...at,born:clock})
     if(meteors.length>6)meteors.shift()
   }
-},{passive:true})
+}
+document.addEventListener('click',event=>{
+  const at=point(event)
+  if(at && event.detail>0 && getSelection().isCollapsed)respond(region(at),at)
+})
+for(const button of document.querySelectorAll('[data-scene]')){
+  button.onclick=()=>{
+    const place=button.dataset.scene
+    const y=place==='lake'?(scene.sea+scene.top)/2:h*.2
+    respond(place,{x:w*.6,y})
+  }
+}
 let resizeTimer
 addEventListener('resize',()=>{
   clearTimeout(resizeTimer)

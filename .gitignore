@@ -9,6 +9,7 @@
 !/reader.js
 !/motion.js
 !/scene.js
-!/verify-reader.cjs
-*/
 !/station.js
+!/verify-reader.cjs
+!/verify-station.cjs
+*/
