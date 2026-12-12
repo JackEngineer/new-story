@@ -11,7 +11,7 @@ function createGallery(books, stories, choose) {
     })),
   ]
   const size = items.length
-  const key = 'new-story:selection:' + location.pathname
+  const key = 'new-story:selection:' + location.pathname.replace(/\/$/, '/index.html')
   const stage = $('#stage'), route = $('#route')
   const intro = document.createElement('section')
   intro.id = 'intro'
