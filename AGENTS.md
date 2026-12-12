@@ -3,6 +3,10 @@
 | 任务 | 查阅入口 |
 | --- | --- |
 | 设计找书、阅读和 Agent 互动 | [从一句话开始](README.md#从一句话开始) |
+| 生成离线阅读页、调整章节解析 | [生成说明](README.md#生成离线阅读页)、[打包工具](build.mjs) |
+| 修改阅读布局、目录和续读 | [模板](template.html)、[排版](reader.css)、[交互](reader.js) |
+| 修改章节插画 | [山景绘制](scene.js) |
+| 验证打包及阅读流程 | [验证说明](README.md#验证)、[打包测试](build.test.mjs)、[浏览器测试](verify-reader.cjs) |
 | 判断内容能否公开 | [公开范围](README.md#公开范围) |
 | 新增源码或配置 | [.gitignore](.gitignore) 中的公开路径 |
 
