@@ -26,4 +26,13 @@
 !/store.mjs
 !/store.test.mjs
 !/access.mjs
+!/server.mjs
+!/server.test.mjs
+!/club.css
+!/club.js
+!/submit.html
+!/press.html
+!/notes.css
+!/notes.js
+!/verify-product.cjs
 */

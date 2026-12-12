@@ -1,0 +1,326 @@
+;(() => {
+  const data = document.querySelector('#book-data');
+  const modal = document.querySelector('dialog');
+  const novel = document.querySelector('#novel');
+  if (!data || !modal || !novel) return;
+  let book;
+  try { book = JSON.parse(data.textContent); } catch { return; }
+  if (!book.id || !Array.isArray(book.chapters)) return;
+
+  // Shared notes use one-based chapter and paragraph numbers. Drafts stay in this page.
+  const chapters = [...novel.querySelectorAll('article')].map(article =>
+    [...article.querySelectorAll('.text > p')].map(node => ({ node, text: node.textContent })));
+  const endpoint = '/api/books/' + encodeURIComponent(book.id) + '/notes';
+  const title = modal.querySelector('#panelName');
+  const contents = modal.querySelector('#contents');
+  const prefs = modal.querySelector('#prefs');
+  if (!title || !contents || !prefs || !chapters.length) return;
+  const make = (tag, text, className) => {
+    const node = document.createElement(tag);
+    if (text) node.textContent = text;
+    if (className) node.className = className;
+    return node;
+  };
+  const button = (text, className) => {
+    const node = make('button', text, className);
+    node.type = 'button';
+    return node;
+  };
+  const field = (label, control) => {
+    const node = make('label', '', 'notes-field');
+    node.append(make('span', label), control);
+    return node;
+  };
+  const panel = make('section', '', 'notes-panel');
+  panel.hidden = true;
+  const filters = make('div', '', 'notes-filters');
+  const chapterSelect = make('select');
+  chapterSelect.setAttribute('aria-label', '留言章节');
+  book.chapters.forEach((chapter, index) => {
+    const option = make('option', [chapter.heading, chapter.title].filter(Boolean).join(' '));
+    option.value = index + 1;
+    chapterSelect.append(option);
+  });
+  const paragraphSelect = make('select');
+  paragraphSelect.setAttribute('aria-label', '留言段落');
+  filters.append(field('章节', chapterSelect), field('段落', paragraphSelect));
+  const quote = button('', 'notes-quote');
+  const quoteLabel = make('span', '回到原文', 'notes-quote-label');
+  const quoteText = make('span', '', 'notes-quote-text');
+  quote.append(quoteLabel, quoteText);
+  const tabs = make('div', '', 'notes-tabs');
+  tabs.setAttribute('role', 'group');
+  tabs.setAttribute('aria-label', '查看留言');
+  const selectedTab = button('这段');
+  const chapterTab = button('全章');
+  tabs.append(selectedTab, chapterTab);
+  const loading = make('p', '', 'notes-status');
+  loading.setAttribute('role', 'status');
+  const retry = button('重新加载', 'notes-retry');
+  retry.hidden = true;
+  const list = make('ol', '', 'notes-list');
+  list.setAttribute('aria-label', '共享留言');
+  const form = make('form', '', 'notes-form');
+  const composeTitle = make('h3', '写下这一段的想法');
+  const author = make('input');
+  author.name = 'author';
+  author.required = true;
+  author.maxLength = 24;
+  author.autocomplete = 'nickname';
+  const text = make('textarea');
+  text.name = 'text';
+  text.required = true;
+  text.maxLength = 400;
+  text.rows = 3;
+  const counter = make('span', '0 / 400', 'notes-counter');
+  counter.setAttribute('aria-hidden', 'true');
+  const instruction = make('p', '留言经审核后共享给其他读者。', 'notes-instruction');
+  instruction.id = 'notes-instruction';
+  text.setAttribute('aria-describedby', instruction.id);
+  const send = make('button', '送出留言', 'notes-send');
+  send.type = 'submit';
+  const feedback = make('p', '', 'notes-feedback');
+  feedback.setAttribute('role', 'status');
+  const failure = make('p', '', 'notes-error');
+  failure.setAttribute('role', 'alert');
+  form.append(composeTitle, field('笔名', author), field('留言', text), counter, instruction, send, feedback, failure);
+  panel.append(filters, quote, tabs, loading, retry, list, form);
+  modal.append(panel);
+
+  let chapter = 1;
+  let paragraph = 1;
+  let scope = 'paragraph';
+  let notes = [];
+  let loadingNotes = false;
+  let loadFailed = false;
+  let sending = false;
+  let previous;
+  let request;
+  let requestNumber = 0;
+  const markers = [];
+  const drafts = new Map();
+  const draftKey = () => chapter + ':' + paragraph;
+  const saveDraft = () => drafts.set(draftKey(), { author: author.value, text: text.value });
+  function restoreDraft() {
+    const draft = drafts.get(draftKey());
+    if (draft) author.value = draft.author;
+    text.value = draft?.text ?? '';
+    counter.textContent = text.value.length + ' / 400';
+    feedback.textContent = '';
+    failure.textContent = '';
+  }
+  function chooseParagraph() {
+    paragraphSelect.replaceChildren();
+    chapters[chapter - 1].forEach((entry, index) => {
+      const preview = entry.text.replace(/\s+/g, ' ').slice(0, 28);
+      const option = make('option', '第' + (index + 1) + '段 ' + preview);
+      option.value = index + 1;
+      paragraphSelect.append(option);
+    });
+    paragraphSelect.value = paragraph;
+    quoteText.textContent = chapters[chapter - 1][paragraph - 1].text;
+    quote.setAttribute('aria-label', '回到第' + paragraph + '段原文');
+  }
+  function locate(chapterNumber, paragraphNumber) {
+    const node = chapters[chapterNumber - 1]?.[paragraphNumber - 1]?.node;
+    if (!node) return;
+    modal.close();
+    node.scrollIntoView({ block: 'center', behavior: 'instant' });
+    node.setAttribute('tabindex', '-1');
+    node.focus({ preventScroll: true });
+    node.classList.add('notes-located');
+    node.addEventListener('blur', () => {
+      node.removeAttribute('tabindex');
+      node.classList.remove('notes-located');
+    }, { once: true });
+  }
+  function render() {
+    selectedTab.setAttribute('aria-pressed', scope === 'paragraph');
+    chapterTab.setAttribute('aria-pressed', scope === 'chapter');
+    list.replaceChildren();
+    if (loadingNotes || loadFailed) return;
+    const visible = notes.filter(note => scope === 'chapter' || note.paragraph === paragraph);
+    if (!visible.length) {
+      list.append(make('li', scope === 'chapter' ? '这一章还没有共享留言。' : '这一段还没有共享留言。', 'notes-empty'));
+      return;
+    }
+    visible.forEach(note => {
+      const item = make('li', '', 'notes-entry');
+      const meta = make('div', '', 'notes-meta');
+      const name = make('strong', note.author);
+      const kind = make('span', note.kind === 'agent' ? 'AI' : '读者', 'notes-kind');
+      if (note.kind === 'agent') kind.classList.add('notes-agent');
+      const time = make('time', new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(note.createdAt)));
+      time.dateTime = note.createdAt;
+      meta.append(name, kind, time);
+      const body = make('p', note.text, 'notes-body');
+      const source = button('第' + note.paragraph + '段原文', 'notes-source');
+      source.addEventListener('click', () => locate(note.chapter, note.paragraph));
+      item.append(meta, body, source);
+      list.append(item);
+    });
+  }
+  function parseNotes(value) {
+    if (!value || !Array.isArray(value.notes)) throw new Error('留言暂时无法读取，请稍后再试。');
+    return value.notes.filter(note => note && note.chapter === chapter &&
+      Number.isInteger(note.paragraph) && note.paragraph >= 1 && note.paragraph <= chapters[chapter - 1].length &&
+      (note.kind === 'human' || note.kind === 'agent') && typeof note.author === 'string' &&
+      typeof note.text === 'string' && typeof note.createdAt === 'string' && Number.isFinite(Date.parse(note.createdAt)));
+  }
+  async function readResponse(response) {
+    let value;
+    try { value = await response.json(); } catch { throw new Error('留言暂时无法读取，请稍后再试。'); }
+    if (!response.ok) throw new Error(typeof value?.error === 'string' ? value.error : '暂时无法连接，请稍后再试。');
+    return value;
+  }
+  async function load() {
+    request?.abort();
+    request = new AbortController();
+    const number = ++requestNumber;
+    loadingNotes = true;
+    loadFailed = false;
+    notes = [];
+    loading.textContent = '正在读留言…';
+    retry.hidden = true;
+    render();
+    try {
+      const response = await fetch(endpoint + '?chapter=' + chapter, { signal: request.signal, credentials: 'same-origin' });
+      const value = await readResponse(response);
+      if (number !== requestNumber || panel.hidden) return;
+      notes = parseNotes(value);
+      loading.textContent = '';
+      markers[chapter - 1].forEach((marker, index) => {
+        const count = notes.filter(note => note.paragraph === index + 1).length;
+        marker.dataset.count = count || '';
+        marker.setAttribute('aria-label', '第' + (index + 1) + '段留言' + (count ? '，' + count + '条' : ''));
+      });
+    } catch (error) {
+      if (error.name === 'AbortError' || number !== requestNumber || panel.hidden) return;
+      loadFailed = true;
+      loading.textContent = error.message || '暂时无法连接，请稍后再试。';
+      retry.hidden = false;
+    } finally {
+      if (number === requestNumber) {
+        loadingNotes = false;
+        render();
+      }
+    }
+  }
+  function open(chapterNumber, paragraphNumber) {
+    if (modal.open || sending) return;
+    restorePanel();
+    chapter = chapterNumber;
+    paragraph = paragraphNumber;
+    scope = 'paragraph';
+    previous = { title: title.textContent, contents: contents.hidden, prefs: prefs.hidden };
+    contents.hidden = true;
+    prefs.hidden = true;
+    title.textContent = '共读留言';
+    panel.hidden = false;
+    modal.classList.add('notes-open');
+    chapterSelect.value = chapter;
+    chooseParagraph();
+    restoreDraft();
+    modal.showModal();
+    load();
+  }
+  chapters.forEach((entries, chapterIndex) => {
+    markers.push(entries.map((entry, paragraphIndex) => {
+      const marker = button('', 'notes-mark');
+      marker.setAttribute('aria-label', '第' + (paragraphIndex + 1) + '段留言');
+      marker.title = '共读留言';
+      marker.append(make('span'));
+      marker.firstChild.setAttribute('aria-hidden', 'true');
+      marker.addEventListener('click', () => open(chapterIndex + 1, paragraphIndex + 1));
+      entry.node.classList.add('notes-paragraph');
+      entry.node.append(marker);
+      return marker;
+    }));
+  });
+  const footer = document.querySelector('.end-actions');
+  if (footer) {
+    const entry = button('共读留言', 'notes-end');
+    entry.addEventListener('click', () => open(chapters.length, chapters.at(-1).length));
+    footer.append(entry);
+  }
+  chapterSelect.addEventListener('change', () => {
+    saveDraft();
+    chapter = Number(chapterSelect.value);
+    paragraph = 1;
+    chooseParagraph();
+    restoreDraft();
+    load();
+  });
+  paragraphSelect.addEventListener('change', () => {
+    saveDraft();
+    paragraph = Number(paragraphSelect.value);
+    quoteText.textContent = chapters[chapter - 1][paragraph - 1].text;
+    quote.setAttribute('aria-label', '回到第' + paragraph + '段原文');
+    restoreDraft();
+    render();
+  });
+  selectedTab.addEventListener('click', () => { scope = 'paragraph'; render(); });
+  chapterTab.addEventListener('click', () => { scope = 'chapter'; render(); });
+  quote.addEventListener('click', () => locate(chapter, paragraph));
+  retry.addEventListener('click', load);
+  text.addEventListener('input', () => { counter.textContent = text.value.length + ' / 400'; });
+  function restorePanel() {
+    if (panel.hidden) return;
+    saveDraft();
+    request?.abort();
+    ++requestNumber;
+    panel.hidden = true;
+    modal.classList.remove('notes-open');
+    title.textContent = previous.title;
+    contents.hidden = previous.contents;
+    prefs.hidden = previous.prefs;
+  }
+  modal.addEventListener('close', () => {
+    if (!modal.open) restorePanel();
+  });
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (sending) return;
+    const payload = { chapter, paragraph, author: author.value.trim(), text: text.value.trim() };
+    if (!payload.author || payload.author.length > 24 || !payload.text || payload.text.length > 400) {
+      failure.textContent = '请填写 1 到 24 字的笔名和 1 到 400 字的留言。';
+      (!payload.author ? author : text).focus();
+      return;
+    }
+    sending = true;
+    send.disabled = true;
+    chapterSelect.disabled = paragraphSelect.disabled = author.disabled = text.disabled = true;
+    send.textContent = '正在送出…';
+    feedback.textContent = '';
+    failure.textContent = '';
+    try {
+      const response = await fetch(endpoint, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      const value = await readResponse(response);
+      if (value.note?.status !== 'pending') throw new Error('未能确认留言已送达，请稍后查看。');
+      drafts.delete(payload.chapter + ':' + payload.paragraph);
+      text.value = '';
+      counter.textContent = '0 / 400';
+      feedback.textContent = '留言已送达，审核通过后会与大家共享。';
+    } catch (error) {
+      failure.textContent = error.message || '暂时无法送出，请保留留言后重试。';
+    } finally {
+      sending = false;
+      send.disabled = false;
+      chapterSelect.disabled = paragraphSelect.disabled = author.disabled = text.disabled = false;
+      send.textContent = '送出留言';
+    }
+  });
+  function openLinkedNote() {
+    const linked = /^#note-(\d+)-(\d+)$/.exec(location.hash);
+    if (!linked) return;
+    const linkedChapter = Number(linked[1]);
+    const linkedParagraph = Number(linked[2]);
+    const target = chapters[linkedChapter - 1]?.[linkedParagraph - 1];
+    if (!target || sending) return;
+    if (modal.open) modal.close();
+    target.node.scrollIntoView({ block: 'center', behavior: 'instant' });
+    open(linkedChapter, linkedParagraph);
+  }
+  openLinkedNote();
+  addEventListener('hashchange', openLinkedNote);
+})();

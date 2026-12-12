@@ -77,20 +77,55 @@ function validateExtras({ stories, openings }) {
   }
 }
 
-async function homepage(books, extras) {
+export async function homepage(books, extras, community) {
   const [template, home, motion, station, covers, gallery, styles] = await Promise.all(
     ['home.html', 'home.js', 'motion.js', 'station.js', 'covers.js', 'gallery.js', 'gallery.css'].map(asset),
   );
-  const data = { books, stories: extras.stories ?? [], openings: extras.openings ?? [] };
+  const data = { books, stories: extras.stories ?? [], openings: extras.openings ?? [], community };
   validateExtras(data);
   const coversAllowed = new Set(['mountain', 'harbor', 'city', 'train', 'clock', 'tide']);
   for (const item of [...books, ...data.stories]) {
     if (item.cover !== undefined && !coversAllowed.has(item.cover)) throw new Error('未知的书籍封面。');
   }
-  return template.replace('/*GALLERY*/', () => styles)
-    .replace('/*HOME*/', () => [covers, gallery, home].join('\n'))
+  const [css, script] = community ? await Promise.all(['club.css','club.js'].map(asset)) : ['', ''];
+  return template.replace('/*GALLERY*/', () => styles + css)
+    .replace('/*HOME*/', () => [covers, gallery, home, script].join('\n'))
     .replace('/*SCENE*/', () => motion + '\n' + station)
     .replace('<!--SHELF-->', () => scriptJSON(data));
+}
+
+function shelfEntry(book,spec) {
+  const { id, title, chapters, world } = book;
+  const intro = spec.intro ?? chapters[0].paragraphs[0].replaceAll('**', '');
+  if (typeof intro !== 'string') throw new Error('书籍简介应为文本。');
+  const entry = { id, title, world, cover: spec.cover, count: chapters.length,
+    intro: intro.length > 78 ? intro.slice(0, 77) + '…' : intro };
+  if (spec.preview === true) {
+    const first = chapters[0];
+    const text = first.paragraphs.slice(0, 2).join('\n').replaceAll('**', '');
+    const chars = Array.from(text);
+    entry.preview = {
+      heading: [first.heading, first.title].filter(Boolean).join(' '),
+      text: chars.length > 120 ? chars.slice(0, 119).join('') + '…' : text,
+    };
+  }
+  return entry;
+}
+
+export async function privateShelf(config) {
+  const dir = dirname(resolve(config));
+  const {books,extras} = await readJSON(config);
+  const novels = new Map();
+  const entries = [];
+  for (const spec of books) {
+    if (!/^[a-z][a-z0-9-]{0,63}$/.test(spec.id) || spec.id === 'index' || spec.id.startsWith('ns-') || novels.has(spec.id)) {
+      throw new Error('私人书架标识无效、重复或使用了站内保留的 ns- 前缀。');
+    }
+    const book = await prepareBook(dir,spec);
+    novels.set(book.id,book);
+    entries.push({ ...shelfEntry(book,spec), private:true });
+  }
+  return { novels, entries, extras:extras ? await readJSON(resolve(dir,extras)) : {} };
 }
 
 async function checkTarget(path) {
@@ -135,21 +170,7 @@ export async function updateLibrary(config) {
         throw new Error(`第 ${index + 1} 本书：${error.message}`);
       }
       await write(book.id, renderBook(book, assets));
-      const { id, title, chapters, world } = book;
-      const intro = spec.intro ?? chapters[0].paragraphs[0].replaceAll('**', '');
-      if (typeof intro !== 'string') throw new Error('书籍简介应为文本。');
-      const entry = { id, title, world, cover: spec.cover, count: chapters.length,
-        intro: intro.length > 78 ? intro.slice(0, 77) + '…' : intro };
-      if (spec.preview === true) {
-        const first = chapters[0];
-        const text = first.paragraphs.slice(0, 2).join('\n').replaceAll('**', '');
-        const chars = Array.from(text);
-        entry.preview = {
-          heading: [first.heading, first.title].filter(Boolean).join(' '),
-          text: chars.length > 120 ? chars.slice(0, 119).join('') + '…' : text,
-        };
-      }
-      shelf.push(entry);
+      shelf.push(shelfEntry(book,spec));
     }
     await write('index', await homepage(shelf, extras ? await readJSON(resolve(dir, extras)) : {}));
     const backups = new Map();

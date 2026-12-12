@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1830">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'">
+<title>编辑室 · 新故事</title>
+<style>
+:root{color-scheme:dark;--night:#0d1830;--ink:#28313b;--paper:#faf3e5;--gold:#ffcf89;--muted:#aebbd0;--song:"Songti SC","STSong","Noto Serif CJK SC",serif}
+*{box-sizing:border-box}body{margin:0;background:var(--night);color:#fff2d6;font:15px/1.6 "PingFang SC","Microsoft YaHei",sans-serif}body:has(dialog[open]){overflow:hidden}button,input,select,textarea{font:inherit}button,a,input,select,textarea{-webkit-tap-highlight-color:transparent}button{cursor:pointer}button:disabled{cursor:wait;opacity:.48}a{color:inherit;text-decoration:none}button,a{touch-action:manipulation}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #d99b46;outline-offset:4px}button{color:inherit}button,input,select,textarea{border-radius:5px}button{border:0;background:none}input,select,textarea{min-width:0}h1,h2,h3,p{margin:0}button,a{min-height:44px}a{display:inline-flex;align-items:center}button:hover:not(:disabled),a:hover{color:var(--gold)}[hidden]{display:none!important}
+.top{max-width:1512px;margin:auto;padding:24px clamp(20px,4vw,64px);display:flex;align-items:center;gap:25px;flex-wrap:wrap;border-bottom:1px solid #cdd9ed1f}.brand{gap:12px;font:bold 24px var(--song);letter-spacing:.12em}.brand svg{width:32px;height:32px;fill:none;stroke:var(--gold);stroke-width:1.4}.top h1{font:18px var(--song);border-left:1px solid #cdd9ed38;padding-left:25px;letter-spacing:.1em}.top .home{margin-left:auto;color:var(--muted);font-size:14px}.logout{font-size:14px;color:var(--muted);padding:0 9px}.workspace{max-width:1512px;margin:auto;padding:34px clamp(20px,4vw,64px) 64px}.heading{display:flex;align-items:center;justify-content:space-between;gap:24px;margin-bottom:25px}.tabs{display:flex;gap:26px}.tab{position:relative;padding:0 2px 12px;color:var(--muted);font-size:19px}.tab[aria-pressed=true]{color:#fff2d6}.tab[aria-pressed=true]:after{content:"";position:absolute;bottom:0;left:0;right:0;height:2px;background:var(--gold)}.tab span{font:12px ui-monospace,monospace;color:var(--gold);margin-left:10px}.refresh{color:var(--muted);padding:0 12px;font-size:14px}.alert{border:1px solid #e3a99077;background:#572d2d66;padding:15px 18px;margin-bottom:24px;color:#ffddc7;overflow-wrap:anywhere}.notice{min-height:26px;color:var(--gold);font-size:14px;margin-top:-8px;margin-bottom:16px}.desk{display:grid;grid-template-columns:minmax(270px,340px) minmax(0,1fr);gap:32px;align-items:start}.queue{min-width:0}.filters{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;margin-bottom:12px}.search{grid-column:1/-1}.search input,select{width:100%;height:43px;padding:9px 12px;border:1px solid #9bafcb42;background:#111f39;color:#dce4f1}.search input::placeholder{color:#a5b2c7}#kind{max-width:120px}.queue-count{color:var(--muted);font-size:12px;margin:15px 0 8px}.items{list-style:none;margin:0;padding:0;border-top:1px solid #9bafcb30;max-height:calc(100svh - 310px);overflow:auto;scrollbar-width:thin;scrollbar-color:#526580 transparent}.entry{display:block;width:100%;text-align:left;padding:19px 16px;border-radius:0;border-bottom:1px solid #9bafcb30;position:relative}.entry[aria-current=true]{background:#26395488}.entry[aria-current=true]:before{content:"";position:absolute;left:0;top:17px;bottom:17px;width:2px;background:var(--gold)}.entry:hover:not(:disabled){background:#26395466;color:inherit}.entry-title{font:700 18px/1.5 var(--song);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.entry-meta{display:flex;gap:10px;align-items:baseline;justify-content:space-between;margin-top:8px;font-size:12px;color:var(--muted)}.entry-author{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.entry-status{flex:none;color:#d7bb8c}.empty{padding:45px 15px;color:var(--muted);font:17px/1.8 var(--song);text-align:center}.sheet{color:var(--ink);color-scheme:light;background:var(--paper);border-radius:8px;min-width:0;min-height:580px;box-shadow:0 20px 60px #02081544;overflow:hidden}.sheet.empty-sheet{display:grid;place-items:center;padding:50px;color:#766957;font:20px var(--song);text-align:center;min-height:500px}.sheet-top{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:16px clamp(23px,3vw,42px);border-bottom:1px solid #785f392b;color:#75634e;font-size:13px}.sheet-top a{font-size:13px;color:#795020}.sheet-top a:hover{color:#9c4f1e}.sheet-body{padding:34px clamp(23px,3vw,42px) 38px}.book-heading{display:flex;align-items:flex-start;gap:24px;margin-bottom:30px}.cover{width:76px;height:114px;object-fit:cover;image-rendering:pixelated;flex:none;border-radius:3px;box-shadow:inset 3px 0 #0003,3px 4px 0 #d8c39f,7px 8px 15px #432d1926}.book-info{min-width:0}.sheet h2{font:700 clamp(25px,3vw,34px)/1.5 var(--song);overflow-wrap:anywhere;letter-spacing:.025em}.byline{color:#786a59;font-size:13px;margin-top:10px;overflow-wrap:anywhere}.intro{border-top:1px solid #785f392b;padding-top:22px;margin-bottom:28px;color:#6b5e4e;font:16px/1.9 var(--song);white-space:pre-wrap;overflow-wrap:anywhere}.chapter{font:700 22px/1.6 var(--song);margin-bottom:20px;overflow-wrap:anywhere}.manuscript{font:18px/2.05 var(--song);white-space:pre-wrap;overflow-wrap:anywhere;letter-spacing:.035em}.quote{margin:27px 0;padding:5px 0 5px 20px;border-left:2px solid #bda078;font:17px/1.9 var(--song);color:#7b6b58;white-space:pre-wrap;overflow-wrap:anywhere}.note-text{white-space:pre-wrap;overflow-wrap:anywhere;font:19px/1.95 var(--song);margin:24px 0}.reason{background:#efe1ce;border-left:2px solid #ac7355;margin-top:26px;padding:16px 18px;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere;color:#704c36}.reason strong{display:block;margin-bottom:6px;font-size:13px}.actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:22px clamp(23px,3vw,42px);border-top:1px solid #785f392b;background:#f4ebdc}.action{padding:0 22px;min-height:45px;border:1px solid #a58a6655;color:#624d34;background:#fffaf0}.action.primary{background:#223853;color:#fff1d1;border-color:#223853}.action.primary:hover:not(:disabled){background:#334d70;color:#fff1d1}.action.danger{color:#984730}.action:hover:not(:disabled){background:#ecdfc9;color:#6f3f1e}.status-note{font-size:13px;color:#7c6c58;overflow-wrap:anywhere}.mobile-back{display:none}.visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}dialog{width:min(490px,calc(100vw - 32px));max-height:90svh;overflow:auto;border:0;border-radius:8px;background:var(--paper);color:var(--ink);padding:30px;box-shadow:0 24px 90px #0007;color-scheme:light}dialog::backdrop{background:#040d21bb;backdrop-filter:blur(5px)}dialog h2{font:700 25px var(--song);margin-bottom:15px;overflow-wrap:anywhere}dialog p{color:#75634e;line-height:1.8;overflow-wrap:anywhere}dialog label{display:block;margin:22px 0 8px;font-size:14px}dialog textarea{width:100%;min-height:130px;padding:12px;resize:vertical;background:#fffbf2;border:1px solid #9c826253;color:var(--ink);line-height:1.7}dialog .dialog-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:25px}.dialog-error{margin-top:8px;color:#a14027;font-size:13px}.remaining{font-size:12px;text-align:right;color:#7d6a50}.dialog-actions button{padding:0 18px}.dialog-actions .primary{background:#223853;color:#fff1d1}
+@media(min-width:761px){.sheet{position:sticky;top:24px}.sheet-body{max-height:calc(100svh - 255px);min-height:350px;overflow:auto;scrollbar-width:thin;scrollbar-color:#c5b293 transparent}}
+@media(max-width:1000px){.desk{grid-template-columns:270px minmax(0,1fr);gap:22px}.workspace{padding-inline:25px}.top{padding-inline:25px}.book-heading{gap:18px}.cover{width:60px;height:90px}}
+@media(max-width:760px){.top{padding:15px 20px;gap:14px}.brand{font-size:21px;gap:8px}.brand svg{width:27px}.top h1{font-size:16px;padding-left:15px}.top .home{font-size:12px}.logout{font-size:12px;padding:0}.workspace{padding:25px 20px 36px}.heading{gap:14px;margin-bottom:20px}.tabs{gap:25px}.tab{font-size:18px}.refresh{padding:0;font-size:13px}.desk{display:block}.items{max-height:none}.sheet{min-height:430px}.sheet-body{padding-top:28px}.sheet-top{padding-block:10px}.book-heading{margin-bottom:24px}.manuscript{font-size:18px}.mobile-back{display:inline-flex;align-items:center;padding:0 5px;color:#795020}.sheet-top .sheet-status{margin-left:auto}.sheet-top a{min-height:40px}.desk[data-detail=true] .queue{display:none}.desk:not([data-detail=true]) .sheet{display:none}.notice{margin-top:0;margin-bottom:15px}.notice:empty{display:none}.actions{padding-block:18px}.action{flex:1}.top .home{margin-left:auto}.alert{margin-bottom:20px}.sheet h2{font-size:27px}}
+@media(max-width:380px){.top{gap:11px}.top h1{border:0;padding:0}.brand{font-size:19px}.brand svg{width:23px}.top .home{font-size:11px}.logout{font-size:11px}.workspace{padding-inline:15px}.tab{font-size:17px}.tab span{margin-left:6px}.tabs{gap:20px}.sheet-body{padding-inline:20px}.cover{width:52px;height:78px}.sheet h2{font-size:25px}.sheet-top{gap:8px;padding-inline:15px}}
+@media(prefers-reduced-motion:no-preference){.entry,.action{transition:background .16s,color .16s}}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/" aria-label="新故事首页"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 7c5-2 8-1 12 2 4-3 7-4 12-2v19c-5-2-8-1-12 2-4-3-7-4-12-2ZM16 9v19M8 12l4 1m-4 4 4 1m8-5 4-1m-4 6 4-1"/></svg>新故事</a>
+  <h1>编辑室</h1>
+  <a class="home" href="/">返回书架</a>
+  <button class="logout" id="logout" type="button">退出</button>
+</header>
+<main class="workspace">
+  <div class="heading">
+    <nav class="tabs" aria-label="审核内容">
+      <button class="tab" id="submissions-tab" type="button" aria-pressed="true">投稿<span id="submissions-count"></span></button>
+      <button class="tab" id="notes-tab" type="button" aria-pressed="false">纸条<span id="notes-count"></span></button>
+    </nav>
+    <button class="refresh" id="refresh" type="button">刷新</button>
+  </div>
+  <div class="alert" id="error" role="alert" hidden></div>
+  <p class="notice" id="notice" role="status" aria-live="polite"></p>
+  <div class="desk" id="desk">
+    <section class="queue" aria-label="审核列表">
+      <div class="filters">
+        <label class="search"><span class="visually-hidden">搜索作品、作者或内容</span><input id="search" type="search" placeholder="搜索作品、作者或内容" autocomplete="off"></label>
+        <label><span class="visually-hidden">审核状态</span><select id="status"><option value="pending">待审核</option><option value="published">已发布</option><option value="returned">已退回</option><option value="hidden">已下架</option><option value="withdrawn">已撤回</option><option value="all">全部状态</option></select></label>
+        <label id="kind-label" hidden><span class="visually-hidden">纸条作者</span><select id="kind"><option value="all">所有作者</option><option value="human">人类读者</option><option value="agent">AI 读者</option></select></label>
+      </div>
+      <p class="queue-count" id="queue-count" aria-live="polite">正在取稿…</p>
+      <ul class="items" id="items"></ul>
+      <p class="empty" id="empty" hidden></p>
+    </section>
+    <section class="sheet empty-sheet" id="sheet" aria-label="稿件详情" aria-busy="true">正在取稿…</section>
+  </div>
+</main>
+<dialog id="decision" aria-labelledby="decision-title">
+  <form id="decision-form">
+    <h2 id="decision-title"></h2>
+    <p id="decision-description"></p>
+    <div id="reason-field" hidden>
+      <label for="reason">退回原因</label>
+      <textarea id="reason" maxlength="300" placeholder="说明需要修改的地方" aria-describedby="reason-count reason-error"></textarea>
+      <div class="remaining" id="reason-count">0 / 300</div>
+    </div>
+    <p class="dialog-error" id="reason-error" role="alert" hidden></p>
+    <div class="dialog-actions"><button id="cancel" type="button">取消</button><button class="primary" id="confirm" type="submit">确认</button></div>
+  </form>
+</dialog>
+<script>
+/*COVERS*/
+</script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const labels = {pending:'待审核',published:'已发布',returned:'已退回',withdrawn:'已撤回',hidden:'已下架'};
+  const state = {submissions:[],notes:[],tab:'submissions',selected:null,loading:false,busy:false,ready:false,decision:null};
+  const node = (tag, className, text) => {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text !== undefined) el.textContent = text;
+    return el;
+  };
+  const text = value => typeof value === 'string' ? value : '';
+  const date = value => {
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? '' : new Intl.DateTimeFormat('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).format(parsed);
+  };
+  const bookPath = item => /^[a-zA-Z0-9-]+$/.test(item.bookId || '') ? '/' + item.bookId + '.html' : null;
+  const title = item => text(state.tab === 'submissions' ? item.title : item.bookTitle) || '未命名作品';
+  const kind = item => item.kind === 'agent' ? 'AI 读者' : '人类读者';
+  const locationLabel = item => '第 ' + item.chapter + ' 章 · 第 ' + item.paragraph + ' 段';
+  function showError(message) {
+    $('error').textContent = message;
+    $('error').hidden = !message;
+  }
+  function filtered() {
+    const query = $('search').value.trim().toLocaleLowerCase();
+    return state[state.tab].filter(item => ($('status').value === 'all' || item.status === $('status').value) &&
+      (state.tab !== 'notes' || $('kind').value === 'all' || item.kind === $('kind').value) &&
+      (!query || [item.title,item.bookTitle,item.author,item.chapterTitle,item.text].some(value => text(value).toLocaleLowerCase().includes(query))));
+  }
+  function availableActions(item) {
+    if (item.status === 'pending') return [['approve','发布'],['return','退回']];
+    const wholeBook = state.tab === 'notes' || item.chapterNumber === 1;
+    if (wholeBook && item.status === 'published') return [['hide',state.tab === 'notes' ? '下架纸条' : '下架作品']];
+    if (wholeBook && item.status === 'hidden') return [['restore',state.tab === 'notes' ? '恢复纸条' : '恢复作品']];
+    return [];
+  }
+  function render() {
+    $('submissions-tab').setAttribute('aria-pressed',state.tab === 'submissions');
+    $('notes-tab').setAttribute('aria-pressed',state.tab === 'notes');
+    for (const tab of ['submissions','notes']) {
+      const count = state[tab].filter(item => item.status === 'pending').length;
+      $(tab + '-count').textContent = state.ready ? String(count) : '';
+      $(tab + '-count').setAttribute('aria-label',count + ' 条待审核');
+    }
+    $('kind-label').hidden = state.tab !== 'notes';
+    $('status').querySelector('[value=withdrawn]').hidden = state.tab === 'notes';
+    $('refresh').disabled = state.loading || state.busy;
+    $('logout').disabled = state.busy;
+    $('items').replaceChildren();
+    const records = filtered();
+    if (!records.some(item => item.id === state.selected)) state.selected = records[0]?.id || null;
+    $('queue-count').textContent = state.loading ? '正在取稿…' : state.ready ? records.length + (state.tab === 'submissions' ? ' 份投稿' : ' 张纸条') : '未能取稿';
+    $('empty').hidden = state.loading || records.length > 0;
+    $('empty').textContent = !state.ready ? '点击刷新，重新取稿。' : $('search').value.trim() ? '没有找到相符的内容。' : $('status').value === 'pending' ? (state.tab === 'submissions' ? '暂无待审核的投稿。' : '暂无待审核的纸条。') : '这里还没有内容。';
+    for (const item of records) {
+      const li = node('li');
+      const button = node('button','entry');
+      button.type = 'button';
+      button.setAttribute('aria-current',String(item.id === state.selected));
+      const heading = node('span','entry-title',title(item));
+      const meta = node('span','entry-meta');
+      meta.append(node('span','entry-author',text(item.author) + (state.tab === 'notes' ? ' · ' + kind(item) : ' · 第 ' + item.chapterNumber + ' 章')),node('span','entry-status',labels[item.status] || '状态未知'));
+      button.append(heading,meta);
+      button.addEventListener('click',() => {
+        state.selected = item.id;
+        $('desk').dataset.detail = 'true';
+        renderDetail(item);
+        for (const other of $('items').querySelectorAll('button')) other.setAttribute('aria-current',String(other === button));
+        if (matchMedia('(max-width:760px)').matches) {
+          $('sheet').querySelector('h2').focus();
+          $('desk').scrollIntoView({block:'start'});
+        }
+      });
+      li.append(button); $('items').append(li);
+    }
+    const selected = records.find(item => item.id === state.selected);
+    renderDetail(selected);
+    if (!selected) delete $('desk').dataset.detail;
+  }
+  function renderDetail(item) {
+    const sheet = $('sheet');
+    sheet.replaceChildren();
+    sheet.setAttribute('aria-busy',String(state.loading));
+    sheet.classList.toggle('empty-sheet',!item);
+    if (!item) {
+      sheet.textContent = state.loading ? '正在取稿…' : state.ready ? (state.tab === 'submissions' ? '请选择一份投稿。' : '请选择一张纸条。') : '暂时无法读取内容';
+      return;
+    }
+    const bar = node('div','sheet-top');
+    const back = node('button','mobile-back','← 列表');
+    back.type = 'button';
+    back.addEventListener('click',() => {
+      delete $('desk').dataset.detail;
+      $('items').querySelector('[aria-current=true]')?.focus();
+    });
+    bar.append(back,node('span','sheet-status',labels[item.status] || '状态未知'));
+    const path = bookPath(item);
+    if (path && (state.tab === 'notes' || ['published','hidden'].includes(item.status))) {
+      const link = node('a','',state.tab === 'notes' ? '阅读原文 ↗' : '打开作品 ↗');
+      link.href = path;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      bar.append(link);
+    }
+    const body = node('div','sheet-body');
+    const heading = node('div','book-heading');
+    if (state.tab === 'submissions') {
+      const cover = node('canvas','cover');
+      cover.setAttribute('aria-hidden','true');
+      let seed = 5381;
+      for (const ch of text(item.bookId || item.id)) seed = Math.imul(seed,33) ^ ch.codePointAt(0);
+      if (typeof paintCover === 'function') paintCover(cover,['mountain','harbor','city','train','clock','tide'].includes(item.cover) ? item.cover : 'mountain',seed >>> 0);
+      heading.append(cover);
+    }
+    const info = node('div','book-info');
+    const h2 = node('h2','',title(item)); h2.tabIndex = -1;
+    info.append(h2,node('p','byline',text(item.author) + (state.tab === 'notes' ? ' · ' + kind(item) : '') + (date(item.createdAt) ? ' · ' + date(item.createdAt) : '')));
+    heading.append(info); body.append(heading);
+    if (state.tab === 'submissions') {
+      if (item.intro) body.append(node('p','intro',text(item.intro)));
+      body.append(node('h3','chapter','第 ' + item.chapterNumber + ' 章' + (item.chapterTitle ? ' · ' + text(item.chapterTitle) : '')),node('div','manuscript',text(item.text)));
+      if (item.reason) {
+        const reason = node('div','reason');
+        reason.append(node('strong','','退回原因'),node('span','',text(item.reason)));
+        body.append(reason);
+      }
+    } else {
+      body.append(node('p','byline',locationLabel(item)));
+      if (item.quote) body.append(node('blockquote','quote',text(item.quote)));
+      body.append(node('p','note-text',text(item.text)));
+    }
+    const actions = node('div','actions');
+    for (const [action,label] of availableActions(item)) {
+      const button = node('button','action' + (action === 'approve' || action === 'restore' ? ' primary' : action === 'hide' ? ' danger' : ''),label);
+      button.type = 'button'; button.disabled = state.busy || state.loading || !state.ready;
+      button.addEventListener('click',() => action === 'approve' ? perform(item,action) : askDecision(item,action));
+      actions.append(button);
+    }
+    if (!actions.childElementCount) {
+      actions.append(node('p','status-note',state.tab === 'submissions' && item.chapterNumber !== 1 && ['published','hidden'].includes(item.status) ? '如需下架或恢复整本作品，请选择第一章。' : '这份内容当前无需审核。'));
+    }
+    sheet.append(bar,body,actions);
+  }
+  async function request(path,options) {
+    let response;
+    try { response = await fetch(path,{credentials:'same-origin',...options}); }
+    catch { throw new Error('网络未连接，请稍后重试。'); }
+    let data;
+    try { data = await response.json(); }
+    catch { throw new Error(response.status === 401 || response.status === 403 ? '编辑身份已失效，请返回书架重新登录。' : '未能读取服务器响应，请重试。'); }
+    if (!response.ok) throw new Error(text(data?.error) || '操作未成功，请重试。');
+    return data;
+  }
+  async function load() {
+    state.loading = true; showError(''); render();
+    try {
+      const data = await request('/api/press');
+      if (!Array.isArray(data?.submissions) || !Array.isArray(data?.notes)) throw new Error('收到的稿件列表不完整，请刷新重试。');
+      for (const tab of ['submissions','notes']) state[tab] = data[tab].filter(item => item && typeof item === 'object' && /^[a-zA-Z0-9-]+$/.test(item.id || ''));
+      state.ready = true;
+    } catch (error) { state.ready = false; showError(error.message); }
+    finally { state.loading = false; render(); }
+  }
+  function askDecision(item,action) {
+    state.decision = {item,action,tab:state.tab};
+    const isSubmission = state.tab === 'submissions';
+    const needsReason = action === 'return' && isSubmission;
+    const object = isSubmission ? '作品' : '纸条';
+    $('decision-title').textContent = action === 'return' ? '退回这' + (isSubmission ? '份投稿' : '张纸条') + '？' : (action === 'hide' ? '下架这' : '恢复这') + (isSubmission ? '部作品' : '张纸条') + '？';
+    $('decision-description').textContent = action === 'return' ? (isSubmission ? '《' + title(item) + '》将退回给作者修改。' : '这张纸条将不会公开展示。') : action === 'hide' ? (isSubmission ? '《' + title(item) + '》的所有章节将停止公开展示。' : '这张纸条将从原文旁移除。') : (isSubmission ? '《' + title(item) + '》的所有已发布章节将重新公开展示。' : '这张纸条将重新显示在原文旁。');
+    $('reason-field').hidden = !needsReason;
+    $('reason').required = needsReason;
+    $('reason').value = ''; $('reason-count').textContent = '0 / 300';
+    $('reason-error').hidden = true;
+    $('confirm').textContent = action === 'return' ? '确认退回' : (action === 'hide' ? '下架' : '恢复') + object;
+    $('decision').showModal();
+    (needsReason ? $('reason') : $('cancel')).focus();
+  }
+  async function perform(item,action,reason = '') {
+    if (state.busy || state.loading || !state.ready || !availableActions(item).some(([value]) => value === action)) return;
+    state.busy = true; $('notice').textContent = '正在保存…'; showError(''); render();
+    const tab = state.tab;
+    try {
+      const result = await request('/api/press/' + tab + '/' + encodeURIComponent(item.id),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,reason})});
+      if (result?.ok !== true) throw new Error('操作未成功，请刷新后确认状态。');
+      $('notice').textContent = {approve:'已发布。',return:'已退回。',hide:'已下架。',restore:'已恢复。'}[action];
+      await load();
+      if (!state.ready) $('notice').textContent = '操作已保存。列表未能更新，请刷新后查看。';
+      if (!filtered().some(record => record.id === item.id)) delete $('desk').dataset.detail;
+    } catch (error) { $('notice').textContent = ''; showError(error.message); }
+    finally {
+      state.busy = false; render();
+      const target = matchMedia('(max-width:760px)').matches && $('desk').dataset.detail !== 'true' ? $('items').querySelector('[aria-current=true]') : $('sheet').querySelector('h2');
+      if (target) target.focus({preventScroll:true});
+      else $('status').focus({preventScroll:true});
+    }
+  }
+  for (const tab of ['submissions','notes']) $(tab + '-tab').addEventListener('click',() => {
+    if (state.tab === tab) return;
+    state.tab = tab; state.selected = null;
+    if (tab === 'notes' && $('status').value === 'withdrawn') $('status').value = 'pending';
+    delete $('desk').dataset.detail; render();
+  });
+  for (const id of ['search','status','kind']) $(id).addEventListener(id === 'search' ? 'input' : 'change',() => {
+    delete $('desk').dataset.detail; render();
+  });
+  $('refresh').addEventListener('click',load);
+  $('reason').addEventListener('input',() => { $('reason-count').textContent = $('reason').value.length + ' / 300'; $('reason-error').hidden = true; });
+  $('cancel').addEventListener('click',() => $('decision').close());
+  $('decision-form').addEventListener('submit',event => {
+    event.preventDefault();
+    const decision = state.decision;
+    if (!decision || decision.tab !== state.tab) return;
+    const reason = $('reason').value.trim();
+    if (decision.action === 'return' && decision.tab === 'submissions' && (!reason || reason.length > 300)) {
+      $('reason-error').textContent = '请填写 1 至 300 字的退回原因。'; $('reason-error').hidden = false; $('reason').focus(); return;
+    }
+    $('decision').close(); perform(decision.item,decision.action,reason);
+  });
+  $('logout').addEventListener('click',async () => {
+    if (state.busy) return;
+    state.busy = true; render(); showError('');
+    try {
+      const result = await request('/api/logout',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+      if (result?.ok !== true) throw new Error('未能退出，请重试。');
+      location.assign('/');
+    } catch (error) { showError(error.message); state.busy = false; render(); }
+  });
+  load();
+})();
+</script>
+</body>
+</html>

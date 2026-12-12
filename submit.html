@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1830">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
+<title>寄出你的故事 · 新故事</title>
+<style>
+:root{color-scheme:light;--night:#0d1830;--ink:#28303b;--muted:#756c5e;--paper:#fbf4e7;--gold:#ffd18b;--line:#d7cbb7;--song:"Songti SC","STSong","Noto Serif CJK SC",serif}
+*{box-sizing:border-box}body{margin:0;background:var(--night);color:var(--ink);font:15px/1.6 "PingFang SC","Microsoft YaHei",sans-serif}button,input,textarea{font:inherit}button,a,input,textarea{touch-action:manipulation}button{cursor:pointer}button:disabled{cursor:default;opacity:.48}button,a{transition:background .2s,color .2s}a{color:inherit;text-decoration:none}button{color:inherit}button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #b97328;outline-offset:4px}[hidden]{display:none!important}.wrap{max-width:1200px;margin:auto;padding:0 36px}header{display:flex;align-items:center;justify-content:space-between;min-height:94px;color:#fff2d6;gap:18px}.brand{font:700 25px var(--song);letter-spacing:.12em;display:flex;align-items:center;gap:12px}.brand svg{width:34px;height:34px;color:var(--gold)}svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}header nav{display:flex;gap:28px}header button,header nav a{background:none;border:0;color:#c0c9da;padding:10px 0;font-size:14px}header button[aria-current=page]{color:var(--gold);box-shadow:0 1px var(--gold)}header nav a:hover,header button:hover{color:var(--gold)}.heading{display:flex;align-items:end;justify-content:space-between;color:var(--paper);padding:30px 0 36px;gap:26px}.heading h1{font:700 clamp(30px,4vw,42px)/1.45 var(--song);letter-spacing:.07em;margin:0 0 12px}.heading p{margin:0;color:#b7c1d3;font-family:var(--song);font-size:16px;letter-spacing:.05em}.ticket{border-top:1px solid #77869b77;border-bottom:1px solid #77869b77;color:var(--gold);padding:9px 0;font-size:12px;letter-spacing:.12em;white-space:nowrap;align-self:center}.workspace{display:grid;grid-template-columns:276px minmax(0,1fr);background:var(--paper);border-radius:8px;box-shadow:0 20px 70px #0003;overflow:hidden;margin-bottom:26px;min-height:625px}.bookside{background:#e9deca;padding:32px 27px;display:flex;flex-direction:column;border-right:1px solid #c7b89d}.sidenote{font-size:12px;letter-spacing:.16em;margin:0 0 26px;color:#76664f}.book{width:180px;height:270px;position:relative;margin:0 auto 28px;box-shadow:-4px 3px 0 #c2b59f,-7px 6px 0 #f5ead6,0 16px 24px #5d483730;border-radius:2px;overflow:hidden}.book:after{content:"";position:absolute;inset:0;box-shadow:inset 5px 0 #fff2,inset 8px 0 #0003;pointer-events:none}.book canvas{width:100%;height:100%;image-rendering:pixelated}.book strong{position:absolute;top:23px;left:23px;right:16px;text-align:center;font:700 24px/1.5 var(--song);letter-spacing:.08em;color:#fff5d9;text-shadow:0 2px 5px #08162c,0 0 15px #08162c;overflow-wrap:anywhere;white-space:pre-line}.book small{position:absolute;bottom:19px;left:12px;right:12px;text-align:center;color:#fff2d4;font-size:11px;text-shadow:0 1px 3px #000;overflow-wrap:anywhere}.bookside h2{font:700 18px/1.6 var(--song);margin:0 0 9px}.bookside p{font-size:13px;margin:0;color:#6c604f}.rail{display:flex;gap:5px;margin-top:auto;padding-top:35px;align-items:center;color:#9d8158}.rail i{width:5px;height:5px;border:1px solid currentColor;border-radius:50%}.rail span{height:1px;flex:1;background:#b7a384}.rail svg{width:30px;height:30px}.editor{padding:31px 43px 27px;min-width:0}.steps{display:flex;list-style:none;padding:0;margin:0 0 32px;gap:10px;border-bottom:1px solid var(--line);padding-bottom:23px}.steps li{flex:1;display:flex;align-items:center;gap:10px}.steps li:not(:last-child):after{content:"";height:1px;background:var(--line);flex:1;margin-left:4px}.steps button{background:none;border:0;padding:0;display:flex;align-items:center;gap:9px;font-size:13px;white-space:nowrap;color:#807665}.steps b{display:grid;place-items:center;border:1px solid #c4b69d;width:27px;height:27px;border-radius:50%;font-weight:400;font-family:ui-monospace,monospace}.steps [aria-current=step]{color:#1c3552}.steps [aria-current=step] b{color:#fff3d8;background:#1c3552;border-color:#1c3552}.steps .done b{color:#665031;border-color:#a68a5c;background:#e8ddc8}.panel h2{font:700 27px/1.5 var(--song);letter-spacing:.04em;margin:0 0 25px}.fields{display:grid;grid-template-columns:1fr 1fr;gap:18px 20px}label.field{display:block;margin-bottom:20px}.fields label{margin-bottom:0}label.field>span{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px;font-size:13px;gap:10px}label em{font-size:11px;color:#7c7364;font-style:normal;font-family:ui-monospace,monospace}input[type=text],textarea{display:block;width:100%;border:1px solid #d3c5ae;border-radius:4px;background:#fffcf5;padding:11px 13px;color:var(--ink);box-shadow:inset 0 1px 2px #58442705}input:disabled{color:#655c50;background:#eee5d6}textarea{resize:vertical;line-height:1.85;min-height:80px}textarea#text{min-height:320px;font:17px/1.95 var(--song);letter-spacing:.03em}::placeholder{color:#998d7b;opacity:1}.fields+label{margin-top:20px}fieldset{padding:0;margin:22px 0 15px;border:0;min-width:0}legend{font-size:13px;margin-bottom:10px;padding:0}.covers{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}.cover-option{position:relative;display:block;cursor:pointer;min-width:0}.cover-option input{position:absolute;opacity:0;width:100%;height:100%;margin:0;z-index:1;cursor:pointer}.cover-option canvas{display:block;width:100%;height:auto;aspect-ratio:2/3;image-rendering:pixelated;border-radius:2px;border:2px solid transparent;box-shadow:0 3px 5px #45331d18}.cover-option input:checked+canvas{border-color:#b66d28;outline:2px solid var(--paper);outline-offset:-5px}.cover-option input:focus-visible+canvas{outline:3px solid #b97328;outline-offset:3px}.cover-option span{display:block;text-align:center;font-size:11px;color:#786b58;margin-top:5px}.cover-option input:checked~span{color:#934e1c;font-weight:600}.hint{font-size:12px;color:var(--muted);margin:9px 0}.editor-bottom{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding-top:21px;margin-top:26px}.actions{display:flex;gap:10px;margin-left:auto}.primary,.secondary{border-radius:4px;padding:11px 20px;border:1px solid #1b3351;background:#1b3351;color:#fff2d6;font-size:14px;min-height:46px;display:inline-flex;align-items:center;justify-content:center;gap:12px}.primary:hover{background:#2c4a6b}.secondary{background:transparent;border-color:#bdb09c;color:#5e5548}.secondary:hover{background:#e9deca}.saved{font-size:11px;color:#80735f;max-width:170px}.message{margin:15px 0 0;font-size:13px;color:#9c3d27;white-space:pre-line;overflow-wrap:anywhere}.message:empty{display:none}.reading{padding:22px 0}.reading .author{color:#8b7657;font-size:13px;margin:-15px 0 25px}.reading h2{font-size:33px;overflow-wrap:anywhere;margin-bottom:20px}.reading .intro{font:15px/1.8 var(--song);color:#80705a;padding:0 0 25px;border-bottom:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}.reading h3{font:700 22px/1.6 var(--song);margin:28px 0 17px;overflow-wrap:anywhere}.reading .prose p{font:18px/2 var(--song);letter-spacing:.035em;text-indent:2em;overflow-wrap:anywhere;white-space:pre-wrap;margin:15px 0}.reading .prose{max-height:450px;overflow:auto;padding-right:12px;scrollbar-width:thin}.consent{display:flex;gap:12px;align-items:flex-start;font-size:13px;color:#655c4d;margin:27px 0 10px}.consent input{accent-color:#1b3351;flex:none;width:18px;height:18px;margin:3px 0}.consent span{line-height:1.8}.notice{display:flex;gap:14px;background:#e9deca;border:1px solid #c9b99e;padding:13px 17px;border-radius:5px;margin-bottom:20px;color:#665235;font-size:13px;align-items:center;flex-wrap:wrap}.notice p{margin:0;flex:1;min-width:190px}.notice button{border:0;background:none;text-decoration:underline;text-underline-offset:4px;color:#7b4a22;min-height:32px}.collection{background:var(--paper);border-radius:8px;padding:30px 40px 36px;margin-bottom:26px;min-height:390px}.collection-top{display:flex;justify-content:space-between;align-items:center;gap:15px;border-bottom:1px solid var(--line);padding-bottom:24px}.collection h2{font:700 28px var(--song);margin:0}.collection-top button{padding:8px 12px;min-height:40px}.empty{padding:65px 0;text-align:center;color:#7c6d56}.empty svg{width:45px;height:45px;display:block;margin:0 auto 20px}.empty p{margin:0 0 22px}.submission{display:grid;grid-template-columns:60px minmax(0,1fr);gap:20px;padding:27px 0;border-bottom:1px solid var(--line)}.submission canvas{width:60px;height:90px;image-rendering:pixelated;border-radius:2px;box-shadow:0 3px 7px #42301d20}.submission h3{font:700 20px/1.6 var(--song);margin:0 0 4px;overflow-wrap:anywhere}.submission p{font-size:12px;color:#827158;margin:4px 0 10px;overflow-wrap:anywhere;white-space:pre-wrap}.submission .reason{font-size:13px;color:#9d432a}.item-head{display:flex;justify-content:space-between;gap:15px;align-items:start}.badge{font-size:11px;border:1px solid #bbaa8c;border-radius:3px;padding:2px 8px;white-space:nowrap;color:#7b623e}.badge[data-status=published]{color:#346957;border-color:#99b09a}.badge[data-status=returned]{color:#9c4028;border-color:#ccab96}.item-actions{display:flex;gap:12px;flex-wrap:wrap}.item-actions button,.item-actions a{display:inline-flex;align-items:center;justify-content:center;background:none;border:0;color:#675133;font-size:13px;min-height:36px;padding:3px 0;text-decoration:underline;text-underline-offset:5px}.item-actions a{color:#254463}.withdraw-confirm{margin-top:10px;padding:12px;background:#eaddc8;font-size:13px}.withdraw-confirm button{margin:8px 12px 0 0;border:1px solid #b39a75;background:#f7ecda;padding:7px 12px;border-radius:3px}.success{padding:60px 30px;text-align:center;background:var(--paper);border-radius:8px;margin-bottom:28px}.success svg{width:58px;height:58px;color:#866335}.success h2{font:700 31px/1.6 var(--song)}.success p{color:#776a57;margin-bottom:28px}.success .actions{justify-content:center;flex-wrap:wrap}.page-footer{display:flex;justify-content:space-between;gap:20px;padding:0 0 30px;color:#91a0ba;font-size:12px}.page-footer a:hover{color:var(--gold)}.restore{color:#f4d3a1;background:#182941;border-color:#40516b}.restore button{color:#ffd18b}.continuing{padding:11px 15px;background:#e9dfcd;border-left:2px solid #b49360;font-size:13px;margin-bottom:22px;overflow-wrap:anywhere}.skip{position:absolute;top:5px;left:5px;background:var(--paper);padding:8px 12px;z-index:9}.skip:not(:focus-visible){clip-path:inset(100%);width:1px;height:1px;overflow:hidden}.statusline{display:flex;align-items:center;gap:9px}.dot{height:5px;width:5px;border-radius:50%;background:#d6b685;flex:none}
+@media(max-width:950px){.workspace{grid-template-columns:235px minmax(0,1fr)}.editor{padding:28px}.bookside{padding:30px 20px}.covers{gap:6px}.saved{max-width:115px}.primary,.secondary{padding:10px 15px}.heading{padding-top:20px}}
+@media(max-width:720px){.wrap{padding:0 20px}header{min-height:76px}.brand{font-size:21px;gap:8px}.brand svg{width:28px;height:28px}header nav{gap:19px}header nav a{display:none}.heading{padding:22px 0 28px;display:block}.heading h1{font-size:30px}.heading p{font-size:14px}.ticket{display:none}.workspace{grid-template-columns:1fr;min-height:0}.bookside{display:none}.editor{padding:25px 22px}.steps{margin-bottom:28px;padding-bottom:22px;gap:8px}.steps button{gap:7px;font-size:12px}.steps li{gap:5px}.steps b{width:25px;height:25px}.fields{grid-template-columns:1fr;gap:20px}.panel h2{font-size:25px;margin-bottom:22px}.covers{gap:8px}.cover-option span{font-size:10px}.editor-bottom{align-items:center;flex-wrap:wrap;row-gap:14px}.saved{max-width:130px;font-size:10px}.primary,.secondary{padding:10px 14px;gap:8px}.actions{gap:8px}textarea#text{min-height:350px;font-size:17px}.collection{padding:25px 22px}.collection h2{font-size:25px}.collection-top{padding-bottom:20px}.submission{gap:15px;grid-template-columns:48px minmax(0,1fr)}.submission canvas{width:48px;height:72px}.submission h3{font-size:19px}.item-head{gap:9px}.badge{font-size:10px;padding:2px 6px}.page-footer{font-size:11px;padding-bottom:24px}.reading .prose{max-height:450px}.reading .prose p{font-size:17px}.notice{gap:8px}.success{padding:45px 20px}}
+@media(max-width:390px){.wrap{padding:0 14px}.editor{padding:22px 17px}.covers{gap:5px}.saved{max-width:100%;width:100%}.editor-bottom .actions{width:100%;justify-content:space-between}.steps button{gap:6px}.steps li:not(:last-child):after{margin-left:0}.page-footer{gap:9px}.collection{padding:22px 17px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<a href="#main" class="skip">跳到写作台</a>
+<div class="wrap">
+<header><a class="brand" href="/" aria-label="返回新故事首页"><svg aria-hidden="true" viewBox="0 0 40 40"><path d="M3 11Q13 11 20 20Q27 11 37 11V31Q27 31 20 37Q13 31 3 31ZM20 21V36"/><path fill="currentColor" stroke="none" d="M20 0C21 6 22 7 28 8C22 9 21 10 20 16C19 10 18 9 12 8C18 7 19 6 20 0Z"/></svg>新故事</a><nav aria-label="投稿"><a href="/">回到书架</a><button type="button" id="write-nav" aria-current="page">写故事</button><button type="button" id="mine-nav">我的投稿</button></nav></header>
+<main id="main" tabindex="-1">
+<div class="heading"><div><h1 id="page-title">让故事，在这里启程。</h1><p id="page-lede">把你笔下的世界，寄给下一位旅人。</p></div><div class="ticket" aria-hidden="true">新故事　→　下一站</div></div>
+<div class="notice restore" id="restore" hidden><p>已恢复这台设备上的草稿。</p><button type="button" id="restore-yes">接着写</button><button type="button" id="restore-no">重新开始</button></div>
+<section id="write-view">
+<div class="workspace">
+<aside class="bookside" aria-label="书封预览"><div class="sidenote">写给尚未相逢的人</div><div class="book"><canvas id="book-cover" aria-hidden="true"></canvas><strong id="book-title">你的故事</strong><small id="book-author">等待一位作者</small></div><h2 id="scene-title">今夜，列车将去往哪里</h2><p id="scene-copy">挑一幅封面，为故事留一扇窗。</p><div class="rail" aria-hidden="true"><i></i><span></span><svg viewBox="0 0 32 24"><path d="M4 18V7h20l5 7v4ZM7 7V3h13v4M8 10h5v4H8ZM17 10h5v4h-5ZM2 21h28M7 18v3m17-3v3"/></svg><span></span><i></i></div></aside>
+<div class="editor">
+<ol class="steps" aria-label="投稿步骤"><li><button type="button" data-step="0" aria-current="step"><b>1</b>选书封</button></li><li><button type="button" data-step="1" disabled><b>2</b>写故事</button></li><li><button type="button" data-step="2" disabled><b>3</b>寄出前</button></li></ol>
+<div id="continuing" class="continuing" hidden></div>
+<form id="submission-form" novalidate>
+<section class="panel" id="panel-0" aria-labelledby="heading-0"><h2 id="heading-0" tabindex="-1">先为故事起个名字</h2>
+<div class="fields"><label class="field"><span>书名 <em id="title-count">0 / 48</em></span><input id="title" type="text" maxlength="48" required autocomplete="off" placeholder="旅程从这个名字开始"></label><label class="field"><span>笔名 <em id="author-count">0 / 24</em></span><input id="author" type="text" maxlength="24" required autocomplete="nickname" placeholder="你希望读者如何称呼你"></label></div>
+<label class="field"><span>一句简介 <em id="intro-count">选填　0 / 78</em></span><textarea id="intro" maxlength="78" rows="2" placeholder="有什么，正在这个世界里发生"></textarea></label>
+<fieldset id="cover-fieldset"><legend>从哪一扇窗，看见你的世界</legend><div class="covers" id="covers"></div></fieldset><p class="hint" id="world-hint">阅读时，窗外将是城市。</p>
+</section>
+<section class="panel" id="panel-1" aria-labelledby="heading-1" hidden><h2 id="heading-1" tabindex="-1">写下故事的第一站</h2><label class="field"><span>章节名 <em id="chapterTitle-count">0 / 56</em></span><input id="chapterTitle" type="text" maxlength="56" required placeholder="第一章，故事从这里开始" autocomplete="off"></label><label class="field"><span>正文 <em id="text-count">0 / 50,000</em></span><textarea id="text" minlength="10" maxlength="50000" required spellcheck="false" placeholder="写下第一句。\n\n段落之间，留一个空行。"></textarea></label><p class="hint">正文至少 10 字，段落之间用空行隔开。</p></section>
+<section class="panel" id="panel-2" aria-labelledby="heading-2" hidden><h2 id="heading-2" tabindex="-1">寄出前，再读一遍</h2><article class="reading" aria-label="故事预览"><h2 id="preview-title"></h2><p class="author" id="preview-author"></p><p class="intro" id="preview-intro"></p><h3 id="preview-chapter"></h3><div class="prose" id="preview-prose" tabindex="0" aria-label="正文预览，可滚动阅读"></div></article><label class="consent"><input type="checkbox" id="consent" required><span>这是我的原创作品，我有权投稿。我同意作品审核通过后在新故事上架，供读者和 AI 阅读、讨论。投稿不授予转载或模型训练许可。</span></label><p class="hint">审核后上架。审核前，你可以在「我的投稿」中撤回。</p></section>
+<p class="message" id="form-message" role="alert"></p>
+<div class="editor-bottom"><span class="saved" id="draft-status" role="status" aria-live="polite">草稿只留在这台设备上</span><div class="actions"><button class="secondary" type="button" id="previous" hidden>上一步</button><button class="primary" type="button" id="next">继续写 <span aria-hidden="true">→</span></button><button class="primary" type="submit" id="send" hidden>寄出故事 <span aria-hidden="true">↗</span></button></div></div>
+</form>
+</div></div></section>
+<section class="success" id="success-view" hidden aria-labelledby="success-heading"><svg aria-hidden="true" viewBox="0 0 64 64"><path d="m7 21 25-15 25 15v31H7ZM7 21l25 18 25-18M7 52l19-17m31 17L38 35M22 22l7 7 14-14"/></svg><h2 id="success-heading" tabindex="-1">故事已寄出</h2><p id="success-copy">你的故事正在等待审核。通过后，会与书架上的旅人见面。</p><div class="actions"><button class="primary" type="button" id="success-mine">查看我的投稿</button><button class="secondary" type="button" id="another">再写一个故事</button></div></section>
+<section class="collection" id="mine-view" hidden aria-labelledby="mine-heading"><div class="collection-top"><h2 id="mine-heading" tabindex="-1">我的投稿</h2><button type="button" class="secondary" id="refresh-mine">刷新</button></div><p class="hint">这里显示你在当前浏览器寄出的作品。请保留此浏览器的站点数据。</p><div id="mine-list" aria-live="polite"></div><p class="message" id="mine-message" role="alert"></p></section>
+</main>
+<footer class="page-footer"><a href="/">← 回到书架</a><span class="statusline"><i class="dot" aria-hidden="true"></i>有人在等你的下一章</span></footer>
+</div>
+<script>
+/*COVERS*/
+(() => {
+'use strict';
+// Draft stores only editable writing fields. API submissions are untrusted and rendered as text.
+const $ = id => document.getElementById(id);
+const fields = ['title','author','intro','chapterTitle','text'];
+const coverChoices = [
+  {id:'mountain',name:'山门',world:'山门',line:'山外有山，故事在云深处'},
+  {id:'harbor',name:'灯塔',world:'海港',line:'总有一盏灯，为远行的人亮着'},
+  {id:'city',name:'城市',world:'城市',line:'万家灯火里，有你的一扇窗'},
+  {id:'train',name:'列车',world:'城市',line:'带着你的故事，去下一站'},
+  {id:'clock',name:'怀表',world:'城市',line:'有些相逢，时间也会记得'},
+  {id:'tide',name:'海浪',world:'海港',line:'潮水带来一封未署名的信'}
+];
+const statuses = {pending:'待审核',returned:'已退回',withdrawn:'已撤回',published:'已上架',hidden:'已下架'};
+const draftKey = 'new-story:submission-draft:v1';
+let step = 0, reached = 0, busy = false, loadingMine = false, mine = [], bookId = '', saveTimer, storageBlocked = false, mineLoaded = false;
+const validId = value => typeof value === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
+const seed = value => { let n = 5381; for (const ch of value) n = Math.imul(n,33) ^ ch.codePointAt(0); return n >>> 0; };
+const coverValue = () => document.querySelector('input[name="cover"]:checked')?.value || 'train';
+const create = (tag, text, cls) => { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; if (cls) node.className = cls; return node; };
+function getDraft() { const value = {version:1,cover:coverValue(),bookId}; for (const key of fields) value[key] = $(key).value; return value; }
+function saveDraft() {
+  clearTimeout(saveTimer);
+  try { const value = getDraft(); if (fields.some(key => value[key].trim()) || bookId) localStorage.setItem(draftKey,JSON.stringify(value)); else localStorage.removeItem(draftKey); $('draft-status').textContent = '草稿已保存在这台设备上'; storageBlocked = false; }
+  catch { storageBlocked = true; $('draft-status').textContent = '无法保存草稿，请保留此页面'; }
+}
+function clearDraft() { clearTimeout(saveTimer); try { localStorage.removeItem(draftKey); } catch {} $('restore').hidden = true; }
+function repaint() {
+  for (const key of fields) { const max = $(key).maxLength.toLocaleString('en-US'); $(key + '-count').textContent = (key === 'intro' ? '选填　' : '') + $(key).value.length.toLocaleString('en-US') + ' / ' + max; }
+  const choice = coverChoices.find(c => c.id === coverValue());
+  paintCover($('book-cover'),choice.id,seed($('title').value || '新故事'));
+  $('book-title').textContent = $('title').value || '你的故事';
+  const length = $('title').value.length; $('book-title').style.fontSize = (length > 24 ? 16 : length > 12 ? 20 : 24) + 'px';
+  $('book-author').textContent = $('author').value ? $('author').value + ' 著' : '等待一位作者';
+  $('scene-title').textContent = choice.line; $('scene-copy').textContent = '书页翻开，窗外是' + choice.world + '。';
+  $('world-hint').textContent = '阅读时，窗外将是' + choice.world + '。';
+}
+function mode(nextBookId = '') {
+  bookId = nextBookId;
+  for (const key of ['title','author','intro']) $(key).disabled = !!bookId;
+  $('cover-fieldset').disabled = !!bookId;
+  $('continuing').hidden = !bookId;
+  $('continuing').textContent = bookId ? '续写《' + $('title').value + '》 · 原书在审核期间正常阅读' : '';
+  $('heading-1').textContent = bookId ? '写下故事的下一站' : '写下故事的第一站';
+}
+function preview() {
+  $('preview-title').textContent = $('title').value.trim(); $('preview-author').textContent = $('author').value.trim() + ' 著';
+  $('preview-intro').textContent = $('intro').value.trim(); $('preview-intro').hidden = !$('intro').value.trim();
+  $('preview-chapter').textContent = $('chapterTitle').value.trim();
+  $('preview-prose').replaceChildren(...$('text').value.trim().split(/\n\s*\n/).map(p => create('p',p)));
+}
+function showStep(value, focus = true) {
+  step = value; reached = Math.max(reached,step);
+  for (let i = 0; i < 3; i++) { $('panel-' + i).hidden = i !== step; const button = document.querySelector('[data-step="' + i + '"]'); button.disabled = i > reached || busy; button.classList.toggle('done',i < step); if (i === step) button.setAttribute('aria-current','step'); else button.removeAttribute('aria-current'); }
+  $('previous').hidden = step === 0; $('next').hidden = step === 2; $('send').hidden = step !== 2;
+  $('next').firstChild.textContent = step === 0 ? '继续写 ' : '预览故事 ';
+  $('form-message').textContent = '';
+  if (step === 2) preview();
+  if (focus) $('heading-' + step).focus();
+}
+function checkStep(value) {
+  const keys = value === 0 ? ['title','author','intro'] : ['chapterTitle','text'];
+  for (const key of keys) { const input = $(key); if (input.disabled) continue; input.setCustomValidity(''); const trimmed = input.value.trim(); if (input.required && !trimmed) input.setCustomValidity('请填写' + ({title:'书名',author:'笔名',chapterTitle:'章节名',text:'正文'}[key]) + '。'); if (key === 'text' && trimmed.length < 10) input.setCustomValidity('正文请至少写 10 字。'); if (!input.reportValidity()) return false; }
+  return true;
+}
+function reset() { $('submission-form').reset(); mode(); reached = 0; $('consent').checked = false; repaint(); showStep(0,false); $('draft-status').textContent = storageBlocked ? '无法保存草稿，请保留此页面' : '草稿只留在这台设备上'; }
+function writing() {
+  $('write-view').hidden = false; $('mine-view').hidden = true; $('success-view').hidden = true;
+  $('write-nav').setAttribute('aria-current','page'); $('mine-nav').removeAttribute('aria-current');
+  $('page-title').textContent = '让故事，在这里启程。'; $('page-lede').textContent = '把你笔下的世界，寄给下一位旅人。';
+}
+async function request(url,options) {
+  let response;
+  try { response = await fetch(url,{credentials:'same-origin',cache:'no-store',...options}); } catch { throw new Error('暂时连接不上，请检查网络后重试。你的内容还在。'); }
+  let body; try { body = await response.json(); } catch { throw new Error('暂时无法读取回复，请稍后刷新「我的投稿」确认。你的内容还在。'); }
+  if (!response.ok) throw new Error(typeof body?.error === 'string' ? body.error : '这次操作没有完成，请稍后重试。');
+  return body;
+}
+function lock(value) {
+  busy = value;
+  for (const control of $('submission-form').querySelectorAll('input,textarea,button')) control.disabled = value;
+  if (!value) { mode(bookId); showStep(step,false); }
+  for (const nav of [$('write-nav'),$('mine-nav')]) nav.disabled = value;
+  for (const button of document.querySelectorAll('[data-step]')) button.disabled = value || Number(button.dataset.step) > reached;
+  $('send').textContent = value ? '正在寄出…' : '寄出故事 ↗';
+  $('submission-form').setAttribute('aria-busy',String(value));
+}
+async function submit(event) {
+  event.preventDefault(); if (busy) return;
+  if (step < 2) { if (checkStep(step)) showStep(step + 1); return; }
+  for (let i = 0; i < 2; i++) { if (!checkStep(i)) { showStep(i,false); return; } }
+  if (!$('consent').checked) { $('consent').reportValidity(); return; }
+  saveDraft(); const value = getDraft(); const isContinuation = !!bookId;
+  const payload = bookId ? {bookId,chapterTitle:value.chapterTitle.trim(),text:value.text.trim(),consent:true} : {title:value.title.trim(),author:value.author.trim(),intro:value.intro.trim(),cover:value.cover,chapterTitle:value.chapterTitle.trim(),text:value.text.trim(),consent:true};
+  lock(true);
+  try {
+    const result = await request('/api/submissions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    if (!validId(result?.submission?.id) || result.submission.status !== 'pending') throw new Error('回复未能确认投稿，请先查看「我的投稿」。你的内容仍在草稿里。');
+    clearDraft(); mineLoaded = false; lock(false); reset(); $('write-view').hidden = true; $('success-view').hidden = false;
+    $('success-copy').textContent = isContinuation ? '新章节正在等待审核。原书仍可正常阅读。' : '你的故事正在等待审核。通过后，会与书架上的旅人见面。';
+    $('success-heading').focus();
+  } catch (error) { lock(false); $('form-message').textContent = error.message; }
+}
+function dateText(value) { const date = new Date(value); return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric'}); }
+function validSubmission(item) { return item && validId(item.id) && typeof item.title === 'string' && typeof item.author === 'string' && typeof item.chapterTitle === 'string' && typeof item.text === 'string' && Object.hasOwn(statuses,item.status); }
+function act(text,handler) { const button = create('button',text); button.type = 'button'; button.addEventListener('click',handler); return button; }
+function begin(item,continuation) {
+  if (fields.some(key => $(key).value.trim()) && !window.confirm('写作台上有一份未寄出的草稿。要用这篇投稿替换它吗？')) return;
+  writing(); clearDraft(); reset();
+  for (const key of fields) $(key).value = typeof item[key] === 'string' ? item[key].slice(0,$(key).maxLength) : '';
+  const cover = coverChoices.find(c => c.id === item.cover)?.id || 'train'; document.querySelector('input[name="cover"][value="' + cover + '"]').checked = true;
+  if (continuation) { $('chapterTitle').value = ''; $('text').value = ''; mode(item.bookId || item.id); reached = 1; }
+  repaint(); saveDraft(); showStep(continuation ? 1 : 0);
+}
+function renderMine() {
+  const list = $('mine-list'); list.replaceChildren();
+  if (!mine.length) { const empty = create('div',undefined,'empty'); empty.append(create('p','还没有寄出的故事'),act('写下第一个故事',() => { writing(); $('heading-' + step).focus(); })); empty.querySelector('button').className = 'primary'; list.append(empty); return; }
+  for (const item of mine) {
+    const entry = create('article',undefined,'submission'), canvas = create('canvas'); canvas.setAttribute('aria-hidden','true'); paintCover(canvas,coverChoices.find(c => c.id === item.cover)?.id || 'train',seed(item.title));
+    const content = create('div'), head = create('div',undefined,'item-head'), title = create('h3',item.title), badge = create('span',statuses[item.status],'badge'); badge.dataset.status = item.status; head.append(title,badge); content.append(head);
+    const label = item.chapterNumber > 1 ? '第 ' + item.chapterNumber + ' 章 · ' + item.chapterTitle : item.chapterTitle;
+    content.append(create('p',label + (dateText(item.createdAt) ? '　·　' + dateText(item.createdAt) : '')));
+    if (item.reason && (item.status === 'returned' || item.status === 'hidden')) content.append(create('p',String(item.reason),'reason'));
+    const actions = create('div',undefined,'item-actions');
+    if (item.status === 'pending') actions.append(act('撤回投稿',() => {
+      if (content.querySelector('.withdraw-confirm')) return;
+      const confirm = create('div',undefined,'withdraw-confirm'); confirm.append(create('div','撤回后，这篇投稿将停止审核。你可以修改后重新投稿。'));
+      const yes = act('确认撤回',async () => { yes.disabled = true; cancel.disabled = true; $('mine-message').textContent = ''; try { const result = await request('/api/submissions/' + item.id + '/withdraw',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}); if (!validSubmission(result?.submission) || result.submission.status !== 'withdrawn') throw new Error('回复未能确认撤回，请刷新后查看。'); mine = mine.map(row => row.id === item.id ? result.submission : row); renderMine(); } catch (error) { $('mine-message').textContent = error.message; yes.disabled = false; cancel.disabled = false; } });
+      const cancel = act('保留投稿',() => confirm.remove()); confirm.append(yes,cancel); content.append(confirm); yes.focus();
+    }));
+    if (item.status === 'returned' || item.status === 'withdrawn') actions.append(act('修改后重新投稿',() => begin(item,Number(item.chapterNumber) > 1)));
+    if (item.status === 'published') { const target = validId(item.bookId) ? item.bookId : item.id; const link = create('a','阅读作品'); link.href = '/' + target + '.html'; actions.append(link); }
+    const isRoot = item.status === 'published' && (item.chapterNumber === 1 || item.bookId === item.id);
+    const hasPendingChapter = mine.some(row => row.status === 'pending' && row.bookId === (item.bookId || item.id) && Number(row.chapterNumber) > 1);
+    if (isRoot && !hasPendingChapter) actions.append(act('续写下一章',() => begin(item,true)));
+    if (isRoot && hasPendingChapter) content.append(create('p','有一章正在审核，通过后可以继续写。'));
+    content.append(actions); entry.append(canvas,content); list.append(entry);
+  }
+}
+async function loadMine() {
+  if (loadingMine) return; loadingMine = true; $('refresh-mine').disabled = true; $('mine-message').textContent = ''; $('mine-list').setAttribute('aria-busy','true');
+  if (!mineLoaded) $('mine-list').replaceChildren(create('div','正在找回你寄出的故事…','empty'));
+  try { const result = await request('/api/mine'); if (!Array.isArray(result?.submissions) || !result.submissions.every(validSubmission)) throw new Error('暂时无法读取投稿，请稍后刷新。'); mine = result.submissions; mineLoaded = true; renderMine(); }
+  catch (error) { $('mine-message').textContent = error.message; if (!mineLoaded) $('mine-list').replaceChildren(create('div','这次没有读到投稿，内容仍然保留。','empty')); }
+  finally { loadingMine = false; $('refresh-mine').disabled = false; $('mine-list').setAttribute('aria-busy','false'); }
+}
+function mineView() {
+  if (busy) return; saveDraft(); $('write-view').hidden = true; $('success-view').hidden = true; $('mine-view').hidden = false; $('restore').hidden = true;
+  $('mine-nav').setAttribute('aria-current','page'); $('write-nav').removeAttribute('aria-current'); $('page-title').textContent = '你寄出的每一段旅程。'; $('page-lede').textContent = '故事的下一站，从这里接着写。'; $('mine-heading').focus(); loadMine();
+}
+for (const choice of coverChoices) { const label = create('label',undefined,'cover-option'), input = create('input'), canvas = create('canvas'); input.type = 'radio'; input.name = 'cover'; input.value = choice.id; input.checked = choice.id === 'train'; input.setAttribute('aria-label',choice.name); canvas.setAttribute('aria-hidden','true'); paintCover(canvas,choice.id,seed('新故事')); label.append(input,canvas,create('span',choice.name)); $('covers').append(label); }
+for (const key of fields) $(key).addEventListener('input',() => { $(key).setCustomValidity(''); if (key !== 'text') repaint(); else $('text-count').textContent = $('text').value.length.toLocaleString('en-US') + ' / 50,000'; clearTimeout(saveTimer); $('draft-status').textContent = storageBlocked ? '无法保存草稿，请保留此页面' : '正在保存草稿…'; saveTimer = setTimeout(saveDraft,300); });
+$('covers').addEventListener('change',() => { repaint(); saveDraft(); });
+$('next').onclick = () => { if (checkStep(step)) showStep(step + 1); }; $('previous').onclick = () => showStep(step - 1);
+for (const button of document.querySelectorAll('[data-step]')) button.onclick = () => { const target = Number(button.dataset.step); if (target > step) { for (let i = 0; i < target; i++) { if (!checkStep(i)) { showStep(i,false); return; } } } showStep(target); };
+$('submission-form').addEventListener('submit',submit);
+$('mine-nav').onclick = $('success-mine').onclick = mineView; $('refresh-mine').onclick = loadMine;
+$('write-nav').onclick = () => { if (busy) return; writing(); $('heading-' + step).focus(); };
+$('another').onclick = () => { reset(); writing(); $('heading-0').focus(); };
+$('restore-yes').onclick = () => { $('restore').hidden = true; $('heading-' + step).focus(); };
+$('restore-no').onclick = () => { if (fields.some(key => $(key).value.trim()) && !window.confirm('要舍弃这份草稿，重新开始吗？')) return; clearDraft(); reset(); $('heading-0').focus(); };
+try { const value = JSON.parse(localStorage.getItem(draftKey)); if (value?.version === 1 && fields.every(key => typeof value[key] === 'string' && value[key].length <= $(key).maxLength) && coverChoices.some(c => c.id === value.cover) && (!value.bookId || validId(value.bookId))) { for (const key of fields) $(key).value = value[key]; document.querySelector('input[name="cover"][value="' + value.cover + '"]').checked = true; mode(value.bookId); $('restore').hidden = false; $('restore').querySelector('p').textContent = '已恢复这台设备上的草稿。'; } } catch { storageBlocked = true; $('draft-status').textContent = '无法读取草稿，请保留此页面'; }
+window.addEventListener('pagehide',() => { if (!busy && !$('write-view').hidden) saveDraft(); });
+$('text').placeholder = '写下第一句。\n\n段落之间，留一个空行。';
+repaint(); showStep(0,false);
+})();
+</script>
+</body>
+</html>

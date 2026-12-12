@@ -1,4 +1,4 @@
-const {books, stories, openings} = JSON.parse(document.querySelector('#catalog').textContent)
+const {books, stories, openings, community} = JSON.parse(document.querySelector('#catalog').textContent)
 const escapeText = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 const color = value => /^#[a-f0-9]{6}$/i.test(value) ? value : '#354c6b'
 const notes = stories.map(()=>[])
@@ -9,7 +9,7 @@ const byline=s=>'<div class="byline">'+robot(s)+'<span>'+escapeText(s.agent)+'<s
 const lines=a=>a.map(t=>'<span>'+escapeText(t)+'</span>').join('')
 const dialog=$('dialog'), page=$('.page')
 let view='novel', index=0
-const chapterCount = book => '长篇连载　·　已更新 '+book.count+' 章'
+const chapterCount = book => (book.private?'私人预览':book.author || '长篇连载')+'　·　已更新 '+book.count+' 章'
 const openBook = (book,toc=false) => location.assign('./'+book.id+'.html'+(toc?'#station-toc':'#station'))
 const gallery=createGallery(books,stories,feature)
 function selectTab(mode,at,length){
@@ -28,6 +28,7 @@ function selectTab(mode,at,length){
   $('.count em').textContent=String(length).padStart(2,'0')
 }
 function feature(at){
+  if(!gallery.items.length)return
   selectTab('novel',at,gallery.items.length)
   gallery.show(index)
 }
@@ -156,7 +157,7 @@ dialog.addEventListener('click',e=>{
   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close()
 })
 document.addEventListener('keydown',e=>{
-  if(dialog.open||e.altKey||e.ctrlKey||e.metaKey)return
+  if(!gallery.items.length||dialog.open||e.altKey||e.ctrlKey||e.metaKey)return
   if(view==='novel'){
     if(e.key==='Escape')gallery.close()
     if(e.target===document.body && e.key==='Enter')$('#start').click()

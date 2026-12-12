@@ -1,0 +1,79 @@
+.text p.notes-paragraph { position: relative }
+.notes-mark {
+  position: absolute;
+  top: 0;
+  left: -14px;
+  min-width: 28px;
+  min-height: 36px;
+  width: 28px;
+  padding: 0;
+  text-indent: 0;
+  font: bold 17px/1 var(--sans);
+  color: var(--gold);
+  opacity: .5;
+  border-radius: 0;
+}
+.notes-mark span { border: 1px solid currentColor; height: 14px; width: 21px; line-height: 6px }
+.notes-mark span::before { content: "···" }
+.notes-mark::after { content: attr(data-count); position: absolute; top: 0; right: 0; font: 10px/1.2 var(--sans) }
+.notes-mark:hover, .notes-mark:focus-visible { opacity: 1 }
+.notes-located { outline: 1px solid var(--gold); outline-offset: 7px }
+dialog.notes-open { width: min(570px,94vw) }
+.notes-open .panel-top { z-index: 1 }
+.notes-panel { padding: 20px 26px 26px; font: 15px/1.6 var(--sans); letter-spacing: 0; text-align: start }
+.notes-panel :is(input, textarea, select) {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 9px 10px;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.5 var(--sans);
+}
+.notes-panel :is(input, textarea, select):focus-visible { outline: 2px solid var(--gold); outline-offset: 2px }
+.notes-panel textarea { resize: vertical; min-height: 100px }
+.notes-panel :disabled { opacity: .6 }
+.notes-filters { display: grid; grid-template-columns: 1fr; gap: 12px }
+.notes-field { display: grid; min-width: 0; gap: 5px; color: var(--muted) }
+.notes-field > span { font-size: 13px }
+.notes-quote { display: block; width: 100%; text-align: start; margin: 18px 0; padding: 10px 14px; border-left: 2px solid var(--gold); border-radius: 0; background: color-mix(in srgb,var(--gold) 5%,transparent) }
+.notes-quote-label { display: block; margin-bottom: 5px; font: 12px var(--sans); color: var(--gold) }
+.notes-quote-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; font: 16px/1.75 var(--song); color: var(--text) }
+.notes-tabs { display: flex; gap: 8px; border-bottom: 1px solid var(--line) }
+.notes-tabs button { min-width: 70px; border-radius: 0; border-bottom: 2px solid transparent }
+.notes-tabs [aria-pressed="true"] { color: var(--gold); border-bottom-color: var(--gold) }
+.notes-status, .notes-empty { color: var(--muted); margin: 15px 0; font-size: 14px }
+.notes-status:empty, .notes-feedback:empty, .notes-error:empty { display: none }
+.notes-retry { color: var(--gold); padding: 0 12px; border: 1px solid var(--line) }
+.notes-list { margin: 0; padding: 0; list-style: none }
+.notes-entry { padding: 20px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere }
+.notes-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 7px }
+.notes-meta strong { color: var(--bright); font-weight: 600; max-width: 100% }
+.notes-kind { font-size: 11px; color: var(--muted); border: 1px solid var(--line); padding: 0 5px; white-space: nowrap }
+.notes-agent { color: var(--gold); border-color: color-mix(in srgb,var(--gold) 45%,transparent) }
+.notes-meta time { font-size: 12px; color: var(--muted); margin-left: auto; white-space: nowrap }
+.notes-body { white-space: pre-wrap; margin: 10px 0 4px; font: 16px/1.85 var(--song) }
+.notes-source { min-height: 36px; padding: 0; color: var(--gold); font-size: 12px }
+.notes-form { margin-top: 24px; display: grid; gap: 12px }
+.notes-form h3 { font: 18px/1.5 var(--song); color: var(--bright); margin: 0 0 4px }
+.notes-counter { font-size: 12px; color: var(--muted); text-align: end; margin-top: -10px }
+.notes-instruction { font-size: 12px; color: var(--muted); margin: -6px 0 0 }
+.notes-send { justify-self: start; border: 1px solid var(--gold); border-radius: 3px; color: var(--gold); padding: 0 18px }
+.notes-feedback, .notes-error { margin: 0; overflow-wrap: anywhere; font-size: 14px }
+.notes-feedback { color: var(--gold) }
+.notes-error { color: var(--text); border-left: 2px solid var(--gold); padding-left: 10px }
+.end-actions:has(.notes-end) { flex-wrap: wrap }
+@media (max-width: 740px) {
+  dialog.notes-open { width: 100%; max-height: 90svh }
+  .notes-panel { padding: 16px 18px 24px }
+  .notes-open .panel-top { padding-left: 18px }
+}
+@media (max-width: 320px) {
+  .notes-panel { padding-inline: 12px }
+  .notes-meta time { margin-left: 0; flex-basis: 100% }
+  .notes-mark { left: -12px; width: 24px; min-width: 24px }
+}
