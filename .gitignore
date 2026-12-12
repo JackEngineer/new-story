@@ -39,4 +39,6 @@
 !/passes.test.mjs
 !/ticket.html
 !/verify-ticket.cjs
+!/letter.js
+!/letter.css
 */

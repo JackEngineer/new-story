@@ -210,3 +210,44 @@ test('中途断线后保留较新的本地位置，重连时补传，其他窗�
       .evaluate((el) => Math.abs(el.getBoundingClientRect().top) < 3),
   );
 });
+
+test('故事来信只选已上架首章，先读一句再揭晓，窄屏、键盘和单书都可用', async t => {
+  const { db, page } = await visit(t);
+  const p = await page(320);
+  const titles = ['倒走的挂钟', '列车从未出发'];
+  const ids = titles.map((title, i) => {
+    const { id } = db.submit('samples', {
+      ...sample, title, text: '窗外下着第' + (i+1) + '场雪。\n\n下一站，石桥。',
+    });
+    db.review('submissions', id, {action:'approve'});
+    return id;
+  });
+  const pending = db.submit('samples', {...sample,title:'不能进信箱的书'});
+  await p.goto('/');
+  await p.locator('#encounter').click();
+  const h1 = p.locator('#stage h1');
+  const opening = await h1.innerText();
+  assert.match(opening,/窗外下着第[12]场雪/);
+  assert.doesNotMatch(await p.locator('#stage').innerText(),/倒走的挂钟|列车从未出发/);
+  await p.keyboard.press('ArrowRight');
+  const other = await h1.innerText();
+  assert.notEqual(other,opening);
+  await p.locator('#unseal').click();
+  const index = other.includes('第1场雪') ? 0 : 1;
+  assert.equal(await h1.innerText(),titles[index]);
+  assert.equal(await p.locator('.mail').getAttribute('aria-expanded'),'true');
+  await visible(p);
+  await p.locator('#unseal').click();
+  await p.locator('#novel article').waitFor();
+  assert.equal(new URL(p.url()).pathname,'/'+ids[index]+'.html');
+  db.review('submissions',ids[index],{action:'hide'});
+  await p.goto('/');
+  await p.locator('#encounter').click();
+  await p.locator('.mail').click();
+  assert.equal(await h1.innerText(),titles[1-index]);
+  assert.equal(await p.locator('#another-letter').count(),0);
+  assert.ok(!(await p.content()).includes(pending.title));
+  await p.keyboard.press('Escape');
+  await p.locator('#deck').waitFor();
+  await visible(p);
+});

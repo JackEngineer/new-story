@@ -87,9 +87,10 @@ export async function homepage(books, extras, community) {
   for (const item of [...books, ...data.stories]) {
     if (item.cover !== undefined && !coversAllowed.has(item.cover)) throw new Error('未知的书籍封面。');
   }
-  const [css, script] = community ? await Promise.all(['club.css','club.js'].map(asset)) : ['', ''];
-  return template.replace('/*GALLERY*/', () => styles + css)
-    .replace('/*HOME*/', () => [covers, gallery, home, script].join('\n'))
+  const [css, script, letterCss, letter] = community
+    ? await Promise.all(['club.css','club.js','letter.css','letter.js'].map(asset)) : ['', '', '', ''];
+  return template.replace('/*GALLERY*/', () => styles + css + letterCss)
+    .replace('/*HOME*/', () => [covers, gallery, home, script, letter].join('\n'))
     .replace('/*SCENE*/', () => motion + '\n' + station)
     .replace('<!--SHELF-->', () => scriptJSON(data));
 }

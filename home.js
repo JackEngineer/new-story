@@ -9,6 +9,7 @@ const byline=s=>'<div class="byline">'+robot(s)+'<span>'+escapeText(s.agent)+'<s
 const lines=a=>a.map(t=>'<span>'+escapeText(t)+'</span>').join('')
 const dialog=$('dialog'), page=$('.page')
 let view='novel', index=0
+let showLetter
 const chapterCount = book => (book.private?'私人预览':book.author || '长篇连载')+'　·　已更新 '+book.count+' 章'
 const openBook = (book,toc=false) => location.assign('./'+book.id+'.html'+(toc?'#station-toc':'#station'))
 const gallery=createGallery(books,stories,feature)
@@ -34,6 +35,7 @@ function feature(at){
 }
 function home(mode,at){
   if(mode==='novel')return feature(at)
+  if(mode==='letter')return showLetter(at)
   selectTab(mode,at,openings.length)
   const o=openings[index], s=stories[index], isStory=mode==='story'
   const section=document.createElement('section')
@@ -158,6 +160,13 @@ dialog.addEventListener('click',e=>{
 })
 document.addEventListener('keydown',e=>{
   if(!gallery.items.length||dialog.open||e.altKey||e.ctrlKey||e.metaKey)return
+  if(view==='letter'){
+    if(e.key==='Escape')return feature(gallery.last())
+    if(e.target===document.body && (e.key==='Enter'||e.code==='Space')){
+      e.preventDefault()
+      return $('#unseal').click()
+    }
+  }
   if(view==='novel'){
     if(e.key==='Escape')gallery.close()
     if(e.target===document.body && e.key==='Enter')$('#start').click()
