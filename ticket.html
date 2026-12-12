@@ -1,0 +1,1636 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0d1830" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'"
+    />
+    <title>我的车票 · 新故事</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --night: #0d1830;
+        --paper: #fbf4e7;
+        --ink: #253751;
+        --muted: #7b7263;
+        --line: #d9cdb8;
+        --gold: #ffd18b;
+        --song: 'Songti SC', 'STSong', 'Noto Serif CJK SC', serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--night);
+        color: var(--ink);
+        font:
+          14px/1.7 'PingFang SC',
+          'Microsoft YaHei',
+          sans-serif;
+      }
+      body:has(dialog[open]) {
+        overflow: hidden;
+      }
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+      button,
+      input {
+        font: inherit;
+        color: inherit;
+      }
+      button,
+      a,
+      input {
+        touch-action: manipulation;
+      }
+      button {
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: wait;
+      }
+      button:focus-visible,
+      a:focus-visible,
+      input:focus-visible {
+        outline: 3px solid #b97328;
+        outline-offset: 4px;
+      }
+      button,
+      a {
+        transition:
+          background 0.2s,
+          color 0.2s;
+      }
+      svg {
+        width: 20px;
+        height: 20px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.5;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        flex: none;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      .wrap {
+        width: min(1180px, 100%);
+        margin: auto;
+        padding: 0 38px;
+      }
+      header {
+        height: 98px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        color: #fff2d6;
+        gap: 20px;
+      }
+      .brand {
+        font: 700 25px var(--song);
+        letter-spacing: 0.12em;
+        display: flex;
+        gap: 12px;
+        align-items: center;
+      }
+      .brand svg {
+        width: 34px;
+        height: 34px;
+        color: var(--gold);
+      }
+      header nav {
+        display: flex;
+        gap: 30px;
+        align-items: center;
+      }
+      header nav a {
+        padding: 10px 0;
+        color: #bdc7da;
+        font-size: 14px;
+      }
+      header nav a[aria-current] {
+        color: var(--gold);
+        box-shadow: 0 1px var(--gold);
+      }
+      header nav a:hover {
+        color: var(--gold);
+      }
+      .heading {
+        display: flex;
+        justify-content: space-between;
+        align-items: end;
+        color: var(--paper);
+        padding: 24px 0 29px;
+        gap: 20px;
+      }
+      .heading h1 {
+        font: 700 clamp(32px, 4vw, 43px)/1.4 var(--song);
+        letter-spacing: 0.08em;
+        margin: 0;
+      }
+      .heading p {
+        font: 15px var(--song);
+        letter-spacing: 0.1em;
+        color: #b6c2d7;
+        margin: 12px 0 0;
+      }
+      .heading > a {
+        color: #d4dced;
+        font-size: 13px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 0;
+        white-space: nowrap;
+      }
+      .folio {
+        background: var(--paper);
+        border-radius: 5px;
+        box-shadow: 0 24px 65px #0003;
+        min-height: 550px;
+        padding: 42px 44px 24px;
+      }
+      .top {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 288px;
+        gap: 48px;
+        align-items: center;
+        padding-bottom: 40px;
+      }
+      .continue {
+        min-width: 0;
+      }
+      .eyebrow {
+        margin: 0 0 25px;
+        font-size: 12px;
+        letter-spacing: 0.15em;
+        color: #8a7150;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .eyebrow:before {
+        content: '';
+        width: 25px;
+        height: 1px;
+        background: #b89a70;
+      }
+      .current {
+        display: grid;
+        grid-template-columns: 154px minmax(0, 1fr);
+        gap: 31px;
+        align-items: center;
+      }
+      .cover {
+        position: relative;
+        width: 154px;
+        aspect-ratio: 2/3;
+        background: #173649;
+        box-shadow:
+          -3px 3px 0 #d3c5ac,
+          -6px 5px 0 #f1e4cb,
+          0 14px 24px #56412c2a;
+        border-radius: 2px;
+        overflow: hidden;
+        display: block;
+      }
+      .cover canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        image-rendering: pixelated;
+      }
+      .cover:after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        box-shadow:
+          inset 4px 0 #ffffff25,
+          inset 8px 0 #0003;
+        pointer-events: none;
+      }
+      .cover strong {
+        position: absolute;
+        top: 21px;
+        left: 17px;
+        right: 12px;
+        text-align: center;
+        font: 700 23px/1.5 var(--song);
+        letter-spacing: 0.07em;
+        color: #fff4d5;
+        text-shadow:
+          0 2px 4px #08172b,
+          0 0 12px #08172b;
+        overflow-wrap: anywhere;
+        display: -webkit-box;
+        -webkit-line-clamp: 4;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+      .cover small {
+        position: absolute;
+        bottom: 17px;
+        left: 10px;
+        right: 10px;
+        color: #fff4d5;
+        text-shadow: 0 1px 4px #061328;
+        text-align: center;
+        font-size: 10px;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+      .current-copy {
+        min-width: 0;
+      }
+      .current h2 {
+        display: -webkit-box;
+        -webkit-line-clamp: 3;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        font: 700 clamp(23px, 2.3vw, 30px)/1.5 var(--song);
+        margin: 0 0 7px;
+        overflow-wrap: anywhere;
+      }
+      .author {
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        font-size: 12px;
+        color: var(--muted);
+        margin: 0 0 23px;
+        overflow-wrap: anywhere;
+      }
+      .position {
+        margin: 0 0 23px;
+        color: #756b59;
+        font-size: 12px;
+      }
+      .primary,
+      .secondary {
+        min-height: 45px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        border: 1px solid #263e5b;
+        border-radius: 3px;
+        padding: 10px 20px;
+        background: #263e5b;
+        color: #fff3d8;
+        font-size: 13px;
+        line-height: 1.6;
+      }
+      .primary:hover {
+        background: #385675;
+      }
+      .secondary {
+        background: transparent;
+        color: #5e594e;
+        border-color: #bfb19b;
+      }
+      .secondary:hover {
+        background: #e9deca;
+      }
+      .ticket-wrap {
+        perspective: 1000px;
+        padding: 4px 0;
+      }
+      .ticket {
+        position: relative;
+        background: #eadcc0;
+        border: 1px solid #c1aa81;
+        border-radius: 5px;
+        box-shadow:
+          0 9px 16px #56412d22,
+          0 0 0 4px #f5ecdb;
+        transform: rotate(1.7deg);
+        transition: transform 0.35s ease;
+        transform-style: preserve-3d;
+        overflow: hidden;
+      }
+      .ticket:after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: radial-gradient(
+          circle at var(--shine-x, 30%) var(--shine-y, 0%),
+          #fff8df55,
+          transparent 65%
+        );
+        mix-blend-mode: screen;
+      }
+      .ticket-head {
+        padding: 17px 20px 12px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 11px;
+        letter-spacing: 0.15em;
+        color: #7a603a;
+      }
+      .ticket-head b {
+        font: 700 16px var(--song);
+        letter-spacing: 0.12em;
+        color: #31415a;
+      }
+      .landscape {
+        display: block;
+        width: 100%;
+        height: 79px;
+        image-rendering: pixelated;
+        border-top: 1px solid #c1aa8150;
+        border-bottom: 1px solid #c1aa8150;
+        background: #142841;
+      }
+      .destination {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 17px 22px 13px;
+        gap: 10px;
+      }
+      .destination b {
+        font: 700 22px var(--song);
+        letter-spacing: 0.1em;
+      }
+      .destination svg {
+        width: 35px;
+        color: #998058;
+      }
+      .destination small {
+        display: block;
+        font-size: 9px;
+        color: #92764e;
+        letter-spacing: 0.13em;
+        margin-top: 5px;
+      }
+      .stub {
+        border-top: 1px dashed #b49b75;
+        padding: 13px 20px 15px;
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        justify-content: space-between;
+      }
+      .stub:before,
+      .stub:after {
+        content: '';
+        width: 13px;
+        height: 13px;
+        border-radius: 50%;
+        background: var(--paper);
+        position: absolute;
+        top: -7px;
+        box-shadow: inset 0 0 0 1px #c1aa81;
+      }
+      .stub:before {
+        left: -7px;
+      }
+      .stub:after {
+        right: -7px;
+      }
+      .ticket-number {
+        font:
+          12px ui-monospace,
+          'SF Mono',
+          monospace;
+        letter-spacing: 0.1em;
+        color: #6b583d;
+      }
+      .barcode {
+        height: 22px;
+        width: 72px;
+        background: repeating-linear-gradient(
+          90deg,
+          #8b7455 0 1px,
+          transparent 1px 3px,
+          #8b7455 3px 5px,
+          transparent 5px 7px,
+          #8b7455 7px 8px,
+          transparent 8px 11px
+        );
+        opacity: 0.65;
+      }
+      .ticket-actions {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 15px;
+        margin-top: 17px;
+        flex-wrap: wrap;
+      }
+      .text-button {
+        background: none;
+        border: 0;
+        padding: 7px 0;
+        color: #72634d;
+        font-size: 12px;
+        text-decoration: underline;
+        text-underline-offset: 4px;
+      }
+      .text-button:hover {
+        color: #914f24;
+      }
+      .ticket-actions .text-button {
+        font-size: 11px;
+      }
+      .records {
+        border-top: 1px solid var(--line);
+      }
+      .records-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding-top: 20px;
+      }
+      .tabs {
+        display: flex;
+        gap: 30px;
+      }
+      .tabs button {
+        background: none;
+        border: 0;
+        border-bottom: 2px solid transparent;
+        padding: 8px 0 13px;
+        color: #857966;
+        font-size: 14px;
+        white-space: nowrap;
+      }
+      .tabs button[aria-selected='true'] {
+        border-bottom-color: #9f7b4e;
+        color: #263b55;
+      }
+      .tabs small {
+        font-size: 10px;
+        font-family: ui-monospace, monospace;
+        margin-left: 7px;
+        opacity: 0.65;
+      }
+      .manage {
+        font-size: 12px;
+        color: #76674e;
+        padding: 10px 0;
+        white-space: nowrap;
+      }
+      .manage:hover {
+        color: #914f24;
+      }
+      .list {
+        margin-top: 3px;
+      }
+      .entry {
+        display: grid;
+        grid-template-columns: 36px minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 17px;
+        border-top: 1px solid #ddd1bd90;
+        padding: 17px 0;
+      }
+      .entry:first-child {
+        border-top: 0;
+      }
+      .mini-cover {
+        width: 36px;
+        height: 51px;
+        image-rendering: pixelated;
+        box-shadow: 0 2px 4px #45311d22;
+        border-radius: 1px;
+      }
+      .entry-link {
+        min-width: 0;
+        display: block;
+      }
+      .entry-link:hover h3 {
+        color: #a06e37;
+      }
+      .entry h3 {
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        font: 700 17px/1.5 var(--song);
+        margin: 0 0 3px;
+        overflow-wrap: anywhere;
+      }
+      .entry p {
+        font-size: 11px;
+        color: #827561;
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+      .entry button {
+        background: none;
+        border: 0;
+        min-height: 44px;
+        padding: 7px 4px;
+        font-size: 11px;
+        color: #8b7c66;
+        white-space: nowrap;
+      }
+      .entry button:hover {
+        color: #9a492b;
+      }
+      .entry .read-mark {
+        font-size: 11px;
+        color: #9c7645;
+        white-space: nowrap;
+      }
+      .empty {
+        padding: 33px 0 40px;
+        color: #84755e;
+        font: 16px/1.9 var(--song);
+      }
+      .empty p {
+        margin: 0 0 12px;
+      }
+      .empty a {
+        font:
+          12px 'PingFang SC',
+          sans-serif;
+        color: #79572e;
+        border-bottom: 1px solid #b49b75;
+        padding: 6px 0;
+        display: inline-block;
+      }
+      .first-journey {
+        min-height: 255px;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: center;
+      }
+      .first-journey h2 {
+        font: 700 31px/1.5 var(--song);
+        margin: 0 0 14px;
+        letter-spacing: 0.04em;
+      }
+      .first-journey p {
+        font: 16px/1.9 var(--song);
+        color: #82725b;
+        margin: 0 0 26px;
+      }
+      .loading {
+        padding: 85px 0;
+        text-align: center;
+        color: #7d705d;
+      }
+      .load-error p {
+        margin: 0 0 16px;
+      }
+      .inline-message {
+        font-size: 12px;
+        color: #9c3e27;
+        overflow-wrap: anywhere;
+        margin: 9px 0;
+      }
+      .inline-message:empty {
+        display: none;
+      }
+      .security-hint {
+        font-size: 11px;
+        color: #8b7759;
+        margin: 14px 0 0;
+        text-align: center;
+        line-height: 1.8;
+      }
+      footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+        padding: 24px 0 30px;
+        color: #8796b1;
+        font-size: 11px;
+        letter-spacing: 0.06em;
+      }
+      footer a:hover {
+        color: var(--gold);
+      }
+      .footer-route {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .footer-route i {
+        display: block;
+        width: 5px;
+        height: 5px;
+        border: 1px solid #a5906e;
+        border-radius: 50%;
+      }
+      .footer-route span {
+        width: 34px;
+        height: 1px;
+        background: #49546a;
+      }
+      dialog {
+        padding: 0;
+        border: 1px solid #c7b79b;
+        border-radius: 6px;
+        background: var(--paper);
+        color: var(--ink);
+        width: min(460px, calc(100% - 32px));
+        max-height: calc(100svh - 32px);
+        box-shadow: 0 24px 70px #0006;
+        overscroll-behavior: contain;
+      }
+      dialog::backdrop {
+        background: #041024c9;
+        backdrop-filter: blur(5px);
+      }
+      .dialog-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+        padding: 22px 25px 0;
+      }
+      .dialog-head h2 {
+        font: 700 23px var(--song);
+        margin: 0;
+      }
+      .close {
+        width: 38px;
+        height: 38px;
+        display: grid;
+        place-items: center;
+        border: 0;
+        background: none;
+        color: #88765b;
+      }
+      .dialog-body {
+        padding: 13px 25px 27px;
+      }
+      .dialog-body p {
+        font-size: 13px;
+        line-height: 1.9;
+        color: #77684f;
+        margin: 0 0 16px;
+        overflow-wrap: anywhere;
+      }
+      .dialog-body .warning {
+        color: #934c2c;
+        background: #eee0c9;
+        border-left: 2px solid #bc9059;
+        padding: 10px 13px;
+      }
+      .dialog-body label {
+        display: block;
+        margin: 17px 0 8px;
+        font-size: 12px;
+      }
+      .dialog-body input:not([type='checkbox']) {
+        width: 100%;
+        padding: 12px;
+        border: 1px solid #c6b493;
+        background: #fffaf0;
+        border-radius: 3px;
+        font:
+          14px/1.5 ui-monospace,
+          'SF Mono',
+          monospace;
+        letter-spacing: 0.02em;
+      }
+      .dialog-body input[type='checkbox'] {
+        accent-color: #263e5b;
+      }
+      .dialog-body .check {
+        display: flex;
+        gap: 9px;
+        align-items: flex-start;
+        font-size: 12px;
+        line-height: 1.8;
+        cursor: pointer;
+      }
+      .check input {
+        margin: 4px 0;
+        flex: none;
+      }
+      .dialog-actions {
+        display: flex;
+        gap: 10px;
+        justify-content: flex-end;
+        margin-top: 23px;
+        flex-wrap: wrap;
+      }
+      .code {
+        display: block;
+        font:
+          15px/1.9 ui-monospace,
+          'SF Mono',
+          monospace;
+        overflow-wrap: anywhere;
+        letter-spacing: 0.04em;
+        border: 1px dashed #b49a73;
+        background: #eee2cd;
+        padding: 17px;
+        text-align: center;
+        user-select: all;
+        margin: 16px 0 10px;
+      }
+      .dialog-body .message {
+        color: #9b3b25;
+        white-space: pre-line;
+        overflow-wrap: anywhere;
+        margin-top: 12px;
+      }
+      .dialog-body .message:empty {
+        display: none;
+      }
+      .dialog-body .success {
+        color: #49654c;
+      }
+      .dialog-body .acknowledge {
+        font-size: 11px;
+        color: #8c7556;
+        margin: 9px 0 0;
+      }
+      .dialog-body .menu {
+        display: grid;
+        gap: 0;
+      }
+      .menu button {
+        padding: 16px 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        border: 0;
+        border-bottom: 1px solid var(--line);
+        background: none;
+        text-align: left;
+        font-size: 14px;
+      }
+      .menu button:hover {
+        color: #a26b2e;
+      }
+      .menu button:last-child {
+        border: 0;
+      }
+      .dialog-body .danger {
+        color: #a0492c;
+      }
+      @media (max-width: 1000px) {
+        .wrap {
+          padding: 0 28px;
+        }
+        .folio {
+          padding: 34px 32px 20px;
+        }
+        .top {
+          grid-template-columns: minmax(0, 1fr) 252px;
+          gap: 30px;
+        }
+        .current {
+          grid-template-columns: 125px minmax(0, 1fr);
+          gap: 23px;
+        }
+        .cover {
+          width: 125px;
+        }
+        .cover strong {
+          font-size: 20px;
+        }
+        .current h2 {
+          font-size: 24px;
+        }
+        .primary {
+          padding: 10px 17px;
+          gap: 12px;
+        }
+        .destination {
+          padding: 17px 18px 13px;
+        }
+        .destination b {
+          font-size: 20px;
+        }
+        .ticket-head {
+          padding: 15px 17px 12px;
+        }
+        .stub {
+          padding: 13px 16px;
+        }
+        .ticket-head b {
+          font-size: 15px;
+        }
+      }
+      @media (max-width: 760px) {
+        .wrap {
+          padding: 0 22px;
+        }
+        header {
+          height: 80px;
+        }
+        .brand {
+          font-size: 22px;
+          gap: 8px;
+        }
+        .brand svg {
+          width: 29px;
+        }
+        header nav {
+          gap: 20px;
+        }
+        header nav a {
+          font-size: 12px;
+        }
+        .heading {
+          padding: 23px 0 25px;
+        }
+        .heading > a {
+          display: none;
+        }
+        .top {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 33px;
+          padding-bottom: 29px;
+        }
+        .folio {
+          padding: 31px 28px 18px;
+        }
+        .current {
+          grid-template-columns: 132px minmax(0, 1fr);
+          gap: 27px;
+        }
+        .cover {
+          width: 132px;
+        }
+        .ticket-wrap {
+          max-width: 390px;
+          width: 100%;
+          margin: auto;
+          padding: 5px;
+        }
+        .ticket {
+          transform: rotate(1.2deg);
+        }
+        .ticket-head {
+          padding: 12px 19px 10px;
+        }
+        .landscape {
+          height: 75px;
+        }
+        .destination {
+          padding: 13px 24px;
+        }
+        .destination b {
+          font-size: 21px;
+        }
+        .stub {
+          padding: 11px 20px;
+        }
+        .ticket-actions {
+          margin-top: 14px;
+        }
+        .security-hint {
+          margin-top: 7px;
+        }
+        .eyebrow {
+          margin-bottom: 20px;
+        }
+        .tabs {
+          gap: 23px;
+        }
+        .manage {
+          font-size: 11px;
+        }
+        .records-head {
+          gap: 10px;
+        }
+        .first-journey {
+          min-height: 210px;
+        }
+        .first-journey h2 {
+          font-size: 29px;
+        }
+        .first-journey p {
+          font-size: 15px;
+        }
+      }
+      @media (max-width: 410px) {
+        .wrap {
+          padding: 0 16px;
+        }
+        header {
+          height: 73px;
+        }
+        .brand {
+          font-size: 20px;
+          gap: 6px;
+        }
+        .brand svg {
+          width: 27px;
+        }
+        header nav {
+          gap: 15px;
+        }
+        .heading {
+          padding-top: 19px;
+        }
+        .heading h1 {
+          font-size: 32px;
+        }
+        .heading p {
+          font-size: 13px;
+        }
+        .folio {
+          padding: 27px 21px 15px;
+        }
+        .current {
+          grid-template-columns: 100px minmax(0, 1fr);
+          gap: 20px;
+        }
+        .cover {
+          width: 100px;
+        }
+        .cover strong {
+          font-size: 16px;
+          top: 15px;
+          left: 13px;
+          right: 9px;
+        }
+        .cover small {
+          font-size: 8px;
+          bottom: 12px;
+        }
+        .current h2 {
+          font-size: 20px;
+        }
+        .author {
+          margin-bottom: 14px;
+          font-size: 11px;
+        }
+        .position {
+          font-size: 10px;
+        }
+        .primary {
+          font-size: 12px;
+          min-height: 43px;
+          padding: 9px 14px;
+          gap: 9px;
+        }
+        .current .primary svg {
+          width: 15px;
+        }
+        .eyebrow {
+          font-size: 11px;
+        }
+        .ticket-wrap {
+          padding: 4px 1px;
+        }
+        .destination {
+          padding-left: 20px;
+          padding-right: 20px;
+        }
+        .ticket-head {
+          padding-left: 16px;
+          padding-right: 16px;
+        }
+        .ticket-head b {
+          font-size: 14px;
+        }
+        .ticket-head span {
+          font-size: 9px;
+        }
+        .tabs {
+          gap: 19px;
+        }
+        .tabs button {
+          font-size: 12px;
+        }
+        .tabs small {
+          margin-left: 4px;
+          font-size: 9px;
+        }
+        .manage {
+          font-size: 10px;
+        }
+        .entry {
+          gap: 12px;
+          grid-template-columns: 31px minmax(0, 1fr) auto;
+        }
+        .mini-cover {
+          width: 31px;
+          height: 45px;
+        }
+        .entry h3 {
+          font-size: 15px;
+        }
+        .entry p {
+          font-size: 10px;
+        }
+        .entry button,
+        .entry .read-mark {
+          font-size: 10px;
+        }
+        .first-journey h2 {
+          font-size: 26px;
+        }
+        .first-journey p {
+          font-size: 14px;
+        }
+        .dialog-head {
+          padding: 18px 20px 0;
+        }
+        .dialog-body {
+          padding: 12px 20px 23px;
+        }
+        .dialog-head h2 {
+          font-size: 22px;
+        }
+        footer {
+          font-size: 10px;
+          gap: 10px;
+          letter-spacing: 0;
+        }
+        .footer-route span {
+          width: 20px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          transition: none !important;
+          animation: none !important;
+        }
+        .ticket {
+          transform: none !important;
+        }
+        .ticket:after {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute; width: 0; height: 0" aria-hidden="true">
+      <defs>
+        <symbol id="book" viewBox="0 0 40 40">
+          <path
+            stroke-width="2"
+            d="M3 11Q13 11 20 20Q27 11 37 11V31Q27 31 20 37Q13 31 3 31Z M20 21V36M8 18Q13 19 16 22M8 24Q13 25 16 28M24 22Q27 19 32 18M24 28Q27 25 32 24"
+          />
+          <path
+            fill="currentColor"
+            stroke="none"
+            d="M20 0C21 6 22 7 28 8C22 9 21 10 20 16C19 10 18 9 12 8C18 7 19 6 20 0Z"
+          />
+        </symbol>
+        <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h17m-6-6 6 6-6 6" /></symbol>
+        <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" /></symbol>
+      </defs>
+    </svg>
+    <div class="wrap">
+      <header>
+        <a href="/" class="brand">
+          <svg aria-hidden="true"><use href="#book" /></svg>
+          新故事
+        </a>
+        <nav aria-label="车站">
+          <a href="/">读小说</a>
+          <a href="/ticket" aria-current="page">我的车票</a>
+        </nav>
+      </header>
+      <div class="heading">
+        <div>
+          <h1>我的车票</h1>
+          <p>故事读到哪一站，就从哪一站出发。</p>
+        </div>
+        <a href="/">
+          回到车站
+          <svg aria-hidden="true"><use href="#arrow" /></svg>
+        </a>
+      </div>
+      <main class="folio" id="content" aria-busy="true">
+        <div class="loading" role="status">正在找回你的书签…</div>
+      </main>
+      <footer>
+        <span class="footer-route">
+          <i></i>
+          新故事
+          <span></span>
+          <i></i>
+          下一站
+        </span>
+        <a href="/submit#mine">寄出你的故事 →</a>
+      </footer>
+    </div>
+    <dialog id="identity" aria-labelledby="dialog-title">
+      <div class="dialog-head">
+        <h2 id="dialog-title"></h2>
+        <button type="button" class="close" id="dialog-close" aria-label="关闭">
+          <svg aria-hidden="true"><use href="#close" /></svg>
+        </button>
+      </div>
+      <div class="dialog-body" id="dialog-body"></div>
+    </dialog>
+    <script>
+      /*COVERS*/
+    </script>
+    <script>
+      (() => {
+        'use strict';
+        const $ = (s) => document.querySelector(s),
+          content = $('#content'),
+          dialog = $('#identity'),
+          body = $('#dialog-body');
+        let ticket = null,
+          tab = 'saved',
+          codePending = false,
+          changing = false;
+        const esc = (v) =>
+          String(v ?? '').replace(
+            /[&<>"']/g,
+            (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+          );
+        const arrow = '<svg aria-hidden="true"><use href="#arrow"/></svg>';
+        const hasRecords = () => ticket.hasRecords;
+        const hasRead = (b) => b.chapter > 0;
+        const newCount = (b) => (b.finished ? Math.max(0, b.count - (b.seenCount ?? b.count)) : 0);
+        const readLink = (b) =>
+          '/' +
+          encodeURIComponent(b.id) +
+          '.html' +
+          (newCount(b) ? '#chapter-' + ((b.seenCount || 0) + 1) : b.finished ? '#chapter-1' : '#station');
+        function seed(value) {
+          let h = 5381;
+          for (const c of value) h = Math.imul(h, 33) ^ c.codePointAt(0);
+          return h >>> 0;
+        }
+        function cover(book, mini = false) {
+          return (
+            '<' +
+            (mini ? 'canvas' : 'a') +
+            ' ' +
+            (mini
+              ? 'class="mini-cover"'
+              : 'class="cover" href="' + esc(readLink(book)) + '" aria-label="阅读' + esc(book.title) + '"') +
+            ' data-cover="' +
+            esc(book.cover || 'train') +
+            '" data-seed="' +
+            seed(book.id) +
+            '"' +
+            (mini
+              ? ' aria-hidden="true"></canvas>'
+              : '><canvas aria-hidden="true"></canvas><strong>' +
+                esc(book.title) +
+                '</strong><small>' +
+                esc(book.author || '佚名') +
+                '</small></a>')
+          );
+        }
+        function position(b) {
+          if (!hasRead(b)) return '尚未翻开 · 共 ' + b.count + ' 章';
+          if (newCount(b)) return '新增 ' + newCount(b) + ' 章 · 上次读完第 ' + b.seenCount + ' 章';
+          if (b.finished) return '已读完 · 共 ' + b.count + ' 章';
+          return (
+            '读到第 ' +
+            b.chapter +
+            ' 章' +
+            (b.block > 0 ? ' · 第 ' + b.block + ' 段' : '') +
+            ' / 共 ' +
+            b.count +
+            ' 章'
+          );
+        }
+        function drawCovers() {
+          document
+            .querySelectorAll('[data-cover]')
+            .forEach((el) =>
+              paintCover(
+                el.tagName === 'CANVAS' ? el : el.querySelector('canvas'),
+                el.dataset.cover,
+                Number(el.dataset.seed),
+              ),
+            );
+        }
+        function drawTrain() {
+          const canvas = $('#ticket-scene');
+          if (!canvas) return;
+          canvas.width = 288;
+          canvas.height = 79;
+          const c = canvas.getContext('2d');
+          const rect = (x, y, w, h, color) => {
+            c.fillStyle = color;
+            c.fillRect(x, y, w, h);
+          };
+          rect(0, 0, 288, 79, '#122840');
+          rect(0, 44, 288, 35, '#1a3544');
+          [
+            [16, 11],
+            [54, 8],
+            [113, 16],
+            [153, 6],
+            [192, 14],
+            [264, 8],
+            [279, 27],
+            [38, 31],
+          ].forEach(([x, y]) => rect(x, y, 1, 1, '#acb9ca'));
+          rect(228, 13, 12, 12, '#f4dcaf');
+          rect(225, 13, 10, 9, '#122840');
+          for (let i = 0; i < 11; i++) {
+            const x = i * 29;
+            rect(x, 37 - (i % 3) * 5, 26, 15 + (i % 3) * 5, '#234557');
+            rect(x + 4, 34 - (i % 3) * 5, 18, 7, '#234557');
+          }
+          rect(0, 65, 288, 2, '#8b7560');
+          rect(0, 70, 288, 2, '#4b5260');
+          for (let x = 3; x < 288; x += 17) rect(x, 68, 3, 7, '#74644f');
+          rect(47, 47, 196, 15, '#b2b2a2');
+          rect(47, 45, 187, 3, '#ded6ba');
+          rect(47, 61, 196, 3, '#3b4f5b');
+          rect(49, 58, 190, 2, '#b58b5f');
+          for (let x = 56; x < 230; x += 24) {
+            rect(x, 50, 17, 6, '#ead29d');
+            rect(x + 2, 50, 2, 6, '#f8e8bb');
+            rect(x + 8, 50, 1, 6, '#8e826a');
+          }
+          rect(100, 47, 2, 14, '#6e7a7d');
+          rect(172, 47, 2, 14, '#6e7a7d');
+          rect(237, 48, 9, 12, '#a7aa9b');
+          rect(244, 52, 4, 8, '#c0b08e');
+          [63, 83, 124, 145, 186, 209, 232].forEach((x) => {
+            rect(x, 64, 6, 3, '#071c2d');
+            rect(x + 1, 64, 3, 1, '#7c898b');
+          });
+          rect(0, 76, 288, 3, '#0c2434');
+          for (let x = 6; x < 280; x += 23) rect(x, 77, 9, 1, '#37505b');
+        }
+        function render() {
+          const latest = ticket.books.find(hasRead) || ticket.books[0];
+          const read = latest ? (hasRead(latest) ? '最近阅读' : '收藏的故事') : '你的第一站';
+          const short = String(ticket.id)
+            .replace(/[^a-zA-Z0-9]/g, '')
+            .slice(-6)
+            .toUpperCase();
+          content.innerHTML =
+            '<section class="top"><div class="continue"><p class="eyebrow">' +
+            read +
+            '</p>' +
+            (latest
+              ? '<div class="current">' +
+                cover(latest) +
+                '<div class="current-copy"><h2>' +
+                esc(latest.title) +
+                '</h2><p class="author">' +
+                esc(latest.author || '佚名') +
+                '</p><p class="position">' +
+                position(latest) +
+                '</p><a class="primary" href="' +
+                esc(readLink(latest)) +
+                '">' +
+                (newCount(latest)
+                  ? '读新章节'
+                  : hasRead(latest)
+                    ? latest.finished
+                      ? '再读一遍'
+                      : '继续阅读'
+                    : '开始阅读') +
+                arrow +
+                '</a>' +
+                '</div></div>'
+              : '<div class="first-journey"><h2>留一个位置，<br>给今晚的故事。</h2><p>翻开一本小说，这里便有了你的书签。</p><a class="primary" href="/">去读小说' +
+                arrow +
+                '</a></div>') +
+            '</div><aside class="ticket-wrap" aria-label="你的夜车车票"><div class="ticket" id="ticket-card"><div class="ticket-head"><b>新故事 · 夜车</b><span>阅读席 · 自由座</span></div><canvas class="landscape" id="ticket-scene" aria-hidden="true"></canvas><div class="destination"><div><b>此刻</b><small>出发站</small></div>' +
+            arrow +
+            '<div><b>故事里</b><small>到达站</small></div></div><div class="stub"><span class="ticket-number">NO. ' +
+            esc(short || '------') +
+            '</span><span class="barcode" aria-hidden="true"></span></div></div><div class="ticket-actions"><button class="text-button" data-identity="' +
+            (ticket.secured ? 'menu' : 'issue') +
+            '">' +
+            (ticket.secured ? '保管车票' : '领取接续码') +
+            '</button><button class="text-button" data-identity="restore">使用接续码</button></div>' +
+            (!ticket.secured && hasRecords()
+              ? '<p class="security-hint">收好接续码，换浏览器也能接着读。</p>'
+              : '') +
+            '</aside></section><section class="records" aria-label="书签"><div class="records-head"><div class="tabs" role="tablist" aria-label="我的故事"><button role="tab" id="saved-tab" aria-controls="book-list" aria-selected="' +
+            (tab === 'saved') +
+            '" data-tab="saved">收藏<small>' +
+            ticket.books.filter((b) => b.saved).length +
+            '</small></button><button role="tab" id="history-tab" aria-controls="book-list" aria-selected="' +
+            (tab === 'history') +
+            '" data-tab="history">阅读历史<small>' +
+            ticket.books.filter(hasRead).length +
+            '</small></button></div><a class="manage" href="/submit#mine">我的投稿' +
+            (ticket.submissions ? ' · ' + ticket.submissions : '') +
+            ' ↗</a></div><div class="list" id="book-list" role="tabpanel" aria-labelledby="' +
+            tab +
+            '-tab"></div><p class="inline-message" id="list-error" role="status"></p></section>';
+          renderList();
+          drawTrain();
+          bindTilt();
+          content.setAttribute('aria-busy', 'false');
+        }
+        function renderList() {
+          const books = ticket.books.filter(tab === 'saved' ? (b) => b.saved : hasRead);
+          $('#book-list').setAttribute('aria-labelledby', tab + '-tab');
+          $('#book-list').innerHTML = books.length
+            ? books
+                .map(
+                  (b) =>
+                    '<div class="entry">' +
+                    cover(b, true) +
+                    '<a class="entry-link" href="' +
+                    esc(readLink(b)) +
+                    '"><h3>' +
+                    esc(b.title) +
+                    '</h3><p>' +
+                    position(b) +
+                    '</p></a>' +
+                    (tab === 'saved'
+                      ? '<button type="button" data-remove="' +
+                        esc(b.id) +
+                        '" aria-label="取消收藏' +
+                        esc(b.title) +
+                        '">取消收藏</button>'
+                      : '<span class="read-mark">' +
+                        (newCount(b) ? '有新章' : b.finished ? '已读完' : '继续读') +
+                        '</span>') +
+                    '</div>',
+                )
+                .join('')
+            : '<div class="empty"><p>' +
+              (tab === 'saved' ? '喜欢的故事，可以留在这里。' : '还没有翻开的故事。') +
+              '</p><a href="/">去读小说 →</a></div>';
+          drawCovers();
+        }
+        function bindTilt() {
+          const card = $('#ticket-card');
+          if (!matchMedia('(hover:hover) and (prefers-reduced-motion:no-preference)').matches) return;
+          card.addEventListener('pointermove', (e) => {
+            const r = card.getBoundingClientRect(),
+              x = (e.clientX - r.left) / r.width,
+              y = (e.clientY - r.top) / r.height;
+            card.style.transform =
+              'rotate(1.7deg) rotateY(' + (x - 0.5) * 8 + 'deg) rotateX(' + (0.5 - y) * 7 + 'deg)';
+            card.style.setProperty('--shine-x', x * 100 + '%');
+            card.style.setProperty('--shine-y', y * 100 + '%');
+          });
+          card.addEventListener('pointerleave', () => {
+            card.style.transform = '';
+            card.style.removeProperty('--shine-x');
+            card.style.removeProperty('--shine-y');
+          });
+        }
+        async function api(path, data) {
+          let response;
+          try {
+            response = await fetch(path, {
+              method: data ? 'POST' : 'GET',
+              headers: data ? { 'Content-Type': 'application/json' } : {},
+              ...(data ? { body: JSON.stringify({ ...data, ticket: ticket.id }) } : {}),
+              credentials: 'same-origin',
+              cache: 'no-store',
+            });
+          } catch {
+            throw new Error('车站暂时没有回应，请再试一次。');
+          }
+          let result;
+          try {
+            result = await response.json();
+          } catch {
+            throw new Error('暂时无法取回车票，请再试一次。');
+          }
+          if (!response.ok || result.error) throw new Error(result.error || '暂时未能完成，请再试一次。');
+          return result;
+        }
+        async function load() {
+          try {
+            ticket = await api('/api/ticket');
+            try {
+              const legacy = 'new-story:submission-draft:v1',
+                scoped = legacy + ':' + ticket.id;
+              const draft = localStorage.getItem(legacy);
+              if (draft && !localStorage.getItem(scoped)) {
+                localStorage.setItem(scoped, draft);
+                localStorage.removeItem(legacy);
+              }
+            } catch {}
+            render();
+          } catch (error) {
+            content.setAttribute('aria-busy', 'false');
+            content.innerHTML =
+              '<div class="loading load-error" role="status"><p>' +
+              esc(error.message) +
+              '</p><button class="secondary" id="retry">重新取票</button></div>';
+            $('#retry').onclick = () => {
+              content.setAttribute('aria-busy', 'true');
+              load();
+            };
+          }
+        }
+        content.addEventListener('click', async (e) => {
+          const el = e.target.closest('button');
+          if (!el) return;
+          if (el.dataset.tab) {
+            tab = el.dataset.tab;
+            document
+              .querySelectorAll('[data-tab]')
+              .forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+            renderList();
+          } else if (el.dataset.identity) {
+            openIdentity(el.dataset.identity);
+          } else if (el.dataset.remove) {
+            el.disabled = true;
+            $('#list-error').textContent = '';
+            try {
+              await api('/api/books/' + encodeURIComponent(el.dataset.remove) + '/shelf', { saved: false });
+              ticket = await api('/api/ticket');
+              render();
+              const next = $('[data-remove]') || $('#saved-tab');
+              next.focus();
+            } catch (error) {
+              $('#list-error').textContent = error.message;
+              el.disabled = false;
+            }
+          }
+        });
+        content.addEventListener('keydown', (e) => {
+          if (!e.target.matches('[role=tab]') || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key))
+            return;
+          e.preventDefault();
+          const next =
+            e.key === 'Home' ? 'saved' : e.key === 'End' ? 'history' : tab === 'saved' ? 'history' : 'saved';
+          $('[data-tab="' + next + '"]').click();
+          $('[data-tab="' + next + '"]').focus();
+        });
+        function openIdentity(view) {
+          showView(view);
+          if (!dialog.open) dialog.showModal();
+        }
+        function showView(view) {
+          const titles = {
+            menu: '保管车票',
+            issue: '领取接续码',
+            reset: '重置接续码',
+            restore: '使用接续码',
+            logout: '离开这趟夜车',
+            issued: '收好你的接续码',
+          };
+          $('#dialog-title').textContent = titles[view];
+          $('#dialog-close').hidden = view === 'issued';
+          if (view === 'menu') {
+            body.innerHTML =
+              '<p>接续码能在同一车站的另一个浏览器里，找回收藏、书签和投稿。</p><div class="menu"><button data-view="restore">使用接续码' +
+              arrow +
+              '</button><button data-view="reset">重置接续码' +
+              arrow +
+              '</button><button data-view="logout">退出这张车票' +
+              arrow +
+              '</button></div>';
+            return;
+          }
+          if (view === 'issue' || view === 'reset') {
+            const reset = view === 'reset';
+            body.innerHTML =
+              '<p>换浏览器后，在同一车站使用接续码，就能找回收藏、书签和投稿。</p><p class="warning">' +
+              (reset
+                ? '旧接续码会立即作废，其他设备也会退出。请重新保存新码。'
+                : '接续码只显示这一次。持有码的人可以使用你的车票，请妥善保管。') +
+              '</p><form id="issue-form"><label class="check"><input type="checkbox" id="ready" required><span>我已准备好保存接续码。</span></label><p class="message" id="dialog-error" role="status"></p><div class="dialog-actions"><button type="button" class="secondary" data-cancel>暂不领取</button><button class="primary" type="submit">' +
+              (reset ? '重置并领取' : '领取接续码') +
+              '</button></div></form>';
+            $('#issue-form').onsubmit = (e) => {
+              e.preventDefault();
+              issue(reset);
+            };
+            return;
+          }
+          if (view === 'restore') {
+            if (!ticket.secured && hasRecords()) {
+              body.innerHTML =
+                '<p>这张车票上还有收藏、书签或投稿。切换前，先领取它的接续码，以后才能找回。</p><p class="warning">本机未寄出的草稿不会随车票迁移，请先另存。</p><div class="dialog-actions"><button class="secondary" data-cancel>暂不切换</button><button class="primary" data-view="issue">先领取接续码</button></div>';
+              return;
+            }
+            body.innerHTML =
+              '<p>输入同一车站的接续码，找回那张车票。</p><p class="warning">当前车票会被替换。本机未寄出的草稿不会迁移，请先另存。</p><form id="restore-form"><label for="restore-code">接续码</label><input type="password" id="restore-code" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="300" required placeholder="粘贴你保存的接续码"><p class="message" id="dialog-error" role="status"></p><div class="dialog-actions"><button type="button" class="secondary" data-cancel>取消</button><button class="primary" type="submit">接回我的车票</button></div></form>';
+            $('#restore-form').onsubmit = (e) => {
+              e.preventDefault();
+              mutate('/api/ticket/restore', { code: $('#restore-code').value.trim() });
+            };
+            return;
+          }
+          if (view === 'logout') {
+            if (!ticket.secured) {
+              showView('issue');
+              return;
+            }
+            body.innerHTML =
+              '<p>退出后，可用已保存的接续码找回这张车票。</p><p class="warning">本机未寄出的草稿不会随车票迁移，请先另存。</p><form id="logout-form"><label class="check"><input id="logout-ready" type="checkbox" required><span>我已保存接续码。</span></label><p class="message" id="dialog-error" role="status"></p><div class="dialog-actions"><button type="button" class="secondary" data-cancel>留下</button><button class="primary" type="submit">退出车票</button></div></form>';
+            $('#logout-form').onsubmit = (e) => {
+              e.preventDefault();
+              mutate('/api/ticket/logout', {});
+            };
+          }
+        }
+        function busy(value) {
+          changing = value;
+          body.querySelectorAll('button,input').forEach((el) => (el.disabled = value));
+          $('#dialog-close').disabled = value;
+        }
+        async function issue(reset) {
+          busy(true);
+          try {
+            const result = await api('/api/ticket/issue', { confirm: reset });
+            ticket.secured = true;
+            render();
+            codePending = true;
+            $('#dialog-title').textContent = '收好你的接续码';
+            $('#dialog-close').hidden = true;
+            body.innerHTML =
+              '<p>只显示这一次。请复制到你信任的地方，换浏览器时用它接回车票。</p><code class="code" id="issued-code"></code><button class="secondary" id="copy-code" type="button">复制接续码</button><p class="message" id="dialog-error" role="status"></p><p class="acknowledge">请勿分享给他人，也不要发布截图。</p><label class="check"><input type="checkbox" id="code-saved"><span>我已在别处保存好接续码。</span></label><div class="dialog-actions"><button type="button" class="primary" id="finish-code" disabled>保存好了</button></div>';
+            $('#issued-code').textContent = result.code;
+            $('#copy-code').onclick = async () => {
+              try {
+                await navigator.clipboard.writeText(result.code);
+                $('#dialog-error').classList.add('success');
+                $('#dialog-error').textContent = '已复制，请另存到安全的地方。';
+              } catch {
+                $('#dialog-error').classList.remove('success');
+                $('#dialog-error').textContent = '未能自动复制，请选中上方接续码手动复制。';
+              }
+            };
+            $('#code-saved').onchange = (e) => {
+              $('#finish-code').disabled = !e.target.checked;
+            };
+            $('#finish-code').onclick = () => {
+              codePending = false;
+              body.replaceChildren();
+              dialog.close();
+            };
+            $('#copy-code').focus();
+          } catch (error) {
+            $('#dialog-error').textContent = error.message;
+            busy(false);
+          } finally {
+            changing = false;
+            $('#dialog-close').disabled = false;
+          }
+        }
+        async function mutate(path, data) {
+          busy(true);
+          try {
+            await api(path, data);
+            changing = false;
+            location.replace('/ticket');
+          } catch (error) {
+            $('#dialog-error').textContent = error.message;
+            busy(false);
+          }
+        }
+        body.addEventListener('click', (e) => {
+          const button = e.target.closest('button');
+          if (!button || changing) return;
+          if (button.dataset.view) showView(button.dataset.view);
+          if (button.hasAttribute('data-cancel')) closeDialog();
+        });
+        function closeDialog() {
+          if (changing) return;
+          if (codePending) {
+            $('#dialog-error').textContent = '请先保存接续码，再勾选下方确认。';
+            $('#code-saved').focus();
+            return;
+          }
+          dialog.close();
+          body.replaceChildren();
+        }
+        $('#dialog-close').onclick = closeDialog;
+        dialog.addEventListener('cancel', (e) => {
+          e.preventDefault();
+          closeDialog();
+        });
+        dialog.addEventListener('click', (e) => {
+          if (e.target === dialog) {
+            const r = dialog.getBoundingClientRect();
+            if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
+              closeDialog();
+          }
+        });
+        window.addEventListener('beforeunload', (e) => {
+          if (codePending || changing) {
+            e.preventDefault();
+            e.returnValue = '';
+          }
+        });
+        window.addEventListener('pageshow', (e) => {
+          if (e.persisted) location.reload();
+        });
+        load();
+      })();
+    </script>
+  </body>
+</html>

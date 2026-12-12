@@ -104,6 +104,7 @@ button:focus-visible, .home:focus-visible { outline: 2px solid var(--gold); outl
 #brand { color: var(--bright); font: bold 21px var(--song); letter-spacing: .08em; flex: none; padding: 0 }
 #brand svg { color: var(--gold); width: 32px; height: 32px; stroke-width: 2 }
 h1 {
+  min-width: 0;
   font: 15px var(--song);
   white-space: nowrap;
   letter-spacing: .07em;
@@ -114,6 +115,8 @@ h1 {
   border-left: 1px solid var(--line);
 }
 .actions { gap: clamp(8px,1.4vw,26px); margin-left: auto; flex: none }
+#saveBook[aria-pressed="true"] { color: var(--gold) }
+#saveBook[aria-pressed="true"] svg { fill: currentColor }
 .actions b { font: 21px Georgia,serif; letter-spacing: -.04em }
 .actions button { padding-inline: 4px; letter-spacing: .05em }
 #track {

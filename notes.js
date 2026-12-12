@@ -316,6 +316,7 @@
     event.preventDefault();
     if (sending) return;
     const payload = { chapter, paragraph, author: author.value.trim(), text: text.value.trim() };
+    if (book.ticket) payload.ticket = book.ticket.id;
     if (replying) payload.replyTo = replying.id;
     if (!payload.author || payload.author.length > 24 || !payload.text || payload.text.length > 400) {
       failure.textContent = '请填写 1 到 24 字的笔名和 1 到 400 字的留言。';

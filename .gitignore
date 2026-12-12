@@ -37,4 +37,6 @@
 !/verify-product.cjs
 !/passes.mjs
 !/passes.test.mjs
+!/ticket.html
+!/verify-ticket.cjs
 */

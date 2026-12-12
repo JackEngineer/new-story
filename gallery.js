@@ -209,9 +209,16 @@ function createGallery(books, stories, choose) {
     $('.kicker').textContent = item.book ? chapterCount(item.book) :
       '短篇　·　约 ' + Math.max(1,Math.ceil(stories[item.short].text.join('').length / 400)) + ' 分钟'
     const start = $('#start'), alt = $('#chapters')
-    start.innerHTML = (item.book ? '读这本书' : '读这篇故事') + icon('right')
+    const mark = item.book?.mark
+    const next = mark?.finished && mark.seenCount < item.book.count ? mark.seenCount+1 : 0
+    const label = next ? '读新章节' : mark?.chapter ? (mark.finished ? '再读一遍' : '继续阅读') : '读这本书'
+    start.innerHTML = (item.book ? label : '读这篇故事') + icon('right')
     alt.innerHTML = item.book ? '章节目录' + icon('shelf') : '旅伴纸条' + icon('book')
-    start.onclick = () => item.book ? openBook(item.book) : read(item.short)
+    start.onclick = () => {
+      if (mark?.finished) location.assign('./'+item.book.id+'.html#chapter-'+(next || 1))
+      else if (item.book) openBook(item.book)
+      else read(item.short)
+    }
     alt.onclick = () => item.book ? openBook(item.book,true) : read(item.short,true)
     arrange()
     stops()

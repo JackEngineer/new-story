@@ -60,12 +60,12 @@ export function createPasses({db,one,all,run,atomic,active,chapterOf,ensure,now,
       const {id,recovery} = pass(owner);
       const books = all(`SELECT b.id,b.title,b.author,b.cover,
         (SELECT count(*) FROM submissions c WHERE c.bookId=b.id AND c.status='published') AS count,
-        p.saved,p.chapter,p.block,p.fraction,p.finished,p.seenCount,p.updatedAt
+        p.saved,p.chapter,p.block,p.fraction,p.finished,p.seenCount,p.updatedAt,p.readOrder AS revision
         FROM pass_books p JOIN submissions b ON b.id=p.bookId
         WHERE p.owner=? AND b.chapterNumber=1 AND b.status='published'
         ORDER BY p.readOrder DESC,p.updatedAt DESC,p.rowid DESC`,owner)
         .map(row => ({...row,saved:!!row.saved,finished:!!row.finished}));
-      return {id,secured:!!recovery,
+      return {id,secured:!!recovery,hasRecords:!!hasHistory(owner),
         submissions:one('SELECT count(*) AS count FROM submissions WHERE owner=?',owner).count,books};
     },
     issue(owner,confirm,raw) {
@@ -144,6 +144,7 @@ export function createPasses({db,one,all,run,atomic,active,chapterOf,ensure,now,
           chapter=excluded.chapter,block=excluded.block,fraction=excluded.fraction,
           finished=excluded.finished,seenCount=excluded.seenCount,readOrder=excluded.readOrder,updatedAt=excluded.updatedAt`,
           owner,id,chapter,block,fraction,finished?1:0,seenCount,order,now());
+        return order;
       });
     },
   };

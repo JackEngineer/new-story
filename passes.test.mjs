@@ -41,7 +41,7 @@ test('车票接管旧投稿，身份和书架重开仍在，前端 ID 不含凭�
   const profile = f.db.passes.profile(identity.owner);
   assert.equal(profile.submissions,1);
   assert.equal(profile.secured,false);
-  assert.deepEqual(Object.keys(profile).sort(),['books','id','secured','submissions']);
+  assert.deepEqual(Object.keys(profile).sort(),['books','hasRecords','id','secured','submissions']);
   assert.equal(profile.books[0].chapter,1);
   assert.equal(profile.books[0].saved,true);
   assert.equal(profile.books[0].finished,true);

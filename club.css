@@ -72,3 +72,19 @@ body[data-view=novel]{--cover:29svh}
 .trail a{width:90px;flex:none;text-align:center}
 .trail canvas{width:83px;height:125px;box-shadow:1px 2px 5px #37281255;image-rendering:pixelated}
 .trail span{display:block;margin-top:4px;font:600 15px/1.6 var(--song);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+header .station-links{gap:clamp(14px,1.6vw,25px);white-space:nowrap}
+header .my-ticket svg{color:var(--gold)}
+header nav{position:static;transform:none;margin-inline:0}
+@media(max-width:1140px){
+  header .my-ticket span{display:none}
+  header .my-ticket{width:32px;justify-content:center}
+  header .books span{display:none}
+}
+@media(max-width:830px){header .station-links{gap:10px}}
+@media(max-width:535px){header .station-links{gap:8px}header .my-ticket{width:28px}}
+@media(max-width:375px){
+  header .station-links{gap:6px;font-size:13px}
+  header .submit-link{padding-inline:8px}
+  header .submit-link svg{display:none}
+}

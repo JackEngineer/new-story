@@ -5,10 +5,12 @@
   const booksButton = $('.books')
   const links = document.createElement('div')
   links.className = 'station-links'
-  links.innerHTML = (community.editor ? '<a href="/press">编辑室</a>' : '') +
+  links.innerHTML = '<a class="my-ticket" href="/ticket" aria-label="我的车票" title="我的车票"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 5h20v5a2 2 0 0 0 0 4v5H2v-5a2 2 0 0 0 0-4zM15 5v2m0 4v2m0 4v2"/></svg><span>我的车票</span></a>' +
+    (community.editor ? '<a href="/press">编辑室</a>' : '') +
     '<a class="submit-link" href="/submit"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 6l8 7 8-7"/></svg>投稿</a>'
   links.prepend(booksButton)
   header.append(links)
+  addEventListener('pageshow',event=>{ if (event.persisted) location.reload() })
   nav.hidden = false
   $('#encounter').hidden = !openings.length
   const feed = document.createElement('button')

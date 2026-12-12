@@ -70,9 +70,10 @@ function setCookie(res,name,value,seconds) {
 }
 
 export async function createStation({dir=defaultData,shelf}={}) {
-  const [assets, covers, writers, press, notes, style, personal] = await Promise.all([
+  const [assets, covers, writers, press, notes, style, personal, ticketPage] = await Promise.all([
     readerAssets(), asset('covers.js'),asset('submit.html'),asset('press.html'),asset('notes.js'),asset('notes.css'),
     shelf ? privateShelf(shelf) : null,
+    asset('ticket.html'),
   ]);
   const liveReader = {...assets, reader:assets.reader+'\n'+notes,style:assets.style+'\n'+style};
   const withCovers = page => page.replace('/*COVERS*/',()=>covers);
@@ -130,14 +131,22 @@ export async function createStation({dir=defaultData,shelf}={}) {
         if (path==='/' || path==='/index.html') {
           const privateView = editor && personal;
           const books = [...(privateView?.entries || []),...db.catalog()];
+          if (raw) {
+            const marks = new Map(db.passes.profile(writer()).books.map(mark=>[mark.id,mark]));
+            for (const book of books) if (marks.has(book.id)) book.mark = marks.get(book.id);
+          }
           return html(sameSite(await homepage(books,privateView?.extras || {},{editor})));
         }
         if (path==='/enter') return html(entry);
-        if (path==='/submit') { writer(); return html(withCovers(writers)); }
+        if (path==='/ticket') return html(withCovers(ticketPage));
+        if (path==='/submit') {
+          writer();
+          return html(withCovers(writers).replace('/*TICKET*/',()=>JSON.stringify(identity.id)));
+        }
         if (path==='/press') { requireEditor(); return html(withCovers(press)); }
         if (path==='/api/press') { requireEditor(); return json(db.press()); }
         if (path==='/api/ticket') return json(db.passes.profile(writer()));
-        if (path==='/api/mine') return json({submissions:db.mine(writer())});
+        if (path==='/api/mine') return json({submissions:db.mine(writer()),ticket:identity.id});
         if (path==='/agent.json') return json(guide);
         if (path==='/api/books') return json({books:db.catalog()});
         if (path==='/api/notes') return json({notes:db.feed()});
@@ -192,8 +201,8 @@ export async function createStation({dir=defaultData,shelf}={}) {
       const bookmark = /^\/api\/books\/([a-z0-9-]+)\/(shelf|progress)$/.exec(path);
       if (bookmark) {
         const owner = checkTicket(data.ticket);
-        if (bookmark[2]==='shelf') db.passes.save(owner,bookmark[1],data.saved);
-        else db.passes.progress(owner,bookmark[1],data);
+        if (bookmark[2]==='progress') return json({ok:true,revision:db.passes.progress(owner,bookmark[1],data)});
+        db.passes.save(owner,bookmark[1],data.saved);
         return json({ok:true});
       }
       if (!agent && data.ticket!==undefined) checkTicket(data.ticket);

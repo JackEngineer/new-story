@@ -44,7 +44,7 @@ const articles = book.chapters.map((chapter, index) => {
   for (const phrase of chapter.title.split(/(?<=[，。？！、：])/u)) {
     title.append(element('span', phrase));
   }
-  title.id = 'chapter-' + index;
+  title.id = 'chapter-' + (index + 1);
   article.setAttribute('aria-labelledby', title.id);
   intro.append(art, element('div', chapter.heading, 'number'), title);
   const body = element('div', '', 'text');
@@ -59,7 +59,9 @@ const setWeather = mountLandscape(articles, book);
 const defaults = { theme: 'night', font: 'song', spacing: 'normal', size: innerWidth < 600 ? 18 : 20 };
 const oldKey = 'new-story:' + Array.from(book.title).reduce((hash, c) =>
   Math.imul(hash ^ c.codePointAt(0), 16777619), 2166136261);
-const key = book.id ? 'new-story:book:' + book.id : oldKey;
+const ticket = book.id && typeof book.ticket?.id === 'string' && book.ticket.id ? book.ticket : null;
+const key = ticket ? 'new-story:ticket:' + ticket.id + ':book:' + book.id : book.id ? 'new-story:book:' + book.id : oldKey;
+const endpoint = ticket ? '/api/books/' + encodeURIComponent(book.id) : null;
 let hintTimer;
 function hint(message) {
   clearTimeout(hintTimer);
@@ -71,7 +73,7 @@ let saved;
 let storage;
 try {
   storage = localStorage;
-  saved = JSON.parse(storage.getItem(key) ?? (book.id === 'reader' ? storage.getItem(oldKey) : null));
+  saved = JSON.parse(storage.getItem(key) ?? (!ticket && book.id === 'reader' ? storage.getItem(oldKey) : null));
 } catch {
   saved = null;
 }
@@ -110,7 +112,7 @@ function position() {
   const block = Math.max(0, blocks.findLastIndex(node => node.offsetTop <= scrollY + 1));
   const here = blocks[block].offsetTop;
   const next = blocks[block + 1]?.offsetTop ?? article.offsetTop + article.offsetHeight;
-  return { chapter, block, fraction: Math.max(0, (scrollY - here) / Math.max(1, next - here)) };
+  return { chapter, block, fraction: Math.min(1, Math.max(0, (scrollY - here) / Math.max(1, next - here))) };
 }
 
 function restore(mark) {
@@ -122,6 +124,133 @@ function restore(mark) {
   const fraction = Number.isFinite(mark.fraction) ? Math.min(1, Math.max(0, mark.fraction)) : 0;
   scrollTo(0, here + (next - here) * fraction);
   lastY = scrollY;
+  observedY = scrollY;
+}
+
+// Local positions use zero-based chapters; station records use one-based chapters.
+const stationMark = ticket?.mark;
+let revision = stationMark?.revision ?? 0;
+const pendingKey = key + ':pending';
+let pending;
+if (ticket && storage) {
+  try {
+    const local = JSON.parse(storage.getItem(pendingKey));
+    if (local?.revision === revision && articles[local.mark?.chapter]) pending = local.mark;
+    else if (local) storage.removeItem(pendingKey);
+  } catch {}
+}
+const initialMark = pending ?? (Number.isInteger(stationMark?.chapter) && stationMark.chapter > 0 && stationMark.chapter <= articles.length
+  ? { ...stationMark, chapter: stationMark.chapter - 1 } : saved);
+let recordedMark = initialMark;
+let dirtyProgress = false;
+let progressTimer;
+let postingProgress = false;
+let leaving = false;
+let observedY = 0;
+let failedSync = false;
+
+function stationPosition() {
+  const mark = position();
+  const last = blocksByChapter.at(-1).at(-1);
+  const atEnd = last.getBoundingClientRect().bottom <= innerHeight + 2;
+  const alreadyFinished = recordedMark?.finished && recordedMark.seenCount === articles.length;
+  return {
+    ...(atEnd ? { chapter: articles.length - 1, block: blocksByChapter.at(-1).length - 1, fraction: 1 }
+      : { ...mark, fraction: Math.min(mark.fraction,1) }),
+    finished: atEnd || Boolean(alreadyFinished),
+    seenCount: articles.length,
+  };
+}
+
+function queueProgress() {
+  if (!ticket) return;
+  recordedMark = stationPosition();
+  dirtyProgress = true;
+  remember();
+  clearTimeout(progressTimer);
+  progressTimer = setTimeout(() => flushProgress(), 450);
+}
+
+async function flushProgress(keepalive = false) {
+  clearTimeout(progressTimer);
+  if (!ticket || !dirtyProgress || (postingProgress && !keepalive)) return;
+  const mark = recordedMark;
+  dirtyProgress = false;
+  postingProgress = true;
+  try {
+    const response = await fetch(endpoint + '/progress', {
+      method: 'POST', credentials: 'same-origin', keepalive,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ticket: ticket.id, chapter: mark.chapter + 1, block: mark.block, fraction: mark.fraction, finished: mark.finished, seenCount: mark.seenCount }),
+    });
+    const result = await response.json();
+    if (!response.ok || result?.ok !== true) {
+      if (response.status>=500) throw new Error();
+      hint(result.error || '阅读进度未同步，请刷新后重试');
+      return;
+    }
+    revision = result.revision;
+    failedSync = false;
+    try { storage?.removeItem(pendingKey); } catch {}
+  } catch {
+    failedSync = true;
+    try { storage?.setItem(pendingKey,JSON.stringify({revision,mark})); } catch {}
+    hint('暂时无法同步阅读进度');
+  } finally {
+    postingProgress = false;
+    if (recordedMark !== mark && dirtyProgress) flushProgress(leaving);
+  }
+}
+
+function leaveReader() {
+  leaving = true;
+  remember();
+  flushProgress(true);
+}
+
+if (ticket) {
+  const shelf = element('button');
+  shelf.id = 'saveBook';
+  shelf.type = 'button';
+  const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  icon.setAttribute('viewBox', '0 0 24 24');
+  icon.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', 'M6 4h12v17l-6-4-6 4Z');
+  icon.append(path);
+  shelf.append(icon);
+  let isSaved = stationMark?.saved === true;
+  function renderShelf() {
+    shelf.setAttribute('aria-pressed', isSaved);
+    shelf.setAttribute('aria-label', isSaved ? '取消收藏' : '收藏本书');
+    shelf.title = isSaved ? '取消收藏' : '收藏本书';
+  }
+  renderShelf();
+  shelf.onclick = async () => {
+    shelf.disabled = true;
+    const next = !isSaved;
+    let failure = '暂时无法保存收藏，请稍后再试';
+    try {
+      const response = await fetch(endpoint + '/shelf', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ticket: ticket.id, saved: next }),
+      });
+      const result = await response.json();
+      if (!response.ok || result?.ok !== true) {
+        if (typeof result?.error === 'string') failure = result.error;
+        throw new Error(failure);
+      }
+      isSaved = next;
+      renderShelf();
+      hint(isSaved ? '已收藏' : '已取消收藏');
+    } catch {
+      hint(failure);
+    } finally {
+      shelf.disabled = false;
+    }
+  };
+  get('.actions').prepend(shelf);
 }
 
 function change(property, value) {
@@ -136,7 +265,7 @@ function change(property, value) {
 function remember() {
   if (!storage) return;
   try {
-    storage.setItem(key, JSON.stringify({ ...prefs, ...position() }));
+    storage.setItem(key, JSON.stringify({ ...prefs, ...position(), finished: recordedMark?.finished, seenCount: recordedMark?.seenCount }));
   } catch {
     storage = null;
     hint('浏览器无法保存进度，本次仍可阅读');
@@ -180,6 +309,7 @@ function jump(index) {
   showTools(true);
   update();
   remember();
+  queueProgress();
 }
 
 function panel(toc) {
@@ -198,7 +328,7 @@ if (book.id || location.hash === '#station' || fromDirectory) {
   get('#brand').hidden = true;
   for (const link of document.querySelectorAll('.home')) {
     link.hidden = false;
-    link.addEventListener('click', remember);
+    link.addEventListener('click', leaveReader);
   }
 }
 get('#layout').onclick = () => panel(false);
@@ -229,17 +359,58 @@ addEventListener('keydown', event => {
   }
 });
 
+function linkedChapter() {
+  const linked = /^#chapter-([1-9]\d*)$/.exec(location.hash);
+  const index = linked ? Number(linked[1]) - 1 : -1;
+  return articles[index] ? index : -1;
+}
+
 applyPreferences();
-restore(saved);
+const linked = linkedChapter();
+if (linked >= 0) {
+  history.replaceState(null, '', '#station');
+  recordedMark = null;
+}
+restore(linked >= 0 ? { chapter: linked, block: 0, fraction: 0 } : initialMark);
+observedY = scrollY;
 update();
+if (ticket && (linked >= 0 || !initialMark || stationMark?.chapter === 0)) queueProgress();
+else if (pending) {
+  dirtyProgress = true;
+  flushProgress();
+}
 if (readingMark.block > 0) showTools(false);
 if (fromDirectory) {
   history.replaceState(null, '', '#station');
   panel(true);
 }
 if (!storage) hint('浏览器无法保存进度，本次仍可阅读');
-addEventListener('scroll', update, { passive: true });
-addEventListener('pagehide', remember);
+addEventListener('scroll', () => {
+  if (Math.abs(scrollY - observedY) > 1) queueProgress();
+  observedY = scrollY;
+  update();
+}, { passive: true });
+addEventListener('hashchange', () => {
+  const index = linkedChapter();
+  if (index >= 0) jump(index);
+});
+addEventListener('pagehide', leaveReader);
+addEventListener('online', async () => {
+  if (!failedSync || !ticket || postingProgress) return;
+  try {
+    const current = await (await fetch('/api/ticket')).json();
+    if (current.id !== ticket.id || (current.books.find(b=>b.id===book.id)?.revision ?? 0) !== revision) return;
+    dirtyProgress = true;
+    flushProgress();
+  } catch {}
+});
+addEventListener('pageshow', () => { leaving = false; });
+addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') {
+    remember();
+    flushProgress(true);
+  }
+});
 addEventListener('resize', () => {
   restore(readingMark);
   update();
