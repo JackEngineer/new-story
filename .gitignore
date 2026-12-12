@@ -52,3 +52,10 @@
 !/verify-discovery.cjs
 !/verify-mail.cjs
 !/verify-editor.cjs
+!/travellers.mjs
+!/sharing.mjs
+!/verify-companions.cjs
+!/share.html
+!/share.css
+!/share.js
+!/verify-share.cjs

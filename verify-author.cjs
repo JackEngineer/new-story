@@ -9,6 +9,15 @@ matrix('作者在投稿记录中切换连载与完结，车票区分追平与完
   db.review('submissions',id,{action:'approve'});
   await author.goto('/submit#mine');
   const button = name=>author.getByRole('button',{name,exact:true});
+  await button('允许摘录分享').click();
+  await button('关闭摘录分享').waitFor();
+  await author.reload();
+  await button('关闭摘录分享').waitFor();
+  await capture(author,'author-share-permission','/submit');
+  assert.equal(db.sharing.allowed(id),true);
+  await button('关闭摘录分享').click();
+  await button('允许摘录分享').waitFor();
+  assert.equal(db.sharing.allowed(id),false);
   await button('标记完结').click();
   await button('恢复连载').waitFor();
   assert.equal(await button('续写下一章').count(),0);

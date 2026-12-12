@@ -214,6 +214,23 @@ function renderMine() {
     if (item.status === 'published') { const target = validId(item.bookId) ? item.bookId : item.id; const link = create('a','阅读作品'); link.href = '/' + target + '.html'; actions.append(link); }
     const isRoot = item.status === 'published' && (item.chapterNumber === 1 || item.bookId === item.id);
     const hasPendingChapter = mine.some(row => row.status === 'pending' && row.bookId === (item.bookId || item.id) && Number(row.chapterNumber) > 1);
+    if (isRoot) {
+      const share=act(item.allowShare?'关闭摘录分享':'允许摘录分享', async event=>{
+        const button=event.currentTarget;
+        button.disabled=true;
+        try {
+          await request('/api/books/'+item.id+'/permission',{
+            method:'POST',headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({ticket,enabled:!item.allowShare}),
+          });
+          await loadMine();
+        } catch(error) { $('mine-message').textContent=error.message; }
+        finally { button.disabled=false; }
+      });
+      share.setAttribute('aria-pressed',String(!!item.allowShare));
+      actions.append(share);
+      if (item.allowShare) content.append(create('p','关闭后，已寄出的链接会失效，保存的图片仍会保留。'));
+    }
     if (isRoot && !hasPendingChapter) {
       if (!item.complete) actions.append(act('续写下一章',() => begin(item,true)));
       else content.append(create('p','全书已完结'));

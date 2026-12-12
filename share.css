@@ -1,0 +1,28 @@
+#shareSelected { position:fixed; z-index:4; border:1px solid var(--gold); background:var(--panel); color:var(--gold); box-shadow:0 3px 18px #07102559; padding-inline:18px; font:14px var(--sans); user-select:none; -webkit-user-select:none }
+#shareParagraph { display:none; color:var(--gold); font-size:14px; margin-top:-8px; margin-left:auto }
+.notes-quote[data-reached=true]+#shareParagraph { display:flex }
+dialog.writing { width:min(520px,95vw); max-height:92svh }
+dialog.writing > :not(#sharePage) { display:none }
+#sharePage { overflow-wrap:anywhere; letter-spacing:0; font:15px/1.6 var(--sans) }
+#sharePage .panel-top { z-index:1; padding-block:6px }
+#closeShare { font-size:26px }
+#sharePage form,#readyLetter { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; padding:14px 24px }
+.share-source { font:16px/1.6 var(--song); color:var(--gold); margin-bottom:6px }
+#sharePage :is(p,small,.share-row) { color:var(--muted); font-size:13px; margin:0 }
+#sharePage :is(textarea,input) { border:1px solid var(--line); padding:9px 12px; color:var(--text); background:var(--bg); border-radius:5px; font:16px/1.5 var(--sans); width:100%; resize:vertical }
+#sharePage #shareQuote { font-family:var(--song); line-height:1.7 }
+#sharePage :is(textarea,input,a):focus-visible { outline:2px solid var(--gold); outline-offset:1px }
+#sharePage .share-row { display:flex; gap:12px; align-items:center }
+#sharePage .share-row span { margin-left:auto }
+#sharePage .share-row button:not(.primary) { padding:0; color:var(--gold) }
+#sharePage :is(.primary,a) { flex:1; display:flex; justify-content:center; align-items:center; min-height:44px; border:1px solid var(--gold); border-radius:5px; font:15px var(--sans); cursor:pointer }
+#sharePage .primary { background:var(--gold); color:var(--panel) }
+#sharePage a { color:var(--gold); text-decoration:none }
+#sharePage #shareStatus { padding:0 24px 16px; color:var(--gold) }
+#sharePage #shareStatus:empty { display:none }
+#readyLetter canvas { display:block; max-width:100%; max-height:50svh; height:auto; margin:0 auto 10px; box-shadow:0 5px 14px #04091633 }
+@media (max-width:600px) {
+  dialog.writing { width:100%; max-height:95svh; margin:auto 0 0; border-radius:12px 12px 0 0; padding-bottom:env(safe-area-inset-bottom) }
+  #sharePage form,#readyLetter { padding:10px 16px; gap:5px }
+  .end-actions:has(#shareEnd) { display:grid; grid-template-columns:auto auto; justify-items:center; column-gap:38px }
+}

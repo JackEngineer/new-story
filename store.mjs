@@ -5,6 +5,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { within } from './build.mjs';
 import { planScenes } from './cues.mjs';
+import { createSharing } from './sharing.mjs';
+import { createTravellers } from './travellers.mjs';
 import { createSelections } from './selections.mjs';
 import { createPasses } from './passes.mjs';
 
@@ -36,6 +38,7 @@ const now = () => new Date().toISOString();
 const bookFields = 'id,bookId,chapterNumber,title,author,intro,cover,chapterTitle,text,status,reason,createdAt,updatedAt';
 const completeFlag = alias => `EXISTS (SELECT 1 FROM completed_books WHERE bookId=${alias}.id) AS complete`;
 const allDrafts = `SELECT ` + bookFields + `, ${completeFlag('s')},
+  EXISTS (SELECT 1 FROM excerpt_permissions WHERE bookId=s.id) AS allowShare,
   coalesce((SELECT opening FROM openings WHERE bookId=s.id),'') AS opening,
   (SELECT count(*) FROM submissions c WHERE c.bookId=s.bookId AND c.status IN ('published','hidden')) AS chapterCount
   FROM submissions s`;
@@ -50,6 +53,12 @@ const visibleThread = `b.status='published' AND NOT EXISTS (
   ) SELECT 1 FROM chain JOIN notes parent ON parent.id=chain.id WHERE parent.status<>'published'
 )`;
 const visibleNotes = ` WHERE n.status='published' AND ` + visibleThread;
+const quietFilter = ` AND n.kind<>'agent' AND NOT EXISTS (
+  WITH RECURSIVE chain(id) AS (
+    SELECT c.replyTo UNION ALL
+    SELECT previous.replyTo FROM correspondence previous JOIN chain ON previous.id=chain.id
+  ) SELECT 1 FROM chain JOIN notes parent ON parent.id=chain.id WHERE parent.kind='agent'
+)`;
 const toOwner = ` AND p.id IN (SELECT id FROM correspondence WHERE owner=?) AND c.owner IS NOT ?`;
 const activeNotes = `SELECT n.id,n.bookId,n.chapter,n.paragraph,n.author,n.kind,n.text,n.createdAt,n.quote`
   + noteContext + visibleNotes;
@@ -133,6 +142,9 @@ export function openStore(dir) {
     ensure(row,'该章节尚未上架。',404);
     return paragraphs(row.text);
   }
+  const sharing = createSharing({db,one,run,atomic,ensure,field,chapterOf,owns,active,secret,hash});
+  const travellers = createTravellers({db,one,all,run,ensure,active});
+  const filter = owner=>travellers.enabled(owner)?'':quietFilter;
   const selections = createSelections({db,one,all,run,atomic,field,ensure,paragraphs,active});
   function submit(owner, data) {
     ensure(data.consent === true, '请先确认原创与阅读授权。');
@@ -181,6 +193,7 @@ export function openStore(dir) {
     }
     if (table==='notes') run('UPDATE notes SET status=? WHERE id=?',to,id);
     else if (action==='hide' || action==='restore') {
+      if (action==='hide') sharing.revoke(id);
       run('UPDATE submissions SET status=?,updatedAt=? WHERE bookId=? AND status=?',to,now(),id,from);
     } else {
       const feedback = action==='return' ? field(reason,'退回原因',300,1,true) : '';
@@ -189,7 +202,14 @@ export function openStore(dir) {
   }
   return {
     close: () => db.close(),
-    owns,selections,
+    owns,selections,sharing,
+    allowShare:sharing.permission,
+    aiEnabled:travellers.enabled,
+    roster(owner) { return travellers.roster(owner,this.companions(),this.trail); },
+    preferences(owner,data) {
+      travellers.set(owner,data,this.companions());
+      return this.roster(owner);
+    },
     setComplete(owner,id,value) {
       return atomic(() => {
         ensure(owns(owner,id),'只有作品作者可以调整连载状态。',403);
@@ -250,45 +270,46 @@ export function openStore(dir) {
       return atomic(() => {
         const replyTo = input.replyTo ?? null;
         if (replyTo !== null) {
-          ensure(typeof replyTo==='string' && one(activeNotes+
+          ensure(typeof replyTo==='string' && one(activeNotes+filter(owner)+
             ' AND n.id=? AND n.bookId=? AND n.chapter=? AND n.paragraph=?',
             replyTo,bookId,chapter,paragraph),'找不到这一段的原纸条。',404);
         }
+        if (agent) travellers.check(agent,bookId,chapter,paragraph,text,lines[paragraph-1],replyTo);
         run('INSERT INTO notes (id,bookId,chapter,paragraph,quote,author,kind,text,createdAt) VALUES (?,?,?,?,?,?,?,?,?)',
           id,bookId,chapter,paragraph,quote,author,kind,text,now());
         run('INSERT INTO correspondence VALUES (?,?,?)',id,agent ? null : owner ?? null,replyTo);
         return one('SELECT * FROM notes WHERE id=?',id);
       });
     },
-    notes(bookId,chapter) {
+    notes(bookId,chapter,owner) {
       chapterOf(bookId,chapter);
-      return all(activeNotes+' AND n.bookId=? AND n.chapter=? ORDER BY n.rowid DESC',bookId,chapter);
+      return all(activeNotes+filter(owner)+' AND n.bookId=? AND n.chapter=? ORDER BY n.rowid DESC',bookId,chapter);
     },
-    feed: () => all(activeNotes+' ORDER BY n.rowid DESC LIMIT 60'),
-    noteCounts: id => all(`SELECT chapter,paragraph,count(*) AS total FROM (`+activeNotes+
+    feed: owner => all(activeNotes+filter(owner)+' ORDER BY n.rowid DESC LIMIT 60'),
+    noteCounts: (id,owner) => all(`SELECT chapter,paragraph,count(*) AS total FROM (`+activeNotes+filter(owner)+
       ' AND n.bookId=?) GROUP BY chapter,paragraph',id),
     companions: () => all(`SELECT author,count(*) AS notes,count(DISTINCT bookId) AS books FROM (`+
       activeNotes+` AND n.kind='agent') GROUP BY author ORDER BY max(createdAt) DESC,author`),
     trail: name => all(activeNotes+` AND n.kind='agent' AND n.author=? ORDER BY n.rowid DESC`,name),
     written: owner => all('SELECT n.id,n.bookId,n.chapter,n.paragraph,n.author,n.kind,n.text,n.createdAt,n.quote,n.status'+
       noteContext+` WHERE c.owner=? AND n.status IN ('pending','returned','published') AND `+
-      visibleThread+' ORDER BY n.rowid DESC',owner),
+      visibleThread+filter(owner)+' ORDER BY n.rowid DESC',owner),
     received: owner => all(`SELECT n.id,n.bookId,n.chapter,n.paragraph,n.author,n.kind,n.text,n.createdAt,n.quote,
       EXISTS (SELECT 1 FROM correspondence r JOIN notes a ON a.id=r.id
         WHERE r.replyTo=n.id AND a.kind='author' AND a.status='published') AS answered,
       EXISTS (SELECT 1 FROM correspondence r JOIN notes a ON a.id=r.id
-        WHERE r.replyTo=n.id AND a.kind='author' AND a.status='pending') AS awaiting`+noteContext+visibleNotes+
+        WHERE r.replyTo=n.id AND a.kind='author' AND a.status='pending') AS awaiting`+noteContext+visibleNotes+filter(owner)+
       ` AND b.owner=? AND n.kind<>'author' AND c.owner IS NOT ? ORDER BY n.rowid DESC`,owner,owner)
       .map(n=>({...n,answered:!!n.answered,awaiting:!!n.awaiting})),
     acknowledge(owner,id) {
-      ensure(typeof id==='string' && one(activeNotes+toOwner+' AND n.id=?',owner,owner,id),'找不到这封回信。',404);
+      ensure(typeof id==='string' && one(activeNotes+filter(owner)+toOwner+' AND n.id=?',owner,owner,id),'找不到这封回信。',404);
       run('INSERT OR IGNORE INTO reply_receipts VALUES (?)',id);
     },
-    unread: owner => one('SELECT count(*) AS total'+noteContext+visibleNotes+toOwner+
+    unread: owner => one('SELECT count(*) AS total'+noteContext+visibleNotes+filter(owner)+toOwner+
       ' AND NOT EXISTS (SELECT 1 FROM reply_receipts WHERE id=n.id)',owner,owner).total,
     replies: (owner,agent) => agent
       ? all(activeNotes+` AND p.kind='agent' AND p.author=? ORDER BY n.rowid DESC LIMIT 60`,agent)
-      : all('SELECT messages.*, receipt.id IS NULL AS unread FROM ('+activeNotes+toOwner+
+      : all('SELECT messages.*, receipt.id IS NULL AS unread FROM ('+activeNotes+filter(owner)+toOwner+
           ' ORDER BY n.rowid DESC) messages LEFT JOIN reply_receipts receipt ON receipt.id=messages.id ORDER BY messages.createdAt DESC',owner,owner)
           .map(n=>({...n,unread:!!n.unread})),
     ticket() {

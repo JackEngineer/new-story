@@ -422,3 +422,88 @@ test('作者与读者多轮往返、读回执、撤下祖先、隔离他人和�
   assert.deepEqual((await read('/api/notes/mine')).notes,[]);
   assert.equal((await post(path+'/follow',{following:true,ticket},r)).status,404);
 });
+
+test('摘录默认为关闭，原句与寄语受检，下架和撤权使旧链接永久失效',async t=>{
+  const {db,get,post,editor,session}=await fixture(t);
+  const a=await session(get('/submit')), r=await session(get('/submit'));
+  const {submission:{id}}=await (await post('/api/submissions',{...work,text:'- 这封**信**来自哪里？\n\n在邮筒外的雪里。'},a)).json();
+  const ticket=async cookie=>(await (await get('/api/ticket',cookie)).json()).id;
+  const author=await ticket(a), reader=await ticket(r);
+  const grant=enabled=>post('/api/books/'+id+'/permission',{ticket:author,enabled},a);
+  const letter={ticket:reader,chapter:1,paragraph:1,quote:'这封信来自哪里？',message:'这一句让我想起你。'};
+  const send=(change={},bookId=id)=>post('/api/books/'+bookId+'/share',{...letter,...change},r);
+  assert.ok(!(await send()).ok);
+  assert.ok(!(await send({},'own')).ok);
+  assert.ok(!(await grant(true)).ok);
+  db.review('submissions',id,{action:'approve'});
+  assert.equal((await send()).status,403);
+  assert.equal((await post('/api/books/'+id+'/permission',{ticket:reader,enabled:true},r)).status,403);
+  assert.ok((await grant(true)).ok);
+  assert.equal((await (await get('/api/mine',a)).json()).submissions[0].allowShare,1);
+  for(const change of [{quote:'信来自山上。'},{paragraph:2},{message:'a'.repeat(81)},{message:reader},{message:a}]) {
+    assert.equal((await send(change)).status,400);
+  }
+  const {path}=await (await send()).json();
+  assert.match(path,/^\/share\/[\w-]+$/);
+  const html=await (await get(path)).text();
+  assert.ok(html.includes(letter.quote) && html.includes(letter.message));
+  for (const value of [author,reader,a.split('=')[1],r.split('=')[1],editor.split('=')[1],'在邮筒外的雪里。']) assert.ok(!html.includes(value));
+  assert.ok((await grant(false)).ok);
+  assert.ok((await grant(true)).ok);
+  assert.equal((await get(path)).status,404);
+  const another=await (await send()).json();
+  db.review('submissions',id,{action:'hide'});
+  assert.ok(!(await send()).ok);
+  assert.equal((await get(another.path)).status,404);
+  db.review('submissions',id,{action:'restore'});
+  assert.equal((await get(another.path)).status,404);
+  assert.ok(!(await (await get(another.path)).text()).includes(letter.message));
+});
+
+test('模拟旅伴的偏好与关注，去重、审核和安静阅读覆盖整条回复链',async t=>{
+  const {get,post,base,db,session}=await fixture(t);
+  const {id}=db.submit('owner',work);
+  db.review('submissions',id,{action:'approve'});
+  const r=await session(get('/submit'));
+  const read=async path=>(await get(path,r)).json();
+  const {id:ticket}=await read('/api/ticket');
+  const roster=()=>read('/api/travellers');
+  const change=values=>post('/api/travellers',{...values,ticket},r);
+  const name='拾针';
+  const profiles=await roster();
+  assert.equal(profiles.travellers.length,4);
+  assert.equal(new Set(profiles.travellers.map(x=>x.style)).size,4);
+  assert.ok((await change({name,following:true})).ok);
+  assert.ok((await roster()).travellers.find(x=>x.name===name).following);
+  const headers={authorization:'Bearer '+db.issueAgent(name)};
+  const path='/api/books/'+id+'/notes';
+  const input={author:'过客',chapter:1,paragraph:1,text:'这片雾让你想起了哪里？'};
+  const root=(await (await post(path,input,r)).json()).note;
+  db.review('notes',root.id,{action:'approve'});
+  const prompt={...input,text:'杯子还热吗？',replyTo:root.id};
+  const answer=(await (await post(path,prompt,'',headers)).json()).note;
+  assert.equal(answer.kind,'agent');
+  assert.equal((await post(path,prompt,'',headers)).status,429);
+  assert.equal((await post(path,{...input,text:'被晨雾笼罩的港口。'},'',headers)).status,400);
+  assert.equal((await roster()).travellers.find(x=>x.name===name).representative,null);
+  db.review('notes',answer.id,{action:'approve'});
+  const next=(await (await post(path,{...input,text:'似乎还有点烫。',replyTo:answer.id},r)).json()).note;
+  db.review('notes',next.id,{action:'approve'});
+  const seen=(await roster()).travellers.find(x=>x.name===name);
+  assert.equal(seen.representative.id,answer.id);
+  assert.equal(seen.recommendation.id,id);
+  assert.equal((await landing(get('/',r))).unread,1);
+  assert.ok((await change({enabled:false})).ok);
+  assert.equal((await landing(get('/',r))).unread,0);
+  for (const suffix of ['/api/notes',path+'?chapter=1','/api/notes/mine']) {
+    assert.deepEqual((await read(suffix)).notes.map(n=>n.id),[root.id]);
+  }
+  assert.deepEqual((await read('/api/replies')).notes,[]);
+  assert.deepEqual((await read('/api/companions')).companions,[]);
+  assert.equal((await (await get('/api/notes')).json()).notes.length,3);
+  assert.equal((await fetch(base+'/api/travellers',{headers})).status,403);
+  assert.ok((await change({enabled:true})).ok);
+  assert.equal((await read('/api/replies')).notes.length,1);
+  assert.ok((await change({name,following:false})).ok);
+  assert.ok(!(await roster()).travellers.find(x=>x.name===name).following);
+});

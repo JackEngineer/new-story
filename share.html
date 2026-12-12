@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0e1b35">
+<title>一封故事来信 · 新故事</title>
+<style>
+:root{color-scheme:dark;--song:"Songti SC",STSong,"Noto Serif CJK SC",serif;--paper:#fff0d4;--gold:#ffcf86}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;min-height:100svh;background:#0b182f;color:var(--paper);font:16px/1.65 "PingFang SC","Microsoft YaHei",sans-serif;display:grid;grid-template-rows:auto minmax(min-content,1fr)}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-2;background:radial-gradient(circle at 37px 53px,#ffe29e 1px,transparent 1.2px) 0 0 /173px 97px,radial-gradient(circle at 71px 12px,#ffefb899 1px,transparent 1px) 0 0 /101px 137px,linear-gradient(#09162f,#223559 53%,#615074 75%,#10203e 80%)}
+header{text-align:center;padding:clamp(18px,4svh,42px) 0 0}
+header a{display:inline-flex;align-items:center;gap:10px;text-decoration:none;color:var(--paper);font:700 24px var(--song);letter-spacing:.1em}
+header svg{width:38px;height:38px}
+#night{position:fixed;left:0;bottom:0;width:100%;height:36svh;z-index:-1}
+main{margin:auto;padding:22px 0 max(13svh,env(safe-area-inset-bottom));width:min(90vw,590px);text-align:center}
+h1{font:700 clamp(23px,4vw,34px)/1.5 var(--song);letter-spacing:.055em;margin:clamp(18px,4svh,38px) 0 22px;text-shadow:0 2px 9px #09132b}
+#openLetter{display:block;width:100%;background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0}
+#envelope{display:block;width:min(70vw,40svh,380px);margin:auto;transform:rotate(-6deg);filter:drop-shadow(0 14px 16px #050d2280)}
+.action{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 26px;border-radius:6px;letter-spacing:.08em;font-weight:600;background:var(--paper);color:#152443;text-decoration:none;box-shadow:0 4px 12px #09132b40}
+#openLetter:hover .action,.action:hover{background:var(--gold)}
+a:focus-visible,button:focus-visible{outline:3px solid var(--gold);outline-offset:6px}
+article{background:linear-gradient(145deg,#fff4de,#f6deba);color:#17263d;padding:clamp(22px,5vw,44px);border-radius:4px;text-align:start;box-shadow:0 12px 26px #050d2266;overflow-wrap:anywhere}
+article:before{content:"";display:block;height:4px;border-block:1px solid #b87f43}
+blockquote{font:700 clamp(20px,3vw,26px)/1.78 var(--song);margin:24px 0 10px;white-space:pre-wrap}
+.byline{color:#755233;font-size:14px;margin:0}
+#message{color:#733c2e;font:18px/1.75 var(--song);white-space:pre-wrap;border-top:1px solid #bb915a80;margin:24px 0 0;padding-top:20px}
+#readOriginal{margin-top:26px}
+@media(max-height:620px){h1{margin-block:22px 16px}header{padding-top:12px}main{padding-bottom:14svh}}
+</style>
+</head>
+<body>
+<svg id="night" viewBox="0 0 800 250" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  <defs>
+    <pattern id="train" width="77" height="31" patternUnits="userSpaceOnUse">
+      <path fill="#0a172d" d="M0 0H75V29H0z"/>
+      <path fill="#62516a" d="M2 3H73V22H2z"/>
+      <path fill="#ffe19b" d="M5 6H15V17H5zM18 6H28V17H18zM31 6H41V17H31zM44 6H54V17H44zM57 6H68V17H57z"/>
+      <path fill="#cb8152" d="M1 20H74V23H1z"/>
+      <path fill="#071229" d="M5 26H17V31H5zM59 26H70V31H59z"/>
+    </pattern>
+  </defs>
+  <circle cx="491" cy="108" r="55" fill="#faac7133"/><circle cx="491" cy="108" r="43" fill="#fed297"/>
+  <path fill="#2b3453" d="M0 83H130V70H176V65H186V59H208V66H218V73H234V90H270V103H318V114H352V122H374V112H386V95H410V110H424V126H439V131H459V142H492V131H532V120H554V109H579V88H598V77H610V72H620V61H640V65H670V58H685V56H800V250H0Z"/>
+  <path fill="#152641" d="M0 106H249V120H293V130H317V135H351V144H400V153H508V148H579V129H621V113H800V250H0Z"/>
+  <path fill="#0a1730" d="M0 186H800V250H0Z"/>
+  <path fill="url(#train)" d="M153 155H533V186H153Z"/>
+  <path fill="#0c192b" d="M532 158H540V162H546V169H550V184H532Z"/>
+  <path fill="#ffdc85" d="M534 163H541V169H534ZM547 175H555V180H547Z"/>
+  <path fill="#bc845b" d="M0 186H800V188H0Z"/>
+  <path fill="#22324e" d="M0 193H800V197H0ZM235 204H338V208H235ZM382 207H561V211H382ZM292 230H492V234H292Z"/>
+  <path fill="#ffbe7355" d="M412 205H493V208H412ZM442 213H526V216H442ZM385 219H481V221H385Z"/>
+</svg>
+<header><a href="/"><!--LOGO-->新故事</a></header>
+<main>
+  <section id="sealed">
+    <h1>有人寄来一个故事</h1>
+    <button id="openLetter">
+      <svg id="envelope" viewBox="0 0 300 230" aria-hidden="true">
+        <rect y="16" width="300" height="196" rx="4" fill="#e4b67c"/>
+        <path fill="#f5ddb5" d="M0 17L150 117L300 17V212H0Z"/>
+        <path fill="#edc795" d="M0 212L150 112L300 212Z"/>
+        <path fill="#fff0cc" d="M0 16H300L155 132H145Z"/>
+        <path d="M8 24H292V204H8Z" fill="none" stroke="#b85a40" stroke-dasharray="9 17" stroke-width="4"/>
+        <path d="M8 24H292V204H8Z" fill="none" stroke="#375875" stroke-dasharray="9 17" stroke-dashoffset="13" stroke-width="4"/>
+        <circle cx="150" cy="124" r="28" fill="#8d3528"/>
+        <circle cx="150" cy="121" r="24" fill="#b74e35" stroke="#efaa62" stroke-width="1.5"/>
+        <path fill="#ffdc95" d="M150 104Q151 119 167 121Q152 122 150 138Q149 123 133 121Q148 120 150 104Z"/>
+        <text x="150" y="183" font-size="12" text-anchor="middle" fill="#884f35" letter-spacing="3">夜车邮局</text>
+      </svg>
+      <span class="action">拆开来信</span>
+    </button>
+  </section>
+  <section id="opened" hidden>
+    <article>
+      <blockquote id="quote"></blockquote>
+      <p class="byline"></p>
+      <p id="message"></p>
+    </article>
+    <a class="action" id="readOriginal">去读原文 →</a>
+  </section>
+</main>
+<script>
+const letter=/*LETTER*/;
+const get=selector=>document.querySelector(selector);
+get('#openLetter').onclick=()=>{
+  get('#quote').textContent=letter.quote;
+  get('.byline').textContent='《'+letter.title+'》 · '+letter.author;
+  get('#message').textContent=letter.message;
+  get('#message').hidden=!letter.message;
+  get('#readOriginal').href='/'+encodeURIComponent(letter.bookId)+'.html#quote-'+letter.chapter+'-'+letter.paragraph;
+  get('#sealed').hidden=true;
+  get('#opened').hidden=false;
+  get('#readOriginal').focus({preventScroll:true});
+  window.scrollTo(0,0);
+};
+</script>
+</body>
+</html>
