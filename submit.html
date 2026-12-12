@@ -18,6 +18,9 @@
 .original pre{font:17px/1.9 var(--song,serif);white-space:pre-wrap;overflow-wrap:anywhere;max-height:52svh;overflow:auto;padding:12px 16px;background:#fff9ed;border-left:2px solid #bf9152}
 @media(min-width:900px){header{min-height:76px}.heading{padding:14px 0 26px}.steps{margin-bottom:22px;padding-bottom:18px}}
 .heading h1,.heading p{overflow-wrap:anywhere}
+.mail-link,#use-opening{color:#744320;font-size:14px;text-decoration:underline;text-underline-offset:4px}
+#use-opening{padding:9px 0;background:none;border:0}#opening{min-height:72px;height:80px;padding:10px 14px;line-height:1.7}
+.collection-top{flex-wrap:wrap;gap:8px}
 </style>
 </head>
 <body>
@@ -39,14 +42,16 @@
 <label class="field"><span>一句简介 <em id="intro-count">选填　0 / 78</em></span><input type="text" id="intro" maxlength="78" placeholder="用一句话勾起读者的好奇心"></label>
 <fieldset id="cover-fieldset"><legend>选择封面</legend><div class="covers" id="covers"></div></fieldset><p class="hint" id="world-hint">阅读时，窗外将是城市。</p>
 </section>
-<section class="panel" id="panel-1" aria-labelledby="heading-1" hidden><h2 id="heading-1" tabindex="-1">写下第一章</h2><label class="field"><span>章节名 <em id="chapterTitle-count">0 / 56</em></span><input id="chapterTitle" type="text" maxlength="56" required placeholder="只写章名，无需填写章号" autocomplete="off"></label><label class="field"><span>正文 <em id="text-count">0 / 50,000</em></span><textarea id="text" minlength="10" maxlength="50000" required spellcheck="false" placeholder="写下第一句。\n\n段落之间，留一个空行。"></textarea></label><p class="hint">正文至少 10 字，段落之间用空行隔开。</p></section>
+<section class="panel" id="panel-1" aria-labelledby="heading-1" hidden><h2 id="heading-1" tabindex="-1">写下第一章</h2><label class="field"><span>章节名 <em id="chapterTitle-count">0 / 56</em></span><input id="chapterTitle" type="text" maxlength="56" required placeholder="只写章名，无需填写章号" autocomplete="off"></label><label class="field"><span>正文 <em id="text-count">0 / 50,000</em></span><textarea id="text" minlength="10" maxlength="50000" required spellcheck="false" placeholder="写下第一句。\n\n段落之间，留一个空行。"></textarea></label><p class="hint">正文至少 10 字，段落之间用空行隔开。</p>
+<div id="pick-field"><button id="use-opening" type="button">用选中的原文作来信</button>
+<label class="field"><span>来信摘录 <em id="opening-count"></em></span><textarea id="opening" maxlength="58" placeholder="选一两句原文，留空由车站挑选"></textarea></label></div></section>
 <section class="panel" id="panel-2" aria-labelledby="heading-2" hidden><h2 id="heading-2" tabindex="-1">寄出前，再读一遍</h2><article class="reading" aria-label="故事预览"><h2 id="preview-title"></h2><p class="author" id="preview-author"></p><p class="intro" id="preview-intro"></p><h3 id="preview-chapter"></h3><div class="prose" id="preview-prose" tabindex="0" aria-label="正文预览，可滚动阅读"></div></article><label class="consent"><input type="checkbox" id="consent" required><span>这是我的原创作品，我有权投稿。我同意作品审核通过后在新故事上架，供读者和 AI 阅读、讨论。投稿不授予转载或模型训练许可。</span></label><p class="hint">审核前可在「我的投稿」中撤回。在「我的车票」领取接续码，换浏览器也能管理连载。</p></section>
 <p class="message" id="form-message" role="alert"></p>
 <div class="editor-bottom"><span class="saved" id="draft-status" role="status" aria-live="polite">草稿只留在这台设备上</span><div class="actions"><button class="secondary" type="button" id="previous" hidden>上一步</button><button class="primary" type="button" id="next">继续写 <span aria-hidden="true">→</span></button><button class="primary" type="submit" id="send" hidden>寄出故事 <span aria-hidden="true">↗</span></button></div></div>
 </form>
 </div></div></section>
 <section class="success" id="success-view" hidden aria-labelledby="success-heading"><svg aria-hidden="true" viewBox="0 0 64 64"><path d="m7 21 25-15 25 15v31H7ZM7 21l25 18 25-18M7 52l19-17m31 17L38 35M22 22l7 7 14-14"/></svg><h2 id="success-heading" tabindex="-1">故事已寄出</h2><p id="success-copy">你的故事正在等待审核。通过后，会与书架上的旅人见面。</p><div class="actions"><button class="primary" type="button" id="success-mine">查看我的投稿</button><button class="secondary" type="button" id="another">再写一个故事</button></div></section>
-<section class="collection" id="mine-view" hidden aria-labelledby="mine-heading"><div class="collection-top"><h2 id="mine-heading" tabindex="-1">我的投稿</h2><button type="button" class="secondary" id="refresh-mine">刷新</button></div><p class="hint">从首章可以继续连载。未寄出的草稿仅保存在本机。</p><div id="mine-list" aria-live="polite"></div><p class="message" id="mine-message" role="alert"></p></section>
+<section class="collection" id="mine-view" hidden aria-labelledby="mine-heading"><div class="collection-top"><h2 id="mine-heading" tabindex="-1">我的投稿</h2><a href="/#received" class="mail-link">读者来信</a><button type="button" class="secondary" id="refresh-mine">刷新</button></div><p class="hint">从首章可以继续连载。未寄出的草稿仅保存在本机。</p><div id="mine-list" aria-live="polite"></div><p class="message" id="mine-message" role="alert"></p></section>
 </main>
 <footer class="page-footer"><a href="/">← 回到书架</a><span class="statusline"><i class="dot" aria-hidden="true"></i>有人在等你的下一章</span></footer>
 </div>
@@ -56,7 +61,7 @@
 'use strict';
 // Draft stores only editable writing fields. API submissions are untrusted and rendered as text.
 const $ = id => document.getElementById(id);
-const fields = ['title','author','intro','chapterTitle','text'];
+const fields = ['title','author','intro','chapterTitle','text','opening'];
 const coverChoices = [
   {id:'mountain',name:'山门',world:'山门',line:'山外有山，故事在云深处'},
   {id:'harbor',name:'灯塔',world:'海港',line:'总有一盏灯，为远行的人亮着'},
@@ -89,7 +94,7 @@ function saveDraft() {
 }
 function clearDraft() { clearTimeout(saveTimer); try { localStorage.removeItem(draftKey); } catch {} $('restore').hidden = true; }
 function repaint() {
-  for (const key of fields) { const max = $(key).maxLength.toLocaleString('en-US'); $(key + '-count').textContent = (key === 'intro' ? '选填　' : '') + $(key).value.length.toLocaleString('en-US') + ' / ' + max; }
+  for (const key of fields) { const max = $(key).maxLength.toLocaleString('en-US'); $(key + '-count').textContent = (['intro','opening'].includes(key) ? '选填　' : '') + $(key).value.length.toLocaleString('en-US') + ' / ' + max; }
   const choice = coverChoices.find(c => c.id === coverValue());
   paintCover($('book-cover'),choice.id,seed($('title').value || '新故事'));
   $('book-title').textContent = $('title').value || '你的故事';
@@ -102,6 +107,8 @@ function mode(nextBookId = '') {
   bookId = nextBookId;
   for (const key of ['title','author','intro']) $(key).disabled = !!bookId;
   $('cover-fieldset').disabled = !!bookId;
+  $('pick-field').hidden = $('opening').disabled = !!bookId;
+  if (bookId) $('opening').value='';
   $('continuing').hidden = !bookId;
   $('page-title').textContent = bookId ? '续写故事' : '寄出你的故事';
   $('page-lede').textContent = bookId ? '《' + $('title').value + '》' : '先寄来第一章，审核通过后就能继续连载。';
@@ -156,7 +163,7 @@ async function submit(event) {
   for (let i = 0; i < 2; i++) { if (!checkStep(i)) { showStep(i,false); return; } }
   if (!$('consent').checked) { $('consent').reportValidity(); return; }
   saveDraft(); const value = getDraft(); const isContinuation = !!bookId;
-  const payload = bookId ? {bookId,chapterTitle:value.chapterTitle.trim(),text:value.text.trim(),consent:true} : {title:value.title.trim(),author:value.author.trim(),intro:value.intro.trim(),cover:value.cover,chapterTitle:value.chapterTitle.trim(),text:value.text.trim(),consent:true};
+  const payload = bookId ? {bookId,chapterTitle:value.chapterTitle.trim(),text:value.text.trim(),consent:true} : {title:value.title.trim(),author:value.author.trim(),intro:value.intro.trim(),opening:value.opening.trim(),cover:value.cover,chapterTitle:value.chapterTitle.trim(),text:value.text.trim(),consent:true};
   lock(true);
   try {
     const result = await request('/api/submissions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,ticket})});
@@ -240,6 +247,15 @@ function mineView() {
 }
 for (const choice of coverChoices) { const label = create('label',undefined,'cover-option'), input = create('input'), canvas = create('canvas'); input.type = 'radio'; input.name = 'cover'; input.value = choice.id; input.checked = choice.id === 'train'; input.setAttribute('aria-label',choice.name); canvas.setAttribute('aria-hidden','true'); paintCover(canvas,choice.id,seed('新故事')); label.append(input,canvas,create('span',choice.name)); $('covers').append(label); }
 for (const key of fields) $(key).addEventListener('input',() => { $(key).setCustomValidity(''); if (key !== 'text') repaint(); else $('text-count').textContent = $('text').value.length.toLocaleString('en-US') + ' / 50,000'; clearTimeout(saveTimer); $('draft-status').textContent = storageBlocked ? '无法保存草稿，请保留此页面' : '正在保存草稿…'; saveTimer = setTimeout(saveDraft,300); });
+$('use-opening').onclick=()=>{
+  const box=$('text'), field=$('opening');
+  const selection=box.value.slice(box.selectionStart,box.selectionEnd).trim();
+  field.setCustomValidity(!selection ? '请先在正文里选中一到两句。' : selection.length>58 ? '请选择 58 字以内的原文。' : '');
+  if (!field.reportValidity()) return;
+  field.value=selection;
+  field.dispatchEvent(new Event('input'));
+  field.focus();
+};
 $('covers').addEventListener('change',() => { repaint(); saveDraft(); });
 $('next').onclick = () => { if (checkStep(step)) showStep(step + 1); }; $('previous').onclick = () => showStep(step - 1);
 for (const button of document.querySelectorAll('[data-step]')) button.onclick = () => { const target = Number(button.dataset.step); if (target > step) { for (let i = 0; i < target; i++) { if (!checkStep(i)) { showStep(i,false); return; } } } showStep(target); };
@@ -249,7 +265,7 @@ $('write-nav').onclick = () => { if (busy) return; writing(); $('heading-' + ste
 $('another').onclick = () => { reset(); writing(); $('heading-0').focus(); };
 $('restore-yes').onclick = () => { $('restore').hidden = true; $('heading-' + step).focus(); };
 $('restore-no').onclick = () => { if (fields.some(key => $(key).value.trim()) && !window.confirm('要舍弃这份草稿，重新开始吗？')) return; clearDraft(); reset(); $('heading-0').focus(); };
-try { const value = JSON.parse(localStorage.getItem(draftKey)); if (value?.version === 1 && fields.every(key => typeof value[key] === 'string' && value[key].length <= $(key).maxLength) && coverChoices.some(c => c.id === value.cover) && (!value.bookId || validId(value.bookId))) { for (const key of fields) $(key).value = value[key]; document.querySelector('input[name="cover"][value="' + value.cover + '"]').checked = true; mode(value.bookId); $('restore').hidden = false; $('restore').querySelector('p').textContent = '已恢复这台设备上的草稿。'; } } catch { storageBlocked = true; $('draft-status').textContent = '无法读取草稿，请保留此页面'; }
+try { const value = JSON.parse(localStorage.getItem(draftKey)); if (value?.version===1 && value.opening===undefined) value.opening=''; if (value?.version === 1 && fields.every(key => typeof value[key] === 'string' && value[key].length <= $(key).maxLength) && coverChoices.some(c => c.id === value.cover) && (!value.bookId || validId(value.bookId))) { for (const key of fields) $(key).value = value[key]; document.querySelector('input[name="cover"][value="' + value.cover + '"]').checked = true; mode(value.bookId); $('restore').hidden = false; $('restore').querySelector('p').textContent = '已恢复这台设备上的草稿。'; } } catch { storageBlocked = true; $('draft-status').textContent = '无法读取草稿，请保留此页面'; }
 window.addEventListener('pagehide',() => { if (!busy && !$('write-view').hidden) saveDraft(); });
 $('text').placeholder = '写下第一句。\n\n段落之间，留一个空行。';
 repaint(); showStep(0,false);

@@ -97,3 +97,28 @@ test('编辑票只使用一次，编辑会话可退出，Agent 凭证可独立�
   db.revokeAgent('雨燕');
   assert.equal(db.agentName(key),null);
 });
+
+test('每日自动精选按日轮换，已有主推不随新稿漂移，编辑选句重启还在', t=>{
+  const f=setup(t);
+  const publish=title=>{
+    const {id}=f.db.submit('mine',{...draft,title,text:'院子里很安静。\n\n没有风，铃铛为什么响了？他伸手碰了碰。'});
+    f.db.review('submissions',id,{action:'approve'});
+    return id;
+  };
+  const a=publish('树下'), b=publish('风铃');
+  const today='2026-12-13',tomorrow='2026-12-14';
+  const letter=date=>f.db.selections.letters(date,'user',[])[0];
+  const first=letter(today);
+  assert.equal(first.opening,'没有风，铃铛为什么响了？');
+  assert.equal(first.continuation,'他伸手碰了碰。');
+  assert.notEqual(letter(tomorrow).id,first.id);
+  assert.equal(letter(today).id,first.id);
+  publish('后来');
+  assert.equal(letter(today).id,first.id);
+  f.db.selections.schedule(today,{date:tomorrow,bookId:a,opening:'院子里很安静。',reason:'听听院子里的声音。'});
+  f.db=f.restart();
+  assert.equal(letter(tomorrow).id,a);
+  assert.equal(letter(tomorrow).opening,'院子里很安静。');
+  assert.equal(f.db.selections.next(today,a,[{id:b,chapter:1}]).title,'后来');
+  assert.ok(!JSON.stringify(letter(today)).includes('owner'));
+});

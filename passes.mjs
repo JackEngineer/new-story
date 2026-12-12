@@ -10,6 +10,10 @@ export function createPasses({db,one,all,run,atomic,active,chapterOf,ensure,now,
       revoked INTEGER NOT NULL DEFAULT 0 CHECK(revoked IN (0,1))
     ) STRICT;
     CREATE INDEX IF NOT EXISTS pass_session_owner ON pass_sessions(owner);
+    CREATE TABLE IF NOT EXISTS followed_books (
+      owner TEXT NOT NULL REFERENCES personal_passes(owner),
+      bookId TEXT NOT NULL REFERENCES submissions(id), PRIMARY KEY(owner,bookId)
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS pass_books (
       owner TEXT NOT NULL REFERENCES personal_passes(owner),
       bookId TEXT NOT NULL REFERENCES submissions(id),
@@ -49,6 +53,10 @@ export function createPasses({db,one,all,run,atomic,active,chapterOf,ensure,now,
     ensure(typeof id==='string' && active(id),'这本书尚未上架。',404);
     return one("SELECT count(*) AS count FROM submissions WHERE bookId=? AND status='published'",id).count;
   }
+  function prune(owner,id) {
+    run(`DELETE FROM pass_books WHERE owner=? AND bookId=? AND chapter=0 AND saved=0
+      AND NOT EXISTS (SELECT 1 FROM followed_books WHERE owner=? AND bookId=?)`,owner,id,owner,id);
+  }
   function hasHistory(owner) {
     return one('SELECT 1 FROM submissions WHERE owner=? LIMIT 1',owner)
       || one('SELECT 1 FROM correspondence WHERE owner=? LIMIT 1',owner)
@@ -61,11 +69,12 @@ export function createPasses({db,one,all,run,atomic,active,chapterOf,ensure,now,
       const books = all(`SELECT b.id,b.title,b.author,b.cover,
         (SELECT count(*) FROM submissions c WHERE c.bookId=b.id AND c.status='published') AS count,
         EXISTS (SELECT 1 FROM completed_books WHERE bookId=b.id) AS complete,
+        EXISTS (SELECT 1 FROM followed_books f WHERE f.owner=p.owner AND f.bookId=b.id) AS following,
         p.saved,p.chapter,p.block,p.fraction,p.finished,p.seenCount,p.updatedAt,p.readOrder AS revision
         FROM pass_books p JOIN submissions b ON b.id=p.bookId
         WHERE p.owner=? AND b.chapterNumber=1 AND b.status='published'
         ORDER BY p.readOrder DESC,p.updatedAt DESC,p.rowid DESC`,owner)
-        .map(row => ({...row,complete:!!row.complete,saved:!!row.saved,finished:!!row.finished}));
+        .map(row => ({...row,following:!!row.following,complete:!!row.complete,saved:!!row.saved,finished:!!row.finished}));
       return {id,secured:!!recovery,hasRecords:!!hasHistory(owner),
         submissions:one('SELECT count(*) AS count FROM submissions WHERE owner=?',owner).count,books};
     },
@@ -111,6 +120,19 @@ export function createPasses({db,one,all,run,atomic,active,chapterOf,ensure,now,
         run('UPDATE pass_sessions SET revoked=1 WHERE digest=?',hash(raw));
       });
     },
+    follow(owner,id,following) {
+      return atomic(() => {
+        book(owner,id);
+        ensure(typeof following==='boolean','请检查追更状态。');
+        if (following) {
+          run('INSERT OR IGNORE INTO followed_books VALUES (?,?)',owner,id);
+          run('INSERT OR IGNORE INTO pass_books(owner,bookId,updatedAt) VALUES (?,?,?)',owner,id,now());
+        } else {
+          run('DELETE FROM followed_books WHERE owner=? AND bookId=?',owner,id);
+          prune(owner,id);
+        }
+      });
+    },
     save(owner,id,saved) {
       return atomic(() => {
         book(owner,id);
@@ -119,7 +141,7 @@ export function createPasses({db,one,all,run,atomic,active,chapterOf,ensure,now,
           ON CONFLICT(owner,bookId) DO UPDATE SET saved=1,updatedAt=excluded.updatedAt`,owner,id,now());
         else {
           run('UPDATE pass_books SET saved=0,updatedAt=? WHERE owner=? AND bookId=?',now(),owner,id);
-          run('DELETE FROM pass_books WHERE owner=? AND bookId=? AND chapter=0 AND saved=0',owner,id);
+          prune(owner,id);
         }
       });
     },

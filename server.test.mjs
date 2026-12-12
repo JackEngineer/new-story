@@ -21,12 +21,12 @@ function httpFetch(url,options={}) {
   });
 }
 
-async function fixture(t,origin,icp) {
+async function fixture(t,origin,icp,options={}) {
   const dir = await mkdtemp(join(tmpdir(),'station-site-'));
   await writeFile(join(dir,'private.md'),'# 第一章 只在抽屉\n\n我的未发表私稿。');
   const shelf = join(dir,'shelf.json');
   await writeFile(shelf,JSON.stringify({books:[{id:'own',title:'抽屉里的手稿',chapters:['private.md']}]}));
-  const server = await createStation({dir,icp,...(origin ? {origin} : {shelf})});
+  const server = await createStation({dir,icp,...options,...(origin ? {origin} : {shelf})});
   const db = openStore(dir);
   await new Promise(done => server.listen(0,'127.0.0.1',done));
   t.after(async () => {
@@ -325,4 +325,100 @@ test('作者身份由车票和当前作品共同确定，完结状态可持久�
   assert.match(await (await get('/'+id+'.html',b)).text(),/"isAuthor":false/);
   assert.equal((await post(complete,{ticket:author,complete:false},a)).status,200);
   assert.equal(db.book(id).complete,false);
+});
+
+const landing = async response => JSON.parse((await (await response).text())
+  .match(/id="catalog">([\s\S]*?)<\/script>/)[1]).community;
+
+test('北京时间排期与选句，隐藏作品后换信，重访稳定并避开已读', async t => {
+  let time = '2026-03-01T15:59:59Z';
+  const {db,get,post,editor,session} = await fixture(t,undefined,undefined,{clock:()=>new Date(time)});
+  const visitor = await session(get('/'));
+  const home = () => landing(get('/',visitor));
+  assert.deepEqual((await home()).letters,[]);
+  const text = '门上有一把锁。是谁从里面锁上了门？\n\n那孩子还在等我。';
+  const opening = '是谁从里面锁上了门？';
+  for (const bad of ['不是原文。','从里面','门上有一把锁。是谁从里面锁上了门？那孩子还在等我。']) {
+    assert.equal((await post('/api/submissions',{...work,text,opening:bad},visitor)).status,400);
+  }
+  const {id} = db.submit('one',{...work,text,opening});
+  const b = db.submit('two',{...work,title:'航行'}).id;
+  const c = db.submit('three',{...work,title:'窗台'}).id;
+  const path = '/api/press/selection';
+  const slot = {date:'2026-03-02',bookId:id,reason:'从一把锁猜起。',opening};
+  assert.equal((await post(path,slot,editor)).status,404);
+  for (const book of [id,b,c]) db.review('submissions',book,{action:'approve'});
+  assert.equal((await post(path,slot,visitor)).status,403);
+  for (const change of [{date:'2026-02-30'},{date:'2025-06-10'},{opening:'无关内容'}]) {
+    assert.equal((await post(path,{...slot,...change},editor)).status,400);
+  }
+  assert.ok((await post(path,slot,editor)).ok);
+  assert.ok((await post(path,{...slot,bookId:b,opening:'',date:'2026-03-01'},editor)).ok);
+  assert.equal((await home()).letters[0].id,b);
+  time = '2026-03-01T16:00:00Z';
+  const today = await home();
+  assert.equal(today.today,slot.date);
+  assert.deepEqual(today.letters[0],{id,editorial:true,reason:slot.reason,opening,paragraph:1,continuation:'那孩子还在等我。'});
+  assert.equal(today.letters.length,3);
+  assert.equal((await home()).letters[0].id,id);
+  const mark = {chapter:1,block:2,seenCount:1,fraction:1,finished:true,ticket:today.ticket};
+  assert.ok((await post('/api/books/'+id+'/progress',mark,visitor)).ok);
+  const next = (await home()).letters[0].id;
+  assert.notEqual(next,id);
+  db.review('submissions',next,{action:'hide'});
+  assert.equal((await home()).letters.length,2);
+  assert.ok(!(await home()).letters.some(letter=>letter.id===next));
+  assert.equal((await landing(get('/'))).letters[0].id,id);
+  assert.ok((await post(path,{date:slot.date,bookId:''},editor)).ok);
+  assert.equal((await (await get('/api/press',editor)).json()).schedule.length,0);
+});
+
+test('作者与读者多轮往返、读回执、撤下祖先、隔离他人和追更状态',async t=>{
+  const {db,get,post,session} = await fixture(t);
+  const [a,r,x] = await Promise.all([1,2,3].map(()=>session(get('/submit'))));
+  const read = async (path,cookie=r)=>(await (await get(path,cookie)).json());
+  const profile = () => read('/api/ticket');
+  const ticket=(await profile()).id;
+  const {submission:{id}}=await (await post('/api/submissions',work,a)).json();
+  db.review('submissions',id,{action:'approve'});
+  const path='/api/books/'+id;
+  for (const [op,body] of [['follow',{following:true}],['shelf',{saved:true}],['shelf',{saved:false}]]) {
+    assert.ok((await post(path+'/'+op,{ticket,...body},r)).ok);
+  }
+  assert.equal((await profile()).books[0].following,true);
+  assert.ok((await post(path+'/follow',{following:false,ticket},r)).ok);
+  assert.deepEqual((await profile()).books,[]);
+  const write = async (cookie,text,replyTo) => (await (await post(path+'/notes',
+    {chapter:1,paragraph:1,text,replyTo,author:'山谷'},cookie)).json()).note;
+  const received = async (cookie=a) => (await read('/api/notes/received',cookie)).notes;
+  const root=await write(r,'那艘船呢？');
+  assert.equal((await read('/api/notes/mine')).notes[0].status,'pending');
+  assert.deepEqual(await received(),[]);
+  db.review('notes',root.id,{action:'approve'});
+  assert.equal((await received())[0].answered,false);
+  assert.deepEqual(await received(x),[]);
+  const reply=await write(a,'它还在雾里。',root.id);
+  assert.equal(reply.kind,'author');
+  assert.equal((await received())[0].awaiting,true);
+  db.review('notes',reply.id,{action:'approve'});
+  assert.equal((await received())[0].answered,true);
+  assert.equal((await read('/api/replies')).notes[0].unread,true);
+  assert.equal((await landing(get('/',r))).unread,1);
+  assert.equal((await post('/api/replies/read',{id:reply.id,ticket:(await read('/api/ticket',x)).id},x)).status,404);
+  assert.ok((await post('/api/replies/read',{id:reply.id,ticket},r)).ok);
+  assert.equal((await read('/api/replies')).notes[0].unread,false);
+  const again = await write(r,'灯还亮吗？',reply.id);
+  db.review('notes',again.id,{action:'approve'});
+  assert.equal((await received()).length,2);
+  const last=await write(a,'只剩一盏。',again.id);
+  db.review('notes',root.id,{action:'hide'});
+  assert.throws(()=>db.review('notes',last.id,{action:'approve'}),{status:409});
+  assert.deepEqual(await received(),[]);
+  assert.deepEqual((await read('/api/replies',a)).notes,[]);
+  assert.deepEqual((await read('/api/notes/mine')).notes,[]);
+  db.review('notes',root.id,{action:'restore'});
+  assert.equal((await received()).length,2);
+  db.review('submissions',id,{action:'hide'});
+  assert.deepEqual((await read('/api/notes/mine')).notes,[]);
+  assert.equal((await post(path+'/follow',{following:true,ticket},r)).status,404);
 });

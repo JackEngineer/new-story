@@ -15,6 +15,12 @@
 @media(max-width:760px){.top{padding:15px 20px;gap:14px}.brand{font-size:21px;gap:8px}.brand svg{width:27px}.top h1{font-size:16px;padding-left:15px}.top .home{font-size:12px}.logout{font-size:12px;padding:0}.workspace{padding:25px 20px 36px}.heading{gap:14px;margin-bottom:20px}.tabs{gap:25px}.tab{font-size:18px}.refresh{padding:0;font-size:13px}.desk{display:block}.items{max-height:none}.sheet{min-height:430px}.sheet-body{padding-top:28px}.sheet-top{padding-block:10px}.book-heading{margin-bottom:24px}.manuscript{font-size:18px}.mobile-back{display:inline-flex;align-items:center;padding:0 5px;color:#795020}.sheet-top .sheet-status{margin-left:auto}.sheet-top a{min-height:40px}.desk[data-detail=true] .queue{display:none}.desk:not([data-detail=true]) .sheet{display:none}.notice{margin-top:0;margin-bottom:15px}.notice:empty{display:none}.actions{padding-block:18px}.action{flex:1}.top .home{margin-left:auto}.alert{margin-bottom:20px}.sheet h2{font-size:27px}}
 @media(max-width:380px){.top{gap:11px}.top h1{border:0;padding:0}.brand{font-size:19px}.brand svg{width:23px}.top .home{font-size:11px}.logout{font-size:11px}.workspace{padding-inline:15px}.tab{font-size:17px}.tab span{margin-left:6px}.tabs{gap:20px}.sheet-body{padding-inline:20px}.cover{width:52px;height:78px}.sheet h2{font-size:25px}.sheet-top{gap:8px;padding-inline:15px}}
 @media(prefers-reduced-motion:no-preference){.entry,.action{transition:background .16s,color .16s}}
+#calendar{padding:14px 0;margin:16px 0;border-block:1px solid #ceb891;font:14px/1.75 sans-serif;color:#664528;overflow-wrap:anywhere}
+#calendar summary{cursor:pointer;font-weight:600}
+#calendar label{display:block;margin-top:10px}
+#calendar textarea,#calendar input{display:block;width:100%;min-width:0;box-sizing:border-box;background:#fff9ed;color:#342919;border:1px solid #bfa884;border-radius:5px;padding:9px;line-height:1.5;font:inherit}
+#calendar textarea{min-height:76px;resize:vertical}#calendar button{white-space:normal;height:auto;max-width:100%;overflow-wrap:anywhere;margin:10px 8px 0 0}
+#calendar button:focus-visible,#calendar summary:focus-visible{outline:2px solid #754120}#slot-result{margin:6px 0}
 </style>
 </head>
 <body>
@@ -184,6 +190,8 @@
     info.append(h2,node('p','byline',text(item.author) + (state.tab === 'notes' ? ' · ' + kind(item) : '') + (date(item.createdAt) ? ' · ' + date(item.createdAt) : '')));
     heading.append(info); body.append(heading);
     if (state.tab === 'submissions') {
+      if (item.opening) body.append(node('blockquote','quote','来信摘录 · '+item.opening));
+      if (item.status==='published' && item.chapterNumber===1) body.append(calendar(item));
       if (item.intro) body.append(node('p','intro',text(item.intro)));
       body.append(node('h3','chapter','第 ' + item.chapterNumber + ' 章' + (item.chapterTitle ? ' · ' + text(item.chapterTitle) : '')),node('div','manuscript',text(item.text)));
       if (item.reason) {
@@ -209,6 +217,58 @@
     }
     sheet.append(bar,body,actions);
   }
+  function calendar(item) {
+    const picker=node('details'); picker.id='calendar';
+    const summary=node('summary','','安排今晚来信');
+    const input=(name,label,max)=>{
+      const wrap=node('label','',label), el=node(max?'textarea':'input');
+      el.id=name;
+      if (max) el.maxLength=max;
+      else { el.type='date'; el.min=state.today; el.value=state.today; }
+      wrap.append(el); picker.append(wrap);
+      return el;
+    };
+    const plan=node('div'), result=node('div');
+    result.id='slot-result'; result.setAttribute('role','status');
+    picker.append(summary,plan);
+    const day=input('pick-date','送达日期（北京时间）');
+    const quote=input('pick-quote','摘录一两句，留空自动选取',58);
+    const reason=input('pick-reason','推荐语 · 最多 60 字',60);
+    const save=node('button','action primary'), clear=node('button','action','撤销排期');
+    save.id='save-slot'; clear.id='clear-slot';
+    picker.append(save,clear,result);
+    function show() {
+      const slot=state.schedule.find(x=>x.date===day.value);
+      const same=slot?.bookId===item.id;
+      const existing=state.submissions.find(x=>x.id===slot?.bookId);
+      plan.textContent=state.schedule.map(x=>{
+        const row=state.submissions.find(b=>b.id===x.bookId);
+        return x.date+' 《'+(row?.title||'已下架')+'》'+(row?.status!=='published'?'（已下架）':'');
+      }).join(' · ');
+      quote.value=same?slot.opening:item.opening||'';
+      reason.value=same?slot.reason:'';
+      save.textContent=same?'更新来信':existing?'替换《'+existing.title+'》':'安排来信';
+      clear.hidden=!same;
+      result.textContent='';
+    }
+    async function change(cancel) {
+      if (state.busy || state.loading || !day.reportValidity()) return;
+      state.busy=save.disabled=clear.disabled=day.disabled=quote.disabled=reason.disabled=true;
+      result.textContent='正在保存…';
+      try {
+        const data=await request('/api/press/selection',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({date:day.value,bookId:cancel?'':item.id,opening:quote.value,reason:reason.value})});
+        state.schedule=data.schedule;
+        show();
+        result.textContent=cancel?'已撤销本次排期。':day.value+' 已安排。';
+      } catch (error) { result.textContent=error.message; }
+      finally { state.busy=save.disabled=clear.disabled=day.disabled=quote.disabled=reason.disabled=false; }
+    }
+    day.required=true;
+    day.onchange=show; save.onclick=()=>change(false); clear.onclick=()=>change(true);
+    show();
+    return picker;
+  }
   async function request(path,options) {
     let response;
     try { response = await fetch(path,{credentials:'same-origin',...options}); }
@@ -225,6 +285,7 @@
       const data = await request('/api/press');
       if (!Array.isArray(data?.submissions) || !Array.isArray(data?.notes)) throw new Error('收到的稿件列表不完整，请刷新重试。');
       for (const tab of ['submissions','notes']) state[tab] = data[tab].filter(item => item && typeof item === 'object' && /^[a-zA-Z0-9-]+$/.test(item.id || ''));
+      state.schedule=data.schedule || []; state.today=data.today;
       state.ready = true;
     } catch (error) { state.ready = false; showError(error.message); }
     finally { state.loading = false; render(); }

@@ -450,6 +450,7 @@
         border-top: 1px solid var(--line);
       }
       .records-head {
+        flex-wrap: wrap;
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -1310,6 +1311,10 @@
             (tab === 'saved') +
             '" data-tab="saved">收藏<small>' +
             ticket.books.filter((b) => b.saved).length +
+            '</small></button><button role="tab" id="following-tab" aria-controls="book-list" aria-selected="' +
+            (tab === 'following') +
+            '" data-tab="following">追更<small>' +
+            ticket.books.filter((b) => b.following).length +
             '</small></button><button role="tab" id="history-tab" aria-controls="book-list" aria-selected="' +
             (tab === 'history') +
             '" data-tab="history">阅读历史<small>' +
@@ -1325,7 +1330,7 @@
           content.setAttribute('aria-busy', 'false');
         }
         function renderList() {
-          const books = ticket.books.filter(tab === 'saved' ? (b) => b.saved : hasRead);
+          const books = ticket.books.filter(tab === 'history' ? hasRead : (b) => b[tab]);
           $('#book-list').setAttribute('aria-labelledby', tab + '-tab');
           $('#book-list').innerHTML = books.length
             ? books
@@ -1340,12 +1345,12 @@
                     '</h3><p>' +
                     position(b) +
                     '</p></a>' +
-                    (tab === 'saved'
+                    (tab !== 'history'
                       ? '<button type="button" data-remove="' +
                         esc(b.id) +
-                        '" aria-label="取消收藏' +
+                        '" aria-label="' + (tab==='following'?'取消追更':'取消收藏') +
                         esc(b.title) +
-                        '">取消收藏</button>'
+                        '">' + (tab==='following'?'取消追更':'取消收藏') + '</button>'
                       : '<span class="read-mark">' +
                         (newCount(b) ? '有新章' : b.finished ? (b.complete ? '已读完' : '已追平') : '继续读') +
                         '</span>') +
@@ -1353,7 +1358,7 @@
                 )
                 .join('')
             : '<div class="empty"><p>' +
-              (tab === 'saved' ? '喜欢的故事，可以留在这里。' : '还没有翻开的故事。') +
+              (tab === 'saved' ? '喜欢的故事，可以留在这里。' : tab==='following' ? '追更的故事会留在这里。' : '还没有翻开的故事。') +
               '</p><a href="/">去读小说 →</a></div>';
           drawCovers();
         }
@@ -1437,10 +1442,12 @@
             el.disabled = true;
             $('#list-error').textContent = '';
             try {
-              await api('/api/books/' + encodeURIComponent(el.dataset.remove) + '/shelf', { saved: false });
+              const follow = tab==='following';
+              await api('/api/books/' + encodeURIComponent(el.dataset.remove) + (follow?'/follow':'/shelf'),
+                follow?{following:false}:{saved:false});
               ticket = await api('/api/ticket');
               render();
-              const next = $('[data-remove]') || $('#saved-tab');
+              const next = $('[data-remove]') || $('#'+tab+'-tab');
               next.focus();
             } catch (error) {
               $('#list-error').textContent = error.message;
@@ -1452,8 +1459,9 @@
           if (!e.target.matches('[role=tab]') || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key))
             return;
           e.preventDefault();
-          const next =
-            e.key === 'Home' ? 'saved' : e.key === 'End' ? 'history' : tab === 'saved' ? 'history' : 'saved';
+          const tabs = ['saved','following','history'];
+          const next = e.key==='Home' ? 'saved' : e.key==='End' ? 'history'
+            : tabs[(tabs.indexOf(tab)+(e.key==='ArrowRight'?1:2))%3];
           $('[data-tab="' + next + '"]').click();
           $('[data-tab="' + next + '"]').focus();
         });
@@ -1474,7 +1482,7 @@
           $('#dialog-close').hidden = view === 'issued';
           if (view === 'menu') {
             body.innerHTML =
-              '<p>接续码能在同一车站的另一个浏览器里，找回收藏、书签和投稿。</p><div class="menu"><button data-view="restore">使用接续码' +
+              '<p>接续码能在同一车站的另一个浏览器里，找回收藏、追更、书签和投稿。</p><div class="menu"><button data-view="restore">使用接续码' +
               arrow +
               '</button><button data-view="reset">重置接续码' +
               arrow +
@@ -1486,7 +1494,7 @@
           if (view === 'issue' || view === 'reset') {
             const reset = view === 'reset';
             body.innerHTML =
-              '<p>换浏览器后，在同一车站使用接续码，就能找回收藏、书签和投稿。</p><p class="warning">' +
+              '<p>换浏览器后，在同一车站使用接续码，就能找回收藏、追更、书签和投稿。</p><p class="warning">' +
               (reset
                 ? '旧接续码会立即作废，其他设备也会退出。请重新保存新码。'
                 : '接续码只显示这一次。持有码的人可以使用你的车票，请妥善保管。') +
@@ -1502,7 +1510,7 @@
           if (view === 'restore') {
             if (!ticket.secured && hasRecords()) {
               body.innerHTML =
-                '<p>这张车票上还有收藏、书签或投稿。切换前，先领取它的接续码，以后才能找回。</p><p class="warning">本机未寄出的草稿不会随车票迁移，请先另存。</p><div class="dialog-actions"><button class="secondary" data-cancel>暂不切换</button><button class="primary" data-view="issue">先领取接续码</button></div>';
+                '<p>这张车票上还有收藏、追更、书签或投稿。切换前，先领取它的接续码，以后才能找回。</p><p class="warning">本机未寄出的草稿不会随车票迁移，请先另存。</p><div class="dialog-actions"><button class="secondary" data-cancel>暂不切换</button><button class="primary" data-view="issue">先领取接续码</button></div>';
               return;
             }
             body.innerHTML =

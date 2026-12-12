@@ -48,3 +48,7 @@
 !/verify-spoilers.cjs
 !/browser-fixture.cjs
 !/verify-author.cjs
+!/selections.mjs
+!/verify-discovery.cjs
+!/verify-mail.cjs
+!/verify-editor.cjs
