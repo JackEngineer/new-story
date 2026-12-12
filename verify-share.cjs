@@ -40,6 +40,11 @@ matrix('选句寄信、保存图片、跨浏览器拆信与回到原文',async (
   });
   const action=p.locator('#shareSelected');
   await action.waitFor();
+  assert.ok(await action.evaluate(button=>{
+    const bounds=button.getBoundingClientRect();
+    const text=getSelection().getRangeAt(0).getBoundingClientRect();
+    return bounds.bottom<=text.top && bounds.right<=innerWidth && bounds.height>=44;
+  }),'寄信操作应在工具栏内，不遮挡所选文字');
   await capture(p,'01-选句');
   const click=locator=>width<=768?locator.tap():locator.click();
   await click(action);
@@ -57,34 +62,34 @@ matrix('选句寄信、保存图片、跨浏览器拆信与回到原文',async (
   const errors=[];
   let reader,other;
   try {
-  if (width===390) {
-    other=await (engine===chromium?webkit:chromium).launch();
-    reader=await other.newPage({viewport:{width,height},baseURL:base,hasTouch:true,reducedMotion:'reduce'});
-    reader.setDefaultTimeout(7000);
-    reader.on('pageerror',error=>errors.push(error.message));
-    reader.on('request',request=>{
-      if (/^https?:/.test(request.url()) && new URL(request.url()).origin!==base) errors.push('站外请求');
-    });
-  } else reader=await page();
-  const response=await reader.goto(url);
-  assert.ok(response.ok());
-  const html=await response.text();
-  assert.ok(!html.includes(ticket));
-  assert.doesNotMatch(html,/接续码|new-story:ticket|pass_sessions|\/api\/ticket/);
-  assert.ok(!(await reader.locator('body').innerText()).includes(quote));
-  await capture(reader,'05-收到一封信');
-  await click(reader.locator('#openLetter'));
-  const body=await reader.locator('body').innerText();
-  for (const part of [story.title,story.author,quote,message]) assert.ok(body.includes(part),part);
-  await capture(reader,'06-拆信');
-  await click(reader.locator('#readOriginal'));
-  await reader.locator('#previewBar').waitFor();
-  assert.equal(new URL(reader.url()).hash,'#quote-1-2');
-  assert.ok((await reader.locator('[data-previewed]').innerText()).includes(quote));
-  assert.deepEqual((await (await reader.request.get('/api/ticket')).json()).books,[]);
-  await capture(reader,'07-查看原文');
-  await click(reader.locator('#readHere'));
-  await reader.waitForFunction(()=>!readingState.preview && readingState.mark?.block===2);
+    if (width===390) {
+      other=await (engine===chromium?webkit:chromium).launch();
+      reader=await other.newPage({viewport:{width,height},baseURL:base,hasTouch:true,reducedMotion:'reduce'});
+      reader.setDefaultTimeout(7000);
+      reader.on('pageerror',error=>errors.push(error.message));
+      reader.on('request',request=>{
+        if (/^https?:/.test(request.url()) && new URL(request.url()).origin!==base) errors.push('站外请求');
+      });
+    } else reader=await page();
+    const response=await reader.goto(url);
+    assert.ok(response.ok());
+    const html=await response.text();
+    assert.ok(!html.includes(ticket));
+    assert.doesNotMatch(html,/接续码|new-story:ticket|pass_sessions|\/api\/ticket/);
+    assert.ok(!(await reader.locator('body').innerText()).includes(quote));
+    await capture(reader,'05-收到一封信');
+    await click(reader.locator('#openLetter'));
+    const body=await reader.locator('body').innerText();
+    for (const part of [story.title,story.author,quote,message]) assert.ok(body.includes(part),part);
+    await capture(reader,'06-拆信');
+    await click(reader.locator('#readOriginal'));
+    await reader.locator('#previewBar').waitFor();
+    assert.equal(new URL(reader.url()).hash,'#quote-1-2');
+    assert.ok((await reader.locator('[data-previewed]').innerText()).includes(quote));
+    assert.deepEqual((await (await reader.request.get('/api/ticket')).json()).books,[]);
+    await capture(reader,'07-查看原文');
+    await click(reader.locator('#readHere'));
+    await reader.waitForFunction(()=>!readingState.preview && readingState.mark?.block===2);
   } finally {
     await other?.close();
   }

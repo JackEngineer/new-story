@@ -19,10 +19,10 @@ header svg{width:38px;height:38px}
 main{margin:auto;padding:22px 0 max(13svh,env(safe-area-inset-bottom));width:min(90vw,590px);text-align:center}
 h1{font:700 clamp(23px,4vw,34px)/1.5 var(--song);letter-spacing:.055em;margin:clamp(18px,4svh,38px) 0 22px;text-shadow:0 2px 9px #09132b}
 #openLetter{display:block;width:100%;background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0}
-#envelope{display:block;width:min(70vw,40svh,380px);margin:auto;transform:rotate(-6deg);filter:drop-shadow(0 14px 16px #050d2280)}
+#envelope{display:block;width:min(70vw,40svh,380px);margin:0 auto 15px;transform:rotate(-6deg);filter:drop-shadow(0 14px 16px #050d2280)}
 .action{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 26px;border-radius:6px;letter-spacing:.08em;font-weight:600;background:var(--paper);color:#152443;text-decoration:none;box-shadow:0 4px 12px #09132b40}
 #openLetter:hover .action,.action:hover{background:var(--gold)}
-a:focus-visible,button:focus-visible{outline:3px solid var(--gold);outline-offset:6px}
+a:focus-visible,button:focus-visible,article:focus{outline:2px solid var(--gold);outline-offset:5px}
 article{background:linear-gradient(145deg,#fff4de,#f6deba);color:#17263d;padding:clamp(22px,5vw,44px);border-radius:4px;text-align:start;box-shadow:0 12px 26px #050d2266;overflow-wrap:anywhere}
 article:before{content:"";display:block;height:4px;border-block:1px solid #b87f43}
 blockquote{font:700 clamp(20px,3vw,26px)/1.78 var(--song);margin:24px 0 10px;white-space:pre-wrap}
@@ -75,7 +75,7 @@ blockquote{font:700 clamp(20px,3vw,26px)/1.78 var(--song);margin:24px 0 10px;whi
     </button>
   </section>
   <section id="opened" hidden>
-    <article>
+    <article tabindex="-1" aria-labelledby="quote">
       <blockquote id="quote"></blockquote>
       <p class="byline"></p>
       <p id="message"></p>
@@ -94,7 +94,7 @@ get('#openLetter').onclick=()=>{
   get('#readOriginal').href='/'+encodeURIComponent(letter.bookId)+'.html#quote-'+letter.chapter+'-'+letter.paragraph;
   get('#sealed').hidden=true;
   get('#opened').hidden=false;
-  get('#readOriginal').focus({preventScroll:true});
+  get('article').focus({preventScroll:true});
   window.scrollTo(0,0);
 };
 </script>

@@ -5,7 +5,7 @@
   selected.id = 'shareSelected';
   selected.hidden = true;
   selected.onpointerdown = event => event.preventDefault();
-  document.body.append(selected);
+  tools.insertBefore(selected,get('.actions'));
 
   const paragraphs = articles.map(article => [...article.querySelectorAll('.text > p')]);
   function selectQuote() {
@@ -19,18 +19,11 @@
     if (!p || !words || !p.textContent.includes(words)) return;
     const chapter = articles.indexOf(p.closest('article'));
     const paragraph = paragraphs[chapter].indexOf(p);
-    const rect = range.getBoundingClientRect();
-    if (rect.bottom<0 || rect.top>innerHeight) return;
     selected.hidden = false;
-    const left = (rect.left+rect.right-selected.offsetWidth)/2;
-    const top = rect.bottom+82 < innerHeight-64 ? rect.bottom+38 : rect.top-84;
-    selected.style.left = Math.max(8,Math.min(left,innerWidth-selected.offsetWidth-8))+'px';
-    selected.style.top = Math.max(66,Math.min(top,innerHeight-116))+'px';
+    showTools(true);
     selected.onclick = () => compose(chapter+1,paragraph+1,words);
   }
   document.addEventListener('selectionchange',selectQuote);
-  window.addEventListener('scroll',()=>{ if (!selected.hidden) selectQuote(); },{passive:true});
-  window.addEventListener('resize',selectQuote);
 
   const source = menu.querySelector('.notes-quote');
   if (source) {
@@ -80,7 +73,7 @@
     const $ = selector => page.querySelector(selector);
     const quote = $('#shareQuote'), message = $('#shareMessage'), send = $('#createLetter');
     const status = $('#shareStatus');
-    $('.share-source').textContent = '《'+book.title+'》 · '+book.author+' · 第 '+chapter+' 章';
+    $('.share-source').textContent = '《'+book.title+'》 · '+book.author+' · 第'+chapter+'章';
     quote.value = words || original;
     menu.append(page);
     menu.classList.add('writing');

@@ -1,4 +1,8 @@
-#shareSelected { position:fixed; z-index:4; border:1px solid var(--gold); background:var(--panel); color:var(--gold); box-shadow:0 3px 18px #07102559; padding-inline:18px; font:14px var(--sans); user-select:none; -webkit-user-select:none }
+#shareSelected { background:var(--gold); color:var(--panel); padding-inline:14px; margin-inline:10px; flex:none; font:14px var(--sans); user-select:none; -webkit-user-select:none }
+@media (max-width:475px) {
+  #tools:has(#shareSelected:not([hidden])) :is(h1,#saveBook) { display:none }
+  #shareSelected { padding-inline:9px; margin-inline:8px }
+}
 #shareParagraph { display:none; color:var(--gold); font-size:14px; margin-top:-8px; margin-left:auto }
 .notes-quote[data-reached=true]+#shareParagraph { display:flex }
 dialog.writing { width:min(520px,95vw); max-height:92svh }
@@ -7,7 +11,7 @@ dialog.writing > :not(#sharePage) { display:none }
 #sharePage .panel-top { z-index:1; padding-block:6px }
 #closeShare { font-size:26px }
 #sharePage form,#readyLetter { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; padding:14px 24px }
-.share-source { font:16px/1.6 var(--song); color:var(--gold); margin-bottom:6px }
+.share-source { font:15px/1.6 var(--song); color:var(--gold); margin-bottom:6px; text-wrap:balance }
 #sharePage :is(p,small,.share-row) { color:var(--muted); font-size:13px; margin:0 }
 #sharePage :is(textarea,input) { border:1px solid var(--line); padding:9px 12px; color:var(--text); background:var(--bg); border-radius:5px; font:16px/1.5 var(--sans); width:100%; resize:vertical }
 #sharePage #shareQuote { font-family:var(--song); line-height:1.7 }
