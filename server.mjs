@@ -87,16 +87,20 @@ export async function createStation({dir=defaultData,shelf}={}) {
     const html = data => send(200,'text/html',data);
     const json = (data,status=200) => send(status,'application/json',JSON.stringify(data));
     try {
-      const authority = host + ':' + server.address().port;
+      const port = server.address().port;
+      const authority = host + ':' + port;
       const origin = 'http://' + authority;
       if (req.headers.host!==authority || !req.url.startsWith('/') || req.url.startsWith('//')) throw notFound();
       const {pathname:path,searchParams} = new URL(req.url,origin);
-      const session = cookie(req,'station_editor');
+      // 不同本机站点共用一个主机名。浏览器不会根据端口隔离 Cookie。
+      const editorKey = 'station_editor_' + port;
+      const writerKey = 'station_writer_' + port;
+      const session = cookie(req,editorKey);
       const editor = db.isEditor(session);
       const requireEditor = () => { if(!editor) throw new Problem(403,'请用本机的编辑入口打开编辑室。'); };
       const writer = () => {
-        let id = cookie(req,'station_writer');
-        if (!id) { id=secret(); setCookie(res,'station_writer',id,31536000); }
+        let id = cookie(req,writerKey);
+        if (!id) { id=secret(); setCookie(res,writerKey,id,31536000); }
         return hash(id);
       };
       const resource = /^\/api\/books\/([a-z0-9-]+)(\/notes)?$/.exec(path);
@@ -140,12 +144,12 @@ export async function createStation({dir=defaultData,shelf}={}) {
       if (!agent && req.headers.origin!==origin) throw new Problem(403,'请在本站操作。');
       const data = await body(req);
       if (path==='/api/session') {
-        setCookie(res,'station_editor',db.login(data.ticket),43200);
+        setCookie(res,editorKey,db.login(data.ticket),43200);
         return json({ok:true});
       }
       if (path==='/api/logout') {
         db.logout(session);
-        setCookie(res,'station_editor','',0);
+        setCookie(res,editorKey,'',0);
         return json({ok:true});
       }
       if (path==='/api/submissions') return json({submission:db.submit(writer(),data)},201);

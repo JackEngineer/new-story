@@ -98,3 +98,16 @@ test('拒绝跨站请求、非 JSON、过大请求体、无效票和无权操作
   assert.equal((await post('/api/submissions',null)).status,400);
   assert.equal((await post('/api/logout',{},editor,{origin:''})).status,403);
 });
+
+test('本机体验站与投稿站的编辑和作者会话分别保存',async t=>{
+  const a = await fixture(t), b = await fixture(t);
+  const writerA = await a.session(a.get('/submit')), writerB = await b.session(b.get('/submit'));
+  assert.notEqual(writerA.split('=')[0],writerB.split('=')[0]);
+  assert.notEqual(a.editor.split('=')[0],b.editor.split('=')[0]);
+  const cookies = [writerB,b.editor,writerA,a.editor].join('; ');
+  assert.equal((await a.post('/api/submissions',work,cookies)).status,201);
+  assert.equal((await (await a.get('/api/mine',writerA)).json()).submissions.length,1);
+  assert.equal((await (await b.get('/api/mine',cookies)).json()).submissions.length,0);
+  assert.equal((await a.get('/api/press',cookies)).status,200);
+  assert.equal((await b.get('/api/press',cookies)).status,200);
+});
