@@ -1,0 +1,196 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { openStore, hash, secret } from './store.mjs';
+
+const draft = { title:'借灯的人', author:'舟', intro:'虚构测试故事', cover:'tide',
+  chapterTitle:'渡口', text:'这是为测试编写的渡口故事。\n\n灯光照见空船。', consent:true };
+function setup(t) {
+  const path = mkdtempSync(join(tmpdir(),'story-passes-'));
+  let db = openStore(path);
+  t.after(() => { db.close(); rmSync(path,{recursive:true,force:true}); });
+  return { get db() { return db; }, path, restart(beforeOpen) {
+    db.close(); beforeOpen?.(path); return db = openStore(path);
+  } };
+}
+function publish(db, owner, data = {}) {
+  const book = db.submit(owner,{...draft,...data});
+  db.review('submissions',book.id,{action:'approve'});
+  return book.id;
+}
+const end = {chapter:1,block:2,fraction:1,finished:true,seenCount:1};
+
+test('车票接管旧投稿，身份和书架重开仍在，前端 ID 不含凭证或摘要', t => {
+  const f = setup(t), raw = secret();
+  const book = publish(f.db,hash(raw));
+  f.restart(path => {
+    const legacy = new DatabaseSync(join(path,'station.sqlite'));
+    legacy.exec('DROP TABLE pass_books; DROP TABLE pass_sessions; DROP TABLE personal_passes;');
+    legacy.close();
+  });
+  const identity = f.db.passes.identify(raw);
+  assert.equal(identity.cookie,raw);
+  assert.equal(identity.owner,hash(raw));
+  assert.notEqual(identity.id,identity.owner);
+  assert.notEqual(identity.id,raw);
+  f.db.passes.save(identity.owner,book,true);
+  f.db.passes.progress(identity.owner,book,end);
+  const profile = f.db.passes.profile(identity.owner);
+  assert.equal(profile.submissions,1);
+  assert.equal(profile.secured,false);
+  assert.deepEqual(Object.keys(profile).sort(),['books','id','secured','submissions']);
+  assert.equal(profile.books[0].chapter,1);
+  assert.equal(profile.books[0].saved,true);
+  assert.equal(profile.books[0].finished,true);
+  assert.ok(!JSON.stringify(profile).includes(identity.owner));
+  assert.ok(!JSON.stringify(profile).includes(raw));
+  assert.deepEqual(f.restart().passes.identify(raw),identity);
+  assert.deepEqual(f.db.passes.profile(identity.owner),profile);
+});
+
+test('收藏和阅读独立保存，无进度的取消收藏会清除条目，下架内容不泄露', t => {
+  const {db} = setup(t), a = db.passes.identify(''), b = db.passes.identify('');
+  const book = publish(db,a.owner);
+  const pending = db.submit(a.owner,{...draft,title:'尚未上架'});
+  assert.equal(a.cookie.length,43);
+  assert.notEqual(a.id,b.id);
+  db.passes.save(a.owner,book,true);
+  let row = db.passes.profile(a.owner).books[0];
+  assert.equal(row.chapter,0);
+  assert.equal(row.block,0);
+  db.passes.save(a.owner,book,false);
+  assert.deepEqual(db.passes.profile(a.owner).books,[]);
+  db.passes.progress(a.owner,book,{...end,block:1,fraction:0.3,finished:false});
+  db.passes.save(a.owner,book,true);
+  db.passes.save(a.owner,book,false);
+  row = db.passes.profile(a.owner).books[0];
+  assert.equal(row.chapter,1);
+  assert.equal(row.fraction,0.3);
+  assert.equal(row.saved,false);
+  assert.deepEqual(db.passes.profile(b.owner).books,[]);
+  for (const id of [pending.id,'private-book','']) assert.throws(() => db.passes.save(a.owner,id,true));
+  db.review('submissions',book,{action:'hide'});
+  assert.deepEqual(db.passes.profile(a.owner).books,[]);
+  assert.throws(() => db.passes.progress(a.owner,book,end));
+  assert.throws(() => db.passes.save(a.owner,book,false));
+  db.review('submissions',book,{action:'restore'});
+  assert.equal(db.passes.profile(a.owner).books[0].fraction,0.3);
+});
+
+test('接续码只存摘要，可在多个浏览器恢复，退出的旧 cookie 无法重获投稿', t => {
+  const f = setup(t), db = f.db, a = db.passes.identify('');
+  publish(db,a.owner);
+  assert.throws(() => db.passes.logout(a.cookie));
+  const {code} = db.passes.issue(a.owner,false,a.cookie);
+  assert.match(code,/^[A-Za-z0-9_-]{43}$/);
+  assert.throws(() => db.passes.issue(a.owner,false,a.cookie));
+  assert.ok(!readFileSync(join(f.path,'station.sqlite')).includes(Buffer.from(code)));
+  const browserB = db.passes.identify('');
+  const restored = db.passes.restore(browserB.cookie,code);
+  const b = db.passes.identify(restored.cookie);
+  assert.equal(b.id,a.id);
+  assert.equal(db.passes.identify(a.cookie).id,a.id);
+  assert.notEqual(db.passes.identify(browserB.cookie).id,browserB.id);
+  db.passes.logout(a.cookie);
+  const afterLogout = db.passes.identify(a.cookie);
+  assert.notEqual(afterLogout.owner,a.owner);
+  assert.equal(db.mine(afterLogout.owner).length,0);
+  assert.equal(db.passes.identify(b.cookie).owner,a.owner);
+  assert.equal(f.restart().passes.identify(a.cookie).owner===a.owner,false);
+  assert.equal(f.db.passes.identify(b.cookie).owner,a.owner);
+});
+
+test('恢复不能覆盖未领取码的投稿、收藏或阅读记录，已有接续码可以切换', t => {
+  const {db} = setup(t), target = db.passes.identify('');
+  const {code} = db.passes.issue(target.owner,false,target.cookie);
+  const book = publish(db,target.owner);
+  for (const kind of ['submission','save','read']) {
+    const guest = db.passes.identify('');
+    if (kind==='submission') db.submit(guest.owner,{...draft,title:'新的投稿'});
+    if (kind==='save') db.passes.save(guest.owner,book,true);
+    if (kind==='read') db.passes.progress(guest.owner,book,end);
+    assert.throws(() => db.passes.restore(guest.cookie,code));
+    assert.equal(db.passes.identify(guest.cookie).id,guest.id);
+    db.passes.issue(guest.owner,false,guest.cookie);
+    const switched = db.passes.restore(guest.cookie,code);
+    assert.equal(db.passes.identify(switched.cookie).id,target.id);
+    assert.notEqual(db.passes.identify(guest.cookie).id,guest.id);
+  }
+});
+
+test('重置码撤销其他会话与旧码，保留当前会话且重开后不能旧票接管', t => {
+  const f = setup(t), a = f.db.passes.identify('');
+  const old = f.db.passes.issue(a.owner,false,a.cookie).code;
+  const b = f.db.passes.identify(f.db.passes.restore('',old).cookie);
+  const fresh = f.db.passes.issue(a.owner,true,a.cookie).code;
+  assert.notEqual(fresh,old);
+  assert.equal(f.db.passes.identify(a.cookie).id,a.id);
+  assert.notEqual(f.db.passes.identify(b.cookie).id,a.id);
+  assert.throws(() => f.db.passes.restore('',old));
+  assert.throws(() => f.db.passes.restore('',fresh+'x'));
+  assert.equal(f.restart().passes.identify(a.cookie).id,a.id);
+  assert.notEqual(f.db.passes.identify(b.cookie).id,a.id);
+  assert.equal(f.db.passes.identify(f.db.passes.restore('',fresh).cookie).id,a.id);
+});
+
+test('严格检查阅读位置，旧页面完读仅标记旧章，新章仍可辨认', t => {
+  const {db} = setup(t), a = db.passes.identify(''), book = publish(db,a.owner);
+  for (const data of [null,[],{}, {...end,chapter:'1'}, {...end,chapter:0}, {...end,chapter:2},
+    {...end,block:-1},{...end,block:3},{...end,block:1.5},{...end,fraction:NaN},
+    {...end,fraction:Infinity},{...end,fraction:1.1},{...end,finished:'true'},
+    {...end,seenCount:0},{...end,seenCount:2},{...end,seenCount:1.1},{...end,fraction:0.9}]) {
+    assert.throws(() => db.passes.progress(a.owner,book,data));
+  }
+  assert.throws(() => db.passes.save(a.owner,book,'true'));
+  assert.throws(() => db.passes.save('no-owner',book,true));
+  publish(db,a.owner,{bookId:book,chapterTitle:'新的一页'});
+  db.passes.progress(a.owner,book,end);
+  const row = db.passes.profile(a.owner).books[0];
+  assert.equal(row.finished,true);
+  assert.equal(row.seenCount,1);
+  assert.equal(row.count,2);
+  assert.equal(row.chapter,1);
+  assert.throws(() => db.passes.progress(a.owner,book,{...end,chapter:2}));
+  assert.throws(() => db.passes.progress(a.owner,book,{...end,seenCount:2}));
+  db.passes.progress(a.owner,book,{...end,chapter:2,seenCount:2});
+  assert.equal(db.passes.profile(a.owner).books[0].seenCount,2);
+  assert.throws(() => db.passes.progress(a.owner,book,end));
+  db.passes.progress(a.owner,book,{...end,block:1,fraction:0.5,seenCount:2});
+  assert.equal(db.passes.profile(a.owner).books[0].finished,true);
+});
+
+test('最近阅读优先，收藏其他作品不改变阅读顺序', t => {
+  const {db} = setup(t), a = db.passes.identify('');
+  const first = publish(db,a.owner), second = publish(db,a.owner,{title:'第二本测试作品'});
+  db.passes.progress(a.owner,first,end);
+  db.passes.progress(a.owner,second,end);
+  db.passes.save(a.owner,first,true);
+  assert.deepEqual(db.passes.profile(a.owner).books.map(x=>x.id),[second,first]);
+  db.passes.progress(a.owner,first,end);
+  assert.deepEqual(db.passes.profile(a.owner).books.map(x=>x.id),[first,second]);
+});
+
+test('旧投稿尚未迁移也不能被切换丢弃，跨车票重置不能改变接续码或会话', t => {
+  const {db} = setup(t), a = db.passes.identify(''), b = db.passes.identify('');
+  const code = db.passes.issue(a.owner,false,a.cookie).code;
+  const legacy = secret();
+  db.submit(hash(legacy),draft);
+  assert.throws(() => db.passes.restore(legacy,code));
+  const migrated = db.passes.identify(legacy);
+  assert.equal(migrated.owner,hash(legacy));
+  assert.equal(db.mine(migrated.owner).length,1);
+  assert.throws(() => db.passes.issue(b.owner,false,a.cookie));
+  assert.equal(db.passes.profile(b.owner).secured,false);
+  assert.throws(() => db.passes.issue(a.owner,true,b.cookie));
+  assert.equal(db.passes.identify(a.cookie).id,a.id);
+  assert.equal(db.passes.identify(b.cookie).id,b.id);
+  assert.equal(db.passes.identify(db.passes.restore('',code).cookie).id,a.id);
+  for (const raw of ['',null,'invalid',{},'a'.repeat(200)]) {
+    assert.throws(() => db.passes.logout(raw));
+    const fresh = db.passes.identify(raw);
+    assert.match(fresh.cookie,/^[A-Za-z0-9_-]{43}$/);
+  }
+});

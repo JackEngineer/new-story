@@ -1,0 +1,150 @@
+const credential = value => typeof value==='string' && /^[A-Za-z0-9_-]{43}$/.test(value);
+
+export function createPasses({db,one,all,run,atomic,active,chapterOf,ensure,now,hash,secret}) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS personal_passes (
+      owner TEXT PRIMARY KEY, id TEXT UNIQUE NOT NULL, recovery TEXT UNIQUE
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS pass_sessions (
+      digest TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES personal_passes(owner),
+      revoked INTEGER NOT NULL DEFAULT 0 CHECK(revoked IN (0,1))
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS pass_session_owner ON pass_sessions(owner);
+    CREATE TABLE IF NOT EXISTS pass_books (
+      owner TEXT NOT NULL REFERENCES personal_passes(owner),
+      bookId TEXT NOT NULL REFERENCES submissions(id),
+      saved INTEGER NOT NULL DEFAULT 0 CHECK(saved IN (0,1)),
+      chapter INTEGER NOT NULL DEFAULT 0, block INTEGER NOT NULL DEFAULT 0,
+      fraction REAL NOT NULL DEFAULT 0, finished INTEGER NOT NULL DEFAULT 0 CHECK(finished IN (0,1)),
+      seenCount INTEGER NOT NULL DEFAULT 0, readOrder INTEGER NOT NULL DEFAULT 0,
+      updatedAt TEXT NOT NULL, PRIMARY KEY(owner,bookId)
+    ) STRICT;
+  `);
+  function pass(owner) {
+    ensure(typeof owner==='string','车票无效，请刷新后重试。',403);
+    const row = one('SELECT * FROM personal_passes WHERE owner=?',owner);
+    ensure(row,'车票无效，请刷新后重试。',403);
+    return row;
+  }
+  function session(raw) {
+    return credential(raw) && one('SELECT owner,revoked FROM pass_sessions WHERE digest=?',hash(raw));
+  }
+  function attach(owner) {
+    const cookie = secret();
+    run('INSERT INTO pass_sessions(digest,owner) VALUES (?,?)',hash(cookie),owner);
+    return {cookie};
+  }
+  function identify(raw) {
+    const current = session(raw);
+    if (current && !current.revoked) return {cookie:raw,owner:current.owner,id:pass(current.owner).id};
+    // 撤销摘要必须留存，避免旧 Cookie 再次接管 hash(cookie) 下的旧投稿。
+    const cookie = credential(raw) && !current ? raw : secret();
+    const owner = hash(cookie), id = secret();
+    run('INSERT INTO personal_passes(owner,id) VALUES (?,?)',owner,id);
+    run('INSERT INTO pass_sessions(digest,owner) VALUES (?,?)',hash(cookie),owner);
+    return {cookie,owner,id};
+  }
+  function book(owner,id) {
+    pass(owner);
+    ensure(typeof id==='string' && active(id),'这本书尚未上架。',404);
+    return one("SELECT count(*) AS count FROM submissions WHERE bookId=? AND status='published'",id).count;
+  }
+  function hasHistory(owner) {
+    return one('SELECT 1 FROM submissions WHERE owner=? LIMIT 1',owner)
+      || one('SELECT 1 FROM correspondence WHERE owner=? LIMIT 1',owner)
+      || one('SELECT 1 FROM pass_books WHERE owner=? LIMIT 1',owner);
+  }
+  return {
+    identify: raw => atomic(() => identify(raw)),
+    profile(owner) {
+      const {id,recovery} = pass(owner);
+      const books = all(`SELECT b.id,b.title,b.author,b.cover,
+        (SELECT count(*) FROM submissions c WHERE c.bookId=b.id AND c.status='published') AS count,
+        p.saved,p.chapter,p.block,p.fraction,p.finished,p.seenCount,p.updatedAt
+        FROM pass_books p JOIN submissions b ON b.id=p.bookId
+        WHERE p.owner=? AND b.chapterNumber=1 AND b.status='published'
+        ORDER BY p.readOrder DESC,p.updatedAt DESC,p.rowid DESC`,owner)
+        .map(row => ({...row,saved:!!row.saved,finished:!!row.finished}));
+      return {id,secured:!!recovery,
+        submissions:one('SELECT count(*) AS count FROM submissions WHERE owner=?',owner).count,books};
+    },
+    issue(owner,confirm,raw) {
+      return atomic(() => {
+        const current = pass(owner);
+        ensure(typeof confirm==='boolean','请确认是否重新领取接续码。');
+        ensure(!current.recovery || confirm,'已有接续码，重新领取会使旧码失效。',409);
+        const keep = session(raw);
+        ensure(raw===undefined || (keep && !keep.revoked && keep.owner===owner),
+          '车票已变化，请刷新后重试。',409);
+        const code = secret();
+        run('UPDATE personal_passes SET recovery=? WHERE owner=?',hash(code),owner);
+        if (current.recovery) {
+          run('UPDATE pass_sessions SET revoked=1 WHERE owner=? AND digest<>?',owner,credential(raw)?hash(raw):'');
+        }
+        return {code};
+      });
+    },
+    restore(raw,code) {
+      return atomic(() => {
+        ensure(credential(code),'接续码无效，请检查后重试。',403);
+        const target = one('SELECT owner FROM personal_passes WHERE recovery=?',hash(code));
+        ensure(target,'接续码无效，请检查后重试。',403);
+        const current = session(raw);
+        const oldOwner = current && !current.revoked ? current.owner : credential(raw) && !current ? hash(raw) : null;
+        if (oldOwner && oldOwner!==target.owner) {
+          const oldPass = one('SELECT recovery FROM personal_passes WHERE owner=?',oldOwner);
+          ensure(oldPass?.recovery || !hasHistory(oldOwner),
+            '请先为当前车票领取接续码，再切换车票。',409);
+        }
+        // 未迁移的旧投稿 Cookie 也留下墓碑，切换后不能重新领取原投稿。
+        if (credential(raw) && !current) identify(raw);
+        if (credential(raw)) run('UPDATE pass_sessions SET revoked=1 WHERE digest=?',hash(raw));
+        return attach(target.owner);
+      });
+    },
+    logout(raw) {
+      return atomic(() => {
+        const current = session(raw);
+        ensure(current && !current.revoked && pass(current.owner).recovery,
+          '请先领取接续码，再退出车票。',409);
+        run('UPDATE pass_sessions SET revoked=1 WHERE digest=?',hash(raw));
+      });
+    },
+    save(owner,id,saved) {
+      return atomic(() => {
+        book(owner,id);
+        ensure(typeof saved==='boolean','请检查收藏状态。');
+        if (saved) run(`INSERT INTO pass_books(owner,bookId,saved,updatedAt) VALUES (?,?,1,?)
+          ON CONFLICT(owner,bookId) DO UPDATE SET saved=1,updatedAt=excluded.updatedAt`,owner,id,now());
+        else {
+          run('UPDATE pass_books SET saved=0,updatedAt=? WHERE owner=? AND bookId=?',now(),owner,id);
+          run('DELETE FROM pass_books WHERE owner=? AND bookId=? AND chapter=0 AND saved=0',owner,id);
+        }
+      });
+    },
+    progress(owner,id,data) {
+      return atomic(() => {
+        const count = book(owner,id);
+        ensure(data && typeof data==='object' && !Array.isArray(data),'请检查阅读位置。');
+        const {chapter,block,fraction,finished,seenCount} = data;
+        ensure(Number.isSafeInteger(seenCount) && seenCount>=1 && seenCount<=count
+          && Number.isSafeInteger(chapter) && chapter>=1 && chapter<=seenCount,'请检查阅读章号。');
+        const lines = chapterOf(id,chapter);
+        ensure(Number.isSafeInteger(block) && block>=0 && block<=lines.length,'请检查阅读段落。');
+        ensure(typeof fraction==='number' && Number.isFinite(fraction) && fraction>=0 && fraction<=1
+          && typeof finished==='boolean','请检查阅读进度。');
+        const previous = one('SELECT seenCount,finished FROM pass_books WHERE owner=? AND bookId=?',owner,id);
+        ensure(!previous || previous.seenCount<=seenCount,'已有新的阅读记录，请刷新后继续。',409);
+        const rereading = previous?.finished && previous.seenCount===seenCount;
+        ensure(!finished || rereading || (chapter===seenCount && block===lines.length && fraction===1),
+          '请读完已加载的章节后再标记读完。');
+        const order = one('SELECT coalesce(max(readOrder),0)+1 AS value FROM pass_books WHERE owner=?',owner).value;
+        run(`INSERT INTO pass_books(owner,bookId,chapter,block,fraction,finished,seenCount,readOrder,updatedAt)
+          VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(owner,bookId) DO UPDATE SET
+          chapter=excluded.chapter,block=excluded.block,fraction=excluded.fraction,
+          finished=excluded.finished,seenCount=excluded.seenCount,readOrder=excluded.readOrder,updatedAt=excluded.updatedAt`,
+          owner,id,chapter,block,fraction,finished?1:0,seenCount,order,now());
+      });
+    },
+  };
+}

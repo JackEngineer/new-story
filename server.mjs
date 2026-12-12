@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openStore, Problem, hash, secret } from './store.mjs';
+import { openStore, Problem } from './store.mjs';
 import { defaultData, defaultPort } from './access.mjs';
 import { homepage, privateShelf } from './library.mjs';
 import { readerAssets, renderBook } from './build.mjs';
@@ -101,10 +101,19 @@ export async function createStation({dir=defaultData,shelf}={}) {
       const session = cookie(req,editorKey);
       const editor = db.isEditor(session);
       const requireEditor = () => { if(!editor) throw new Problem(403,'请用本机的编辑入口打开编辑室。'); };
+      const raw = cookie(req,writerKey);
+      let identity;
       const writer = () => {
-        let id = cookie(req,writerKey);
-        if (!id) { id=secret(); setCookie(res,writerKey,id,31536000); }
-        return hash(id);
+        if (!identity) {
+          identity = db.passes.identify(raw);
+          if (identity.cookie!==raw) setCookie(res,writerKey,identity.cookie,31536000);
+        }
+        return identity.owner;
+      };
+      const checkTicket = id => {
+        const owner = writer();
+        if (identity.id!==id) throw new Problem(409,'车票已切换，请刷新后再试。');
+        return owner;
       };
       const resource = /^\/api\/books\/([a-z0-9-]+)(\/notes)?$/.exec(path);
       let agent = null;
@@ -112,6 +121,10 @@ export async function createStation({dir=defaultData,shelf}={}) {
         const match = /^Bearer ([a-zA-Z0-9_-]{43})$/.exec(req.headers.authorization);
         if (!match || !(agent = db.agentName(match[1]))) throw new Problem(401,'旅伴通行证无效。');
         if (req.method==='POST' && !resource?.[2]) throw new Problem(403,'旅伴通行证只可用于留言。');
+        if (req.method==='GET' && !resource &&
+            !['/api/books','/api/notes','/api/companions','/api/replies','/agent.json'].includes(path)) {
+          throw new Problem(403,'请通过旅伴阅读指南访问书架。');
+        }
       }
       if (req.method==='GET') {
         if (path==='/' || path==='/index.html') {
@@ -123,6 +136,7 @@ export async function createStation({dir=defaultData,shelf}={}) {
         if (path==='/submit') { writer(); return html(withCovers(writers)); }
         if (path==='/press') { requireEditor(); return html(withCovers(press)); }
         if (path==='/api/press') { requireEditor(); return json(db.press()); }
+        if (path==='/api/ticket') return json(db.passes.profile(writer()));
         if (path==='/api/mine') return json({submissions:db.mine(writer())});
         if (path==='/agent.json') return json(guide);
         if (path==='/api/books') return json({books:db.catalog()});
@@ -145,6 +159,8 @@ export async function createStation({dir=defaultData,shelf}={}) {
           const book = db.book(page[1]);
           if (!book) throw notFound();
           book.noteCounts = db.noteCounts(book.id);
+          const profile = db.passes.profile(writer());
+          book.ticket = {id:profile.id,mark:profile.books.find(b=>b.id===book.id) ?? null};
           return html(sameSite(renderBook(book,liveReader)));
         }
         throw notFound();
@@ -161,6 +177,26 @@ export async function createStation({dir=defaultData,shelf}={}) {
         setCookie(res,editorKey,'',0);
         return json({ok:true});
       }
+      if (path.startsWith('/api/ticket/')) {
+        const owner = checkTicket(data.ticket);
+        if (path==='/api/ticket/issue') return json(db.passes.issue(owner,data.confirm,raw));
+        if (path==='/api/ticket/restore') {
+          const login = db.passes.restore(raw,data.code);
+          setCookie(res,writerKey,login.cookie,31536000);
+        } else if (path==='/api/ticket/logout') {
+          db.passes.logout(raw);
+          setCookie(res,writerKey,'',0);
+        } else throw notFound();
+        return json({ok:true});
+      }
+      const bookmark = /^\/api\/books\/([a-z0-9-]+)\/(shelf|progress)$/.exec(path);
+      if (bookmark) {
+        const owner = checkTicket(data.ticket);
+        if (bookmark[2]==='shelf') db.passes.save(owner,bookmark[1],data.saved);
+        else db.passes.progress(owner,bookmark[1],data);
+        return json({ok:true});
+      }
+      if (!agent && data.ticket!==undefined) checkTicket(data.ticket);
       if (path==='/api/submissions') return json({submission:db.submit(writer(),data)},201);
       const withdraw = /^\/api\/submissions\/([a-z0-9-]+)\/withdraw$/.exec(path);
       if (withdraw) return json({submission:db.withdraw(writer(),withdraw[1])});

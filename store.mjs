@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { within } from './build.mjs';
 import { planScenes } from './cues.mjs';
+import { createPasses } from './passes.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const worlds = new Map([['city','city'], ['mountain','mountain'], ['harbor','harbor'],
@@ -163,6 +164,7 @@ export function openStore(dir) {
   }
   return {
     close: () => db.close(),
+    passes: createPasses({db,one,all,run,atomic,active,chapterOf,ensure,now,hash,secret}),
     submit: (owner,data) => atomic(() => submit(owner,data)),
     mine: owner => all(allDrafts + ' WHERE s.owner=? ORDER BY s.rowid DESC', owner),
     withdraw(owner,id) {

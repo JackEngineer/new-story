@@ -35,4 +35,6 @@
 !/notes.css
 !/notes.js
 !/verify-product.cjs
+!/passes.mjs
+!/passes.test.mjs
 */
