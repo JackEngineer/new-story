@@ -126,3 +126,24 @@ test('系统减少动态效果时默认静止，允许本次主动播放', async
   assert.ok(await page.getByRole('button', { name: '播放背景' }).isVisible());
   assert.deepEqual(errors, []);
 });
+
+test('书架里的书直接打开也能回首页，单文件阅读页没有空链接', async t => {
+  const { page } = await openReader(t);
+  const url = page.url();
+  const { fileURLToPath } = require('node:url');
+  const index = new URL('./index.html', url);
+  const home = page.getByRole('link', { name: '返回首页' });
+  assert.equal(await home.count(), 0);
+  await fs.writeFile(index, '<title>车站</title>');
+  const file = fileURLToPath(url);
+  const book = await fs.readFile(file, 'utf8');
+  await fs.writeFile(file, book.replace('id="book-data">{', 'id="book-data">{"id":"island",'));
+  for (const hash of ['', '#station', '#station-toc']) {
+    await page.goto(url + hash);
+    if (hash === '#station-toc') await page.keyboard.press('Escape');
+    assert.equal(await home.count(), 2);
+    assert.match(await home.first().innerText(), /首页/);
+    await home.first().click();
+    assert.equal(page.url(), index.href);
+  }
+});

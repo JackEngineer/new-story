@@ -10,6 +10,9 @@
 </head>
 <body>
   <header id="tools">
+    <a class="home" href="./index.html" aria-label="返回首页" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg><span>首页</span>
+    </a>
     <button id="brand" aria-label="本书目录">
       <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M3 11Q13 11 20 20Q27 11 37 11V31Q27 31 20 37Q13 31 3 31ZM20 21V36M8 18Q13 19 16 22M8 24Q13 25 16 28M24 22Q27 19 32 18M24 28Q27 25 32 24"/><path fill="currentColor" stroke="none" d="M20 0C21 6 22 7 28 8C22 9 21 10 20 16C19 10 18 9 12 8C18 7 19 6 20 0Z"/></svg>
       <span>新故事</span>
@@ -34,7 +37,10 @@
   <footer>
     <div class="ornament" aria-hidden="true">✦</div>
     <span>已读完本册</span>
-    <button id="lastToc">查看目录</button>
+    <div class="end-actions">
+      <button id="lastToc">查看目录</button>
+      <a class="home" href="./index.html" aria-label="返回首页" hidden>返回首页</a>
+    </div>
   </footer>
   <dialog aria-labelledby="panelName">
     <div class="panel-top">

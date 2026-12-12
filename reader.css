@@ -73,7 +73,18 @@ button {
 }
 button:hover { color: var(--gold) }
 button:disabled { opacity: .4; cursor: default }
-button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px }
+button:focus-visible, .home:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px }
+.home {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 7px;
+  color: var(--gold);
+  font: 15px var(--sans);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.home:hover { color: var(--bright) }
 #tools, .actions, .panel-top, .group, .stepper { display: flex; align-items: center }
 #tools {
   position: fixed;
@@ -189,7 +200,8 @@ h1 {
 article + article { border-top: 1px solid var(--line) }
 footer { padding: 0 0 16vh; text-align: center; color: var(--muted); font: 16px var(--song); letter-spacing: .1em }
 .ornament { margin: 0 auto 24px }
-footer button { display: flex; margin: 22px auto 0; color: var(--gold); border: 1px solid var(--line); padding: 0 24px; font: 14px var(--sans) }
+.end-actions { display: flex; justify-content: center; gap: 24px; margin-top: 22px }
+footer button { color: var(--gold); border: 1px solid var(--line); padding: 0 24px; font: 14px var(--sans) }
 dialog {
   padding: 0;
   background: var(--panel);
@@ -259,6 +271,8 @@ output { min-width: 58px; text-align: center }
 @media (max-width: 740px) {
   #tools { padding: max(5px,env(safe-area-inset-top)) 14px 5px; font-size: 14px }
   #brand span, #layout span { display: none }
+  #tools .home { gap: 3px; font-size: 14px }
+  #tools .home svg { width: 17px }
   #brand, #focus, #motion { min-width: 32px }
   .moon { left: 12.5%; top: 44.5% }
   .hall { left: 91.9%; top: 57% }

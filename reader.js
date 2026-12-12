@@ -57,8 +57,9 @@ const blocksByChapter = articles.map(article => [article.firstChild, ...article.
 const setWeather = mountLandscape(articles);
 
 const defaults = { theme: 'night', font: 'song', spacing: 'normal', size: innerWidth < 600 ? 18 : 20 };
-const key = 'new-story:' + Array.from(book.title).reduce((hash, c) =>
+const oldKey = 'new-story:' + Array.from(book.title).reduce((hash, c) =>
   Math.imul(hash ^ c.codePointAt(0), 16777619), 2166136261);
+const key = book.id ? 'new-story:book:' + book.id : oldKey;
 let hintTimer;
 function hint(message) {
   clearTimeout(hintTimer);
@@ -70,7 +71,7 @@ let saved;
 let storage;
 try {
   storage = localStorage;
-  saved = JSON.parse(storage.getItem(key));
+  saved = JSON.parse(storage.getItem(key) ?? (book.id === 'reader' ? storage.getItem(oldKey) : null));
 } catch {
   saved = null;
 }
@@ -192,9 +193,12 @@ function panel(toc) {
 get('#toc').onclick = get('#lastToc').onclick = () => panel(true);
 get('#brand').onclick = () => panel(true);
 const fromDirectory = location.hash === '#station-toc';
-if (location.hash === '#station' || fromDirectory) {
-  get('#brand').setAttribute('aria-label', '回到车站');
-  get('#brand').onclick = () => location.assign('./index.html');
+if (book.id || location.hash === '#station' || fromDirectory) {
+  get('#brand').hidden = true;
+  for (const link of document.querySelectorAll('.home')) {
+    link.hidden = false;
+    link.addEventListener('click', remember);
+  }
 }
 get('#layout').onclick = () => panel(false);
 get('#close').onclick = () => menu.close();
