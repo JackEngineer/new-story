@@ -174,6 +174,7 @@ export async function createStation({dir=defaultData,shelf,origin,icp}={}) {
           if (own) return html(renderBook(own,assets));
           const book = db.book(page[1]);
           if (!book) throw notFound();
+          book.isAuthor = db.owns(writer(),book.id);
           book.noteCounts = db.noteCounts(book.id);
           const profile = db.passes.profile(writer());
           book.ticket = {id:profile.id,mark:profile.books.find(b=>b.id===book.id) ?? null};
@@ -203,6 +204,11 @@ export async function createStation({dir=defaultData,shelf,origin,icp}={}) {
           db.passes.logout(raw);
           setCookie(res,writerKey,'',0,publicOrigin);
         } else throw notFound();
+        return json({ok:true});
+      }
+      const complete = /^\/api\/books\/([a-z0-9-]+)\/complete$/.exec(path);
+      if (complete) {
+        db.setComplete(checkTicket(data.ticket),complete[1],data.complete);
         return json({ok:true});
       }
       const bookmark = /^\/api\/books\/([a-z0-9-]+)\/(shelf|progress)$/.exec(path);

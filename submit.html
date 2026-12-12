@@ -207,7 +207,22 @@ function renderMine() {
     if (item.status === 'published') { const target = validId(item.bookId) ? item.bookId : item.id; const link = create('a','阅读作品'); link.href = '/' + target + '.html'; actions.append(link); }
     const isRoot = item.status === 'published' && (item.chapterNumber === 1 || item.bookId === item.id);
     const hasPendingChapter = mine.some(row => row.status === 'pending' && row.bookId === (item.bookId || item.id) && Number(row.chapterNumber) > 1);
-    if (isRoot && !hasPendingChapter) actions.append(act('续写下一章',() => begin(item,true)));
+    if (isRoot && !hasPendingChapter) {
+      if (!item.complete) actions.append(act('续写下一章',() => begin(item,true)));
+      else content.append(create('p','全书已完结'));
+      actions.append(act(item.complete ? '恢复连载' : '标记完结', async event => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        try {
+          await request('/api/books/'+item.id+'/complete',{
+            method:'POST',headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({ticket,complete:!item.complete}),
+          });
+          await loadMine();
+        } catch (error) { $('mine-message').textContent = error.message; }
+        finally { button.disabled = false; }
+      }));
+    }
     if (isRoot && hasPendingChapter) content.append(create('p','有一章正在审核，通过后可以继续写。'));
     content.append(actions); entry.append(canvas,content); list.append(entry);
   }

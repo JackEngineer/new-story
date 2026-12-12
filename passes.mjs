@@ -60,11 +60,12 @@ export function createPasses({db,one,all,run,atomic,active,chapterOf,ensure,now,
       const {id,recovery} = pass(owner);
       const books = all(`SELECT b.id,b.title,b.author,b.cover,
         (SELECT count(*) FROM submissions c WHERE c.bookId=b.id AND c.status='published') AS count,
+        EXISTS (SELECT 1 FROM completed_books WHERE bookId=b.id) AS complete,
         p.saved,p.chapter,p.block,p.fraction,p.finished,p.seenCount,p.updatedAt,p.readOrder AS revision
         FROM pass_books p JOIN submissions b ON b.id=p.bookId
         WHERE p.owner=? AND b.chapterNumber=1 AND b.status='published'
         ORDER BY p.readOrder DESC,p.updatedAt DESC,p.rowid DESC`,owner)
-        .map(row => ({...row,saved:!!row.saved,finished:!!row.finished}));
+        .map(row => ({...row,complete:!!row.complete,saved:!!row.saved,finished:!!row.finished}));
       return {id,secured:!!recovery,hasRecords:!!hasHistory(owner),
         submissions:one('SELECT count(*) AS count FROM submissions WHERE owner=?',owner).count,books};
     },
@@ -133,7 +134,9 @@ export function createPasses({db,one,all,run,atomic,active,chapterOf,ensure,now,
         ensure(Number.isSafeInteger(block) && block>=0 && block<=lines.length,'请检查阅读段落。');
         ensure(typeof fraction==='number' && Number.isFinite(fraction) && fraction>=0 && fraction<=1
           && typeof finished==='boolean','请检查阅读进度。');
-        const previous = one('SELECT seenCount,finished FROM pass_books WHERE owner=? AND bookId=?',owner,id);
+        const previous = one('SELECT seenCount,finished,readOrder FROM pass_books WHERE owner=? AND bookId=?',owner,id);
+        ensure(data.revision===undefined || data.revision===(previous?.readOrder ?? 0),
+          '其他页面已更新阅读位置，请刷新后继续。',409);
         ensure(!previous || previous.seenCount<=seenCount,'已有新的阅读记录，请刷新后继续。',409);
         const rereading = previous?.finished && previous.seenCount===seenCount;
         ensure(!finished || rereading || (chapter===seenCount && block===lines.length && fraction===1),

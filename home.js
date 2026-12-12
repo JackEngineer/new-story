@@ -10,7 +10,7 @@ const lines=a=>a.map(t=>'<span>'+escapeText(t)+'</span>').join('')
 const dialog=$('dialog'), page=$('.page')
 let view='novel', index=0
 let showLetter
-const chapterCount = book => (book.private?'私人预览':book.author || '长篇连载')+'　·　已更新 '+book.count+' 章'
+const chapterCount = book => (book.private?'私人预览':book.author || '长篇连载')+(book.complete?'　·　已完结，共 ':'　·　已更新 ')+book.count+' 章'
 const openBook = (book,toc=false) => location.assign('./'+book.id+'.html'+(toc?'#station-toc':'#station'))
 const gallery=createGallery(books,stories,feature)
 function selectTab(mode,at,length){

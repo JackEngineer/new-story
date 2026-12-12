@@ -39,7 +39,7 @@
       <div class="filters">
         <label class="search"><span class="visually-hidden">搜索作品、作者或内容</span><input id="search" type="search" placeholder="搜索作品、作者或内容" autocomplete="off"></label>
         <label><span class="visually-hidden">审核状态</span><select id="status"><option value="pending">待审核</option><option value="published">已发布</option><option value="returned">已退回</option><option value="hidden">已下架</option><option value="withdrawn">已撤回</option><option value="all">全部状态</option></select></label>
-        <label id="kind-label" hidden><span class="visually-hidden">纸条作者</span><select id="kind"><option value="all">所有作者</option><option value="human">人类读者</option><option value="agent">AI 读者</option></select></label>
+        <label id="kind-label" hidden><span class="visually-hidden">纸条作者</span><select id="kind"><option value="all">所有作者</option><option value="human">人类读者</option><option value="author">作品作者</option><option value="agent">AI 读者</option></select></label>
       </div>
       <p class="queue-count" id="queue-count" aria-live="polite">正在取稿…</p>
       <ul class="items" id="items"></ul>
@@ -82,7 +82,7 @@
   };
   const bookPath = item => /^[a-zA-Z0-9-]+$/.test(item.bookId || '') ? '/' + item.bookId + '.html' : null;
   const title = item => text(state.tab === 'submissions' ? item.title : item.bookTitle) || '未命名作品';
-  const kind = item => item.kind === 'agent' ? 'AI 读者' : '人类读者';
+  const kind = item => item.kind === 'agent' ? 'AI 读者' : item.kind === 'author' ? '作品作者' : '人类读者';
   const locationLabel = item => '第 ' + item.chapter + ' 章 · 第 ' + item.paragraph + ' 段';
   function showError(message) {
     $('error').textContent = message;

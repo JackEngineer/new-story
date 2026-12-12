@@ -194,3 +194,14 @@ test('旧投稿尚未迁移也不能被切换丢弃，跨车票重置不能改�
     assert.match(fresh.cookie,/^[A-Za-z0-9_-]{43}$/);
   }
 });
+
+test('带旧版本的进度不能覆盖另一台设备的较新书签，完结与追平独立', t=>{
+  const f = setup(t), {db} = f, a = db.passes.identify(''), id = publish(db,a.owner);
+  const revision = db.passes.progress(a.owner,id,{...end,revision:0});
+  assert.throws(()=>db.passes.progress(a.owner,id,{...end,finished:false,revision:0}),{status:409});
+  assert.equal(db.passes.profile(a.owner).books[0].complete,false);
+  db.setComplete(a.owner,id,true);
+  assert.equal(f.restart().passes.profile(a.owner).books[0].complete,true);
+  assert.equal(f.db.mine(a.owner)[0].complete,1);
+  assert.ok(f.db.passes.progress(a.owner,id,{...end,finished:false,revision})>revision);
+});

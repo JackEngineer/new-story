@@ -33,7 +33,8 @@ function field(value, label, max, min = 1, multiline = false) {
 const paragraphs = text => text.split(/\n[ \t]*\n/).map(line => line.trim()).filter(Boolean);
 const now = () => new Date().toISOString();
 const bookFields = 'id,bookId,chapterNumber,title,author,intro,cover,chapterTitle,text,status,reason,createdAt,updatedAt';
-const allDrafts = `SELECT ` + bookFields + `,
+const completeFlag = alias => `EXISTS (SELECT 1 FROM completed_books WHERE bookId=${alias}.id) AS complete`;
+const allDrafts = `SELECT ` + bookFields + `, ${completeFlag('s')},
   (SELECT count(*) FROM submissions c WHERE c.bookId=s.bookId AND c.status IN ('published','hidden')) AS chapterCount
   FROM submissions s`;
 const noteContext = `, b.title AS bookTitle, p.id AS replyTo, p.kind AS parentKind,
@@ -76,6 +77,9 @@ export function openStore(dir) {
       WHERE status IN ('pending','published','hidden');
     CREATE INDEX IF NOT EXISTS by_owner ON submissions(owner);
     CREATE INDEX IF NOT EXISTS by_book ON submissions(bookId,status,chapterNumber);
+    CREATE TABLE IF NOT EXISTS completed_books (
+      bookId TEXT PRIMARY KEY REFERENCES submissions(id)
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS notes (
       id TEXT PRIMARY KEY, bookId TEXT NOT NULL REFERENCES submissions(id), chapter INTEGER NOT NULL,
       paragraph INTEGER NOT NULL, quote TEXT NOT NULL, author TEXT NOT NULL, kind TEXT NOT NULL,
@@ -101,9 +105,17 @@ export function openStore(dir) {
     catch (e) { db.exec('ROLLBACK'); throw e; }
   }
   function active(id) {
-    const book = one("SELECT id,title,author,intro,cover FROM submissions WHERE id=? AND chapterNumber=1 AND status='published'", id);
-    if (book) book.world = worlds.get(book.cover);
+    const book = one(`SELECT id,title,author,intro,cover,${completeFlag('s')}
+      FROM submissions s WHERE id=? AND chapterNumber=1 AND status='published'`,id);
+    if (book) {
+      book.world = worlds.get(book.cover);
+      book.complete = !!book.complete;
+    }
     return book;
+  }
+  function owns(owner,id) {
+    return typeof owner==='string' && typeof id==='string' && !!one(
+      "SELECT 1 FROM submissions WHERE id=? AND chapterNumber=1 AND owner=? AND status='published'",id,owner);
   }
   function chapterOf(id, number) {
     ensure(Number.isSafeInteger(number) && number >= 1, '请检查章号。');
@@ -120,9 +132,10 @@ export function openStore(dir) {
     const date = now();
     let title, author, intro, cover, number = 1;
     if (data.bookId !== undefined) {
-      ensure(typeof bookId === 'string' && active(bookId) && one('SELECT 1 FROM submissions WHERE id=? AND owner=?', bookId,owner),
-        '未找到可以续写的作品。',404);
-      ({ title,author,intro,cover } = active(bookId));
+      ensure(owns(owner,bookId),'未找到可以续写的作品。',404);
+      const root = active(bookId);
+      ensure(!root.complete,'请先在「我的投稿」中恢复连载。',409);
+      ({ title,author,intro,cover } = root);
       ensure(!one("SELECT 1 FROM submissions WHERE bookId=? AND status='pending'",bookId), '这本书还有章节待审。',409);
       number += one("SELECT max(chapterNumber) AS last FROM submissions WHERE bookId=? AND status='published'",bookId).last;
     } else {
@@ -164,6 +177,18 @@ export function openStore(dir) {
   }
   return {
     close: () => db.close(),
+    owns,
+    setComplete(owner,id,value) {
+      return atomic(() => {
+        ensure(owns(owner,id),'只有作品作者可以调整连载状态。',403);
+        ensure(typeof value==='boolean','请确认连载状态。');
+        if (value) {
+          ensure(!one("SELECT 1 FROM submissions WHERE bookId=? AND status='pending'",id),
+            '还有章节待审，请等审核结束再标记完结。',409);
+          run('INSERT OR IGNORE INTO completed_books VALUES (?)',id);
+        } else run('DELETE FROM completed_books WHERE bookId=?',id);
+      });
+    },
     passes: createPasses({db,one,all,run,atomic,active,chapterOf,ensure,now,hash,secret}),
     submit: (owner,data) => atomic(() => submit(owner,data)),
     mine: owner => all(allDrafts + ' WHERE s.owner=? ORDER BY s.rowid DESC', owner),
@@ -178,12 +203,12 @@ export function openStore(dir) {
     }),
     review: (table,id,data) => atomic(() => review(table,id,data)),
     catalog() {
-      return all(`SELECT s.id,s.title,s.author,s.cover,s.intro,substr(s.text,1,180) AS sample,s.chapterTitle,
+      return all(`SELECT s.id,s.title,s.author,s.cover,s.intro,${completeFlag('s')},substr(s.text,1,180) AS sample,s.chapterTitle,
           (SELECT count(*) FROM submissions c WHERE c.bookId=s.id AND c.status='published') AS count
           FROM submissions s WHERE s.chapterNumber=1 AND s.status='published' ORDER BY s.rowid DESC`)
         .map(({sample,chapterTitle,...row}) => {
           const excerpt = paragraphs(sample).slice(0,2).join('\n').replaceAll('**','');
-          return { ...row, world:worlds.get(row.cover), intro:row.intro || [...excerpt.split('\n')[0]].slice(0,75).join(''),
+          return { ...row, complete:!!row.complete, world:worlds.get(row.cover), intro:row.intro || [...excerpt.split('\n')[0]].slice(0,75).join(''),
             preview:{ heading:'第一章 ' + chapterTitle, text:[...excerpt].slice(0,120).join('') } };
         });
     },
@@ -202,7 +227,12 @@ export function openStore(dir) {
       const lines = chapterOf(bookId,chapter);
       ensure(Number.isInteger(paragraph) && paragraph>=1 && paragraph<=lines.length,'请检查段落位置。');
       const quote = [...lines[paragraph-1]].slice(0,120).join('');
-      const author = agent || field(input.author,'笔名',24);
+      const byWriter = !agent && owns(owner,bookId);
+      const pen = active(bookId).author;
+      const author = agent || (byWriter ? pen : field(input.author,'笔名',24));
+      const normalized = name => name.normalize('NFKC').replace(/[\s\p{Cf}]/gu,'').toLowerCase();
+      ensure(agent || byWriter || normalized(author)!==normalized(pen),'请换一个与本书作者不同的笔名。');
+      const kind = agent ? 'agent' : byWriter ? 'author' : 'human';
       const text = field(input.text,'纸条',400,1,true);
       const id = randomUUID();
       return atomic(() => {
@@ -213,7 +243,7 @@ export function openStore(dir) {
             replyTo,bookId,chapter,paragraph),'找不到这一段的原纸条。',404);
         }
         run('INSERT INTO notes (id,bookId,chapter,paragraph,quote,author,kind,text,createdAt) VALUES (?,?,?,?,?,?,?,?,?)',
-          id,bookId,chapter,paragraph,quote,author,agent?'agent':'human',text,now());
+          id,bookId,chapter,paragraph,quote,author,kind,text,now());
         run('INSERT INTO correspondence VALUES (?,?,?)',id,agent ? null : owner ?? null,replyTo);
         return one('SELECT * FROM notes WHERE id=?',id);
       });

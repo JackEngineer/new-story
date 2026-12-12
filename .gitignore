@@ -45,3 +45,6 @@
 !/letter.js
 !/letter.css
 */
+!/verify-spoilers.cjs
+!/browser-fixture.cjs
+!/verify-author.cjs

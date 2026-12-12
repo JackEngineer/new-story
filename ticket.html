@@ -1184,7 +1184,7 @@
         function position(b) {
           if (!hasRead(b)) return '尚未翻开 · 共 ' + b.count + ' 章';
           if (newCount(b)) return '新增 ' + newCount(b) + ' 章 · 上次读完第 ' + b.seenCount + ' 章';
-          if (b.finished) return '已读完 · 共 ' + b.count + ' 章';
+          if (b.finished) return (b.complete ? '已完结 · 读完 ' : '已追平 · 共 ') + b.count + ' 章';
           return (
             '读到第 ' +
             b.chapter +
@@ -1259,8 +1259,8 @@
           for (let x = 6; x < 280; x += 23) rect(x, 77, 9, 1, '#37505b');
         }
         function render() {
-          const latest = ticket.books.find(hasRead) || ticket.books[0];
-          const read = latest ? (hasRead(latest) ? '最近阅读' : '收藏的故事') : '你的第一站';
+          const latest = ticket.books.find(newCount) || ticket.books.find(b => hasRead(b) && !b.finished) || ticket.books.find(hasRead) || ticket.books[0];
+          const read = latest ? (newCount(latest) ? '有新章节' : hasRead(latest) ? '最近阅读' : '收藏的故事') : '你的第一站';
           const short = String(ticket.id)
             .replace(/[^a-zA-Z0-9]/g, '')
             .slice(-6)
@@ -1347,7 +1347,7 @@
                         esc(b.title) +
                         '">取消收藏</button>'
                       : '<span class="read-mark">' +
-                        (newCount(b) ? '有新章' : b.finished ? '已读完' : '继续读') +
+                        (newCount(b) ? '有新章' : b.finished ? (b.complete ? '已读完' : '已追平') : '继续读') +
                         '</span>') +
                     '</div>',
                 )

@@ -295,3 +295,34 @@ test('两台浏览器接续阅读和管理连载，撤销后旧页与 Agent 都�
   assert.equal((await profile(a)).submissions,2);
   assert.equal((await post('/api/ticket/issue',{ticket,confirm:true},a,{origin:''})).status,403);
 });
+
+test('作者身份由车票和当前作品共同确定，完结状态可持久化且不能绕过连载约束',async t=>{
+  const {db,get,post,session} = await fixture(t);
+  const a = await session(get('/submit')), b = await session(get('/submit'));
+  const ticket = async c => (await (await get('/api/ticket',c)).json()).id;
+  const author = await ticket(a), stranger = await ticket(b);
+  const {submission:{id}} = await (await post('/api/submissions',work,a)).json();
+  db.review('submissions',id,{action:'approve'});
+  const path = '/api/books/'+id, complete = path+'/complete';
+  const note = {chapter:1,paragraph:1,kind:'author',author:'无关名',text:'这一段写的是春天。'};
+  const leave = async (c,data) => (await (await post(path+'/notes',data,c)).json()).note;
+  const mine = await leave(a,note);
+  assert.equal(mine.kind,'author');
+  assert.equal(mine.author,work.author);
+  assert.equal((await leave(b,note)).kind,'human');
+  assert.equal((await post(path+'/notes',{...note,author:work.author},b)).status,400);
+  assert.equal((await post(complete,{ticket:stranger,complete:true},b)).status,403);
+  assert.equal((await post(complete,{ticket:author,complete:true},b)).status,409);
+  assert.equal((await post(complete,{ticket:author,complete:1},a)).status,400);
+  const {submission:extra} = await (await post('/api/submissions',{...work,bookId:id},a)).json();
+  assert.equal((await post(complete,{ticket:author,complete:true},a)).status,409);
+  await post('/api/submissions/'+extra.id+'/withdraw',{ticket:author},a);
+  assert.equal((await post(complete,{ticket:author,complete:true},a)).status,200);
+  assert.equal((await (await get(path)).json()).book.complete,true);
+  assert.equal(db.catalog()[0].complete,true);
+  assert.equal((await post('/api/submissions',{...work,bookId:id},a)).status,409);
+  assert.match(await (await get('/'+id+'.html',a)).text(),/"isAuthor":true/);
+  assert.match(await (await get('/'+id+'.html',b)).text(),/"isAuthor":false/);
+  assert.equal((await post(complete,{ticket:author,complete:false},a)).status,200);
+  assert.equal(db.book(id).complete,false);
+});
