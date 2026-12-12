@@ -50,6 +50,19 @@ test('按书架明列的文件生成多书首页，更新只改变对应作品�
   assert.ok((await html('index')) !== index);
 });
 
+test('选书试读只取开启的书的前两段，不改变正文章节', async t => {
+  const { run, books, html, dir } = await fixture(t);
+  await writeFile(join(dir, 'a.md'), '# 第一章 海上\n\n大雪纷飞。\n\n灯塔下的信。\n\n后面的秘密。');
+  await run();
+  const reader = await html('isle');
+  assert.ok(!(await html('index')).includes('灯塔下的信'));
+  books[0].preview = true;
+  await run();
+  const index = await html('index');
+  assert.ok(index.includes('灯塔下的信') && !index.includes('后面的秘密') && !index.includes('雾漫过钟楼'));
+  assert.equal(await html('isle'), reader);
+});
+
 test('锚点失效、配置冲突或章节缺失时保留上一版', async t => {
   const { run, books, html } = await fixture(t);
   await run();

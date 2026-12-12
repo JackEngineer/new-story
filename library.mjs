@@ -133,8 +133,18 @@ export async function updateLibrary(config) {
       const { id, title, chapters, world } = book;
       const intro = spec.intro ?? chapters[0].paragraphs[0].replaceAll('**', '');
       if (typeof intro !== 'string') throw new Error('书籍简介应为文本。');
-      shelf.push({ id, title, world, count: chapters.length,
-        intro: intro.length > 78 ? intro.slice(0, 77) + '…' : intro });
+      const entry = { id, title, world, count: chapters.length,
+        intro: intro.length > 78 ? intro.slice(0, 77) + '…' : intro };
+      if (spec.preview === true) {
+        const first = chapters[0];
+        const text = first.paragraphs.slice(0, 2).join('\n').replaceAll('**', '');
+        const chars = Array.from(text);
+        entry.preview = {
+          heading: [first.heading, first.title].filter(Boolean).join(' '),
+          text: chars.length > 120 ? chars.slice(0, 119).join('') + '…' : text,
+        };
+      }
+      shelf.push(entry);
     }
     await write('index', await homepage(shelf, extras ? await readJSON(resolve(dir, extras)) : {}));
     const backups = new Map();
