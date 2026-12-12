@@ -75,6 +75,27 @@ async function marked(p, block, seenCount = 1) {
   assert.deepEqual([book?.block, book?.seenCount], [block, seenCount]);
 }
 for (const engine of [chromium, webkit]) {
+  test(engine.name() + ' 首页两种地址进入阅读后都保留选书位置', async t => {
+    const { db, page } = await visit(t, engine);
+    for (const title of ['车窗里的海', '等雨停的站台']) {
+      const { id } = db.submit('samples', { ...sample, title });
+      db.review('submissions', id, { action: 'approve' });
+    }
+    for (const entry of ['/index.html', '/']) {
+      const p = await page(1000);
+      await p.goto(entry);
+      const second = p.locator('.stop').nth(1);
+      const title = (await second.innerText()).trim();
+      await second.click();
+      assert.equal(await p.locator('#stage h1').innerText(), title);
+      await p.locator('#start').click();
+      await p.locator('#novel article').waitFor();
+      await p.getByRole('link', { name: '返回首页' }).first().click();
+      await p.waitForURL('**/index.html');
+      assert.equal(await p.locator('#stage h1').innerText(), title, entry + ' 返回后应保留第二本书');
+      await p.context().close();
+    }
+  });
   test(
     engine.name() + ' 换浏览器找回连载，续读到段、追更、重读、退出，草稿独立',
     { timeout: 55000 },
