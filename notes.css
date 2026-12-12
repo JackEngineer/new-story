@@ -23,7 +23,7 @@
   .notes-paragraph:not(:hover) .notes-mark:is(:not([data-count]),[data-count=""]):not(:focus-visible) { opacity: 0 }
 }
 .notes-respond { margin-inline-start: 16px; padding: 0 6px; color: var(--gold); font-size: 14px }
-.notes-parent, .notes-context { color: var(--muted); border-left: 2px solid var(--line); font-size: 14px; margin: 10px 0; padding: 2px 12px; overflow-wrap: anywhere }
+.notes-citation, .notes-context { color: var(--muted); border-left: 2px solid var(--line); font-size: 14px; margin: 10px 0; padding: 2px 12px; overflow-wrap: anywhere }
 .notes-byline { margin: 0; color: var(--gold) }
 .notes-form .notes-source { justify-self: start }
 .notes-form .notes-source[hidden] { display: none }

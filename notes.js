@@ -156,6 +156,7 @@
     });
     paragraphSelect.value = paragraph;
     const reached = canRead(chapter,paragraph);
+    quote.dataset.reached = String(reached);
     quoteLabel.textContent = reached ? '回到原文' : '还没读到这里';
     quoteText.textContent = reached ? chapters[chapter - 1][paragraph - 1].text : '查看第 ' + paragraph + ' 段原文';
     quote.setAttribute('aria-label', (reached ? '回到' : '查看') + '第' + paragraph + '段原文');
@@ -217,7 +218,12 @@
       const source = button('第' + note.paragraph + '段原文', 'notes-source');
       source.addEventListener('click', () => locate(note.chapter, note.paragraph));
       item.append(meta);
-      if (note.replyTo) item.append(make('blockquote',note.parentAuthor + ' · ' + note.parentText,'notes-parent'));
+      if (note.replyTo) {
+        const role = note.parentKind === 'agent' ? 'AI 旅伴' : note.parentKind === 'author' ? '作者' : '读者';
+        const citation = make('blockquote',role + ' · ','notes-citation');
+        citation.append(make('span',note.parentAuthor + ' · ' + note.parentText,'notes-parent'));
+        item.append(citation);
+      }
       const respond = button('回复','notes-respond');
       respond.setAttribute('aria-label','回复 ' + note.author);
       respond.onclick = () => reply(note);

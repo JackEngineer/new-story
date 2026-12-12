@@ -2,11 +2,11 @@ body[data-view=letter] #stage{display:grid;grid-template-columns:minmax(0,53fr) 
 body[data-view=letter] h1{font-size:clamp(28px,min(3.65vw,5.8svh),60px);line-height:1.46;text-wrap:balance;overflow-wrap:anywhere}
 body[data-view=letter] h1.long-line{font-size:clamp(24px,min(3.1vw,4.8svh),48px)}
 body[data-view=letter] .shell{grid-template-columns:minmax(0,1fr)}
-body[data-view=letter] :is(h1,.lede,.kicker,details){overflow-wrap:anywhere;text-shadow:0 2px 6px #030b22,0 0 16px #061129}
-body[data-view=letter] details{max-width:32em;color:var(--gold);font-size:14px}
-body[data-view=letter] details p{color:var(--paper);line-height:1.7;margin:0 auto}
-body[data-view=letter] summary{cursor:pointer;line-height:44px}
-body[data-view=letter] summary:focus-visible{outline:2px solid var(--gold)}
+body[data-view=letter] #stage :is(h1,.lede,.kicker,details){overflow-wrap:anywhere;text-shadow:0 2px 6px #030b22,0 0 16px #061129}
+body[data-view=letter] #stage details{max-width:32em;color:var(--gold);font-size:14px}
+body[data-view=letter] #stage details p{color:var(--paper);line-height:1.7;margin:0 auto}
+body[data-view=letter] #stage summary{cursor:pointer;line-height:44px}
+body[data-view=letter] #stage summary:focus-visible{outline:2px solid var(--gold)}
 body[data-view=letter] .description{padding-right:3vw}
 body[data-view=letter] .veil{background:radial-gradient(ellipse 85% 80% at 25% 43%,#081631e0 4%,#08132b88 63%,transparent),linear-gradient(0deg,#051027dd,transparent 32%)}
 .mail{--width:min(32vw,49svh,490px);container-type:inline-size;position:relative;justify-self:center;width:var(--width);aspect-ratio:1.48;isolation:isolate;transform:rotate(-7deg);transition:transform .5s ease;outline-offset:12px}
@@ -43,7 +43,7 @@ body[data-view=letter] .veil{background:radial-gradient(ellipse 85% 80% at 25% 4
   body[data-view=letter] .veil{background:linear-gradient(0deg,#040e26e0,transparent 18%,#071432b8 33%,#071432cd 46%,#071432ad 60%,transparent 78%)}
   body[data-view=letter] #intro{text-align:center;margin:0;max-width:100%}
   body[data-view=letter] #stage:has(.opened){padding-top:min(10vw,7svh)}
-  body[data-view=letter] details{margin:auto;background:radial-gradient(ellipse 45% 80%,#071431ea 16%,transparent)}
+  body[data-view=letter] #stage details{margin:auto;background:radial-gradient(ellipse 45% 80%,#071431ea 16%,transparent)}
   body[data-view=letter] .description{padding:0}
   body[data-view=letter] h1,body[data-view=letter] h1.long-line{font-size:clamp(19px,min(5.85vw,3.5svh),36px);margin:10px 0;line-height:1.46}
   body[data-view=letter] .lede{font-size:14px}

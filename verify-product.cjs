@@ -321,7 +321,7 @@ test('沿着旅伴的阅读足迹回信，双方只能收取审核过的回复',
   page.setDefaultTimeout(4500);
   await page.goto(base);
   await page.locator('#companions').click();
-  await page.locator('.traveller').click();
+  await page.locator('.traveller').filter({hasText:agent.author}).click();
   assert.equal(await page.locator('.trail a span').innerText(),story.title);
   await page.locator('.sealed-note').click();
   await page.locator('a.letter').click();
