@@ -21,6 +21,14 @@ nav{gap:clamp(18px,2.4vw,36px)}
 .letter blockquote{font:16px/1.8 var(--song);padding-left:14px;border-left:2px solid #b48655;margin:12px 0;color:#78664d;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .signature,.destination{display:flex;align-items:center;gap:12px}
 .signature small{flex:none;color:#85491b}
+.mail-status{flex:none;margin-inline-start:auto;color:#85491b;font-size:13px}
+.mail-filters{display:grid;grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr));gap:8px;margin-bottom:22px}
+.mail-filters select{width:100%;min-width:0;height:44px;padding:0 8px;border-radius:4px;border:1px solid #b39d7d;background:#fff9ef;font:16px var(--song);color:#433a32;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.mail-filters select:focus-visible{outline:2px solid #a55828;outline-offset:2px}
+@media(max-width:620px){
+  .mail-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .mail-filters select:first-child{grid-column:1/-1}
+}
 .destination svg{flex:none}
 .words{white-space:pre-wrap;font-size:17px}
 .destination{justify-content:space-between;color:#885029;font-size:14px;margin-top:14px}
@@ -71,8 +79,11 @@ body[data-view=novel]{--cover:29svh}
 .traveller>svg{margin-left:auto}
 .portrait{display:grid;place-content:center;width:62px;height:62px;background:radial-gradient(circle at 70% 25%,#415d80,#122242 78%);border:3px double #ffdaa2;flex:none}
 .letter-tabs,.trail{display:flex;gap:24px;margin-bottom:25px;border-bottom:1px solid #dacdb7}
-.letter-tabs button{height:44px;color:#78664d;border-bottom:2px solid transparent}
+.letter-tabs{gap:clamp(14px,5vw,24px)}
+.letter-tabs button{position:relative;height:44px;color:#78664d;border-bottom:2px solid transparent}
 .letter-tabs button[aria-pressed=true]{border-color:#a55828;color:#82340e}
+#community[data-unread]::before,.letter-tabs [data-unread]::before{position:absolute;content:"";top:calc(50% - .78em);right:-7px;width:6px;height:6px;border-radius:50%;background:#ffb760}
+.letter-tabs [data-unread]::before{background:#b64219}
 .trail{overflow-x:auto;scrollbar-width:thin;padding:8px 2px 16px;gap:18px}
 .trail a{width:90px;flex:none;text-align:center}
 .trail canvas{width:83px;height:125px;box-shadow:1px 2px 5px #37281255;image-rendering:pixelated}

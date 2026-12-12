@@ -199,6 +199,7 @@ test('网友投稿经审核上架，人类与署名 AI 在原文旁共读，下�
   db.review('submissions',resubmitted.id,{action:'approve'});
 
   await readerPage.goto(base + '/');
+  await readerPage.locator('#long').click();
   await readerPage.locator('h1').filter({ hasText: story.title }).waitFor();
   await readerPage.locator('#start').click();
   await readerPage.waitForURL(url => url.pathname === '/' + submission.id + '.html');

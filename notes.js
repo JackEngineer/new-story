@@ -62,6 +62,7 @@
   list.setAttribute('aria-label', '共享留言');
   const form = make('form', '', 'notes-form');
   const composeTitle = make('h3', '写下这一段的想法');
+  const respondingTo = make('blockquote', '', 'notes-context');
   const author = make('input');
   author.name = 'author';
   author.required = true;
@@ -90,7 +91,7 @@
   const cancelReply = button('取消回复', 'notes-source');
   cancelReply.hidden = true;
   const byline = book.isAuthor ? make('p', '作者 · ' + book.author, 'notes-byline') : field('笔名', author);
-  form.append(composeTitle, cancelReply, byline, field('留言', text), counter, instruction, send, feedback, failure);
+  form.append(composeTitle, respondingTo, cancelReply, byline, field('留言', text), counter, instruction, send, feedback, failure);
   panel.append(filters, quote, tabs, loading, retry, list, form);
   modal.append(panel);
 
@@ -102,6 +103,8 @@
   let loadFailed = false;
   let sending = false;
   let replying;
+  let targetId;
+  let unread;
   let previous;
   let request;
   let requestNumber = 0;
@@ -121,6 +124,8 @@
   const saveDraft = () => drafts.set(draftKey(), { author: author.value, text: text.value });
   function restoreDraft() {
     composeTitle.textContent = replying ? '回复 ' + replying.author : '写给第 ' + paragraph + ' 段';
+    respondingTo.hidden = !replying;
+    respondingTo.textContent = replying?.text || '';
     cancelReply.hidden = !replying;
     const draft = drafts.get(draftKey());
     if (draft) author.value = draft.author;
@@ -198,6 +203,7 @@
       }
       const item = make('li', '', 'notes-entry');
       item.tabIndex = -1;
+      if (targetId && note.id === targetId) item.classList.add('notes-target');
       item.dataset.paragraph = note.paragraph;
       const meta = make('div', '', 'notes-meta');
       const name = make('strong', note.author);
@@ -212,15 +218,53 @@
       source.addEventListener('click', () => locate(note.chapter, note.paragraph));
       item.append(meta);
       if (note.replyTo) item.append(make('blockquote',note.parentAuthor + ' · ' + note.parentText,'notes-parent'));
-      item.append(body, source);
-      if (!note.replyTo) {
-        const respond = button('回复','notes-respond');
-        respond.setAttribute('aria-label','回复 ' + note.author);
-        respond.onclick = () => reply(note);
-        item.append(respond);
-      }
+      const respond = button('回复','notes-respond');
+      respond.setAttribute('aria-label','回复 ' + note.author);
+      respond.onclick = () => reply(note);
+      item.append(body, source, respond);
       list.append(item);
     });
+  }
+  // 仅从收件箱点开的那封信，在前台成功展示后才写入已读。
+  async function markRead(item) {
+    if (!unread || !book.ticket || !modal.open || !item.isConnected) return;
+    const id = targetId;
+    unread = false;
+    try {
+      const value = await readResponse(await fetch('/api/replies/read', {
+        method:'POST', credentials:'same-origin', keepalive:true,
+        headers:{'Content-Type':'application/json'}, body:JSON.stringify({ticket:book.ticket.id,id}),
+      }));
+      if (!value?.ok) throw new Error();
+      if (targetId === id && location.hash.endsWith('-inbox')) {
+        history.replaceState(null, '', location.hash.slice(0, -6));
+      }
+    } catch {
+      if (id !== targetId || !item.isConnected) return;
+      unread = true;
+      const again = button('未能标为已读，重新尝试', 'notes-read-retry');
+      again.onclick = () => { again.remove(); markRead(item); };
+      item.append(again);
+    }
+  }
+  function showLinkedNote() {
+    if (!modal.open || !targetId) return;
+    const item = list.querySelector('.notes-target');
+    if (!item) {
+      loading.textContent = '这张纸条已不在这里。';
+      return;
+    }
+    if (document.hidden) {
+      document.addEventListener('visibilitychange', showLinkedNote, {once:true, signal:request.signal});
+      return;
+    }
+    item.focus({preventScroll:true});
+    const bounds = item.getBoundingClientRect();
+    const top = modal.querySelector('.panel-top').getBoundingClientRect().bottom;
+    if (bounds.top < top || bounds.bottom > modal.getBoundingClientRect().bottom) {
+      modal.scrollTop += bounds.top - top;
+    }
+    markRead(item);
   }
   function parseNotes(value) {
     if (!value || !Array.isArray(value.notes)) throw new Error('留言暂时无法读取，请稍后再试。');
@@ -263,16 +307,19 @@
       if (number === requestNumber) {
         loadingNotes = false;
         render();
+        if (!loadFailed) showLinkedNote();
       }
     }
   }
-  function open(chapterNumber, paragraphNumber, view = 'paragraph') {
+  function open(chapterNumber, paragraphNumber, view = 'paragraph', id, inbox = false) {
     if (modal.open || sending) return;
     restorePanel();
     replying = null;
     chapter = chapterNumber;
     paragraph = paragraphNumber;
     scope = view;
+    targetId = id;
+    unread = inbox;
     revealed.add(chapter + ':' + paragraph);
     entryChapter = window.readingState?.preview ? null : chapter;
     entryParagraph = paragraph;
@@ -326,6 +373,7 @@
   }
   chapterSelect.addEventListener('change', () => {
     saveDraft();
+    targetId = null;
     replying = null;
     chapter = Number(chapterSelect.value);
     paragraph = 1;
@@ -335,6 +383,7 @@
   });
   paragraphSelect.addEventListener('change', () => {
     saveDraft();
+    targetId = null;
     replying = null;
     paragraph = Number(paragraphSelect.value);
     chooseParagraph();
@@ -404,7 +453,7 @@
     }
   });
   function openLinkedNote() {
-    const linked = /^#note-(\d+)-(\d+)$/.exec(location.hash);
+    const linked = /^#note-(\d+)-(\d+)(?:-([a-f0-9-]{36})(-inbox)?)?$/.exec(location.hash);
     if (!linked) return;
     const linkedChapter = Number(linked[1]);
     const linkedParagraph = Number(linked[2]);
@@ -412,7 +461,7 @@
     if (!target || sending) return;
     if (modal.open) modal.close();
     window.readerPreview(target.node);
-    open(linkedChapter, linkedParagraph);
+    open(linkedChapter, linkedParagraph, 'paragraph', linked[3], !!linked[4]);
   }
   openLinkedNote();
   addEventListener('hashchange', openLinkedNote);
