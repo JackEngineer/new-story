@@ -14,8 +14,11 @@
 !/station.js
 !/verify-reader.cjs
 !/verify-station.cjs
+!/verify-gallery.cjs
 !/worlds.js
 !/covers.js
+!/gallery.js
+!/gallery.css
 !/home.html
 !/home.js
 !/library.mjs

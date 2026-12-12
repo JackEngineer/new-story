@@ -78,12 +78,17 @@ function validateExtras({ stories, openings }) {
 }
 
 async function homepage(books, extras) {
-  const [template, home, motion, station] = await Promise.all(
-    ['home.html', 'home.js', 'motion.js', 'station.js'].map(asset),
+  const [template, home, motion, station, covers, gallery, styles] = await Promise.all(
+    ['home.html', 'home.js', 'motion.js', 'station.js', 'covers.js', 'gallery.js', 'gallery.css'].map(asset),
   );
   const data = { books, stories: extras.stories ?? [], openings: extras.openings ?? [] };
   validateExtras(data);
-  return template.replace('/*HOME*/', () => home)
+  const coversAllowed = new Set(['mountain', 'harbor', 'city', 'train', 'clock', 'tide']);
+  for (const item of [...books, ...data.stories]) {
+    if (item.cover !== undefined && !coversAllowed.has(item.cover)) throw new Error('未知的书籍封面。');
+  }
+  return template.replace('/*GALLERY*/', () => styles)
+    .replace('/*HOME*/', () => [covers, gallery, home].join('\n'))
     .replace('/*SCENE*/', () => motion + '\n' + station)
     .replace('<!--SHELF-->', () => scriptJSON(data));
 }
@@ -133,7 +138,7 @@ export async function updateLibrary(config) {
       const { id, title, chapters, world } = book;
       const intro = spec.intro ?? chapters[0].paragraphs[0].replaceAll('**', '');
       if (typeof intro !== 'string') throw new Error('书籍简介应为文本。');
-      const entry = { id, title, world, count: chapters.length,
+      const entry = { id, title, world, cover: spec.cover, count: chapters.length,
         intro: intro.length > 78 ? intro.slice(0, 77) + '…' : intro };
       if (spec.preview === true) {
         const first = chapters[0];

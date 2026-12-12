@@ -63,6 +63,21 @@ test('选书试读只取开启的书的前两段，不改变正文章节', async
   assert.equal(await html('isle'), reader);
 });
 
+test('上架时可独立指定封面，换景和原书不变，未知封面不覆盖首页', async t => {
+  const { run, books, html } = await fixture(t);
+  await run();
+  const reader = await html('isle');
+  books[0].cover = 'clock';
+  await run();
+  const page = await html('index');
+  const catalog = JSON.parse(page.match(/id="catalog">([^<]+)</)[1]);
+  assert.equal(catalog.books[0].cover, 'clock');
+  assert.equal(await html('isle'), reader);
+  books[0].cover = 'constructor';
+  await assert.rejects(run(), /封面/);
+  assert.equal(await html('index'), page);
+});
+
 test('锚点失效、配置冲突或章节缺失时保留上一版', async t => {
   const { run, books, html } = await fixture(t);
   await run();

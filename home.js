@@ -11,32 +11,32 @@ const dialog=$('dialog'), page=$('.page')
 let view='novel', index=0
 const chapterCount = book => '长篇连载　·　已更新 '+book.count+' 章'
 const openBook = (book,toc=false) => location.assign('./'+book.id+'.html'+(toc?'#station-toc':'#station'))
+const gallery=createGallery(books,stories,feature)
 function selectTab(mode,at,length){
   view=mode
+  document.body.dataset.view=mode
   index=(at+length)%length
   for(const [id,key] of [['long','novel'],['encounter','story'],['companions','note']]){
     $('#'+id).setAttribute('aria-pressed',mode===key)
   }
   $('footer').hidden=length<2 && mode==='novel'
   $('#guest').hidden=mode==='novel'
+  $('#route').hidden=mode!=='novel'
+  $('#prev').setAttribute('aria-label',mode==='novel'?'上一本':'上一个')
+  $('#next').setAttribute('aria-label',mode==='novel'?'下一本':'下一个')
   $('#counter').textContent=String(index+1).padStart(2,'0')
   $('.count em').textContent=String(length).padStart(2,'0')
 }
 function feature(at){
-  selectTab('novel',at,books.length)
-  const book=books[index]
-  $('#stage').innerHTML='<section id="intro" class="full"><div class="kicker"></div><h1></h1><p class="lede"></p><div class="choices"><button class="choice" id="start">读这本书'+icon('right')+'</button><button class="choice" id="chapters">章节目录'+icon('shelf')+'</button></div></section>'
-  $('.kicker').textContent=chapterCount(book)
-  $('h1').textContent=book.title
-  $('.lede').textContent=book.intro
-  $('#start').onclick=()=>openBook(book)
-  $('#chapters').onclick=()=>openBook(book,true)
+  selectTab('novel',at,gallery.items.length)
+  gallery.show(index)
 }
 function home(mode,at){
   if(mode==='novel')return feature(at)
   selectTab(mode,at,openings.length)
   const o=openings[index], s=stories[index], isStory=mode==='story'
   const section=document.createElement('section')
+  section.setAttribute('aria-live','polite')
   section.id='intro'
   if(isStory){
     section.innerHTML='<div class="kicker">'+escapeText(o.place)+'　'+escapeText(o.time)+'</div><h1>'+lines(o.title)+'</h1><p class="lede">'+escapeText(o.detail)+'</p>'
@@ -71,30 +71,41 @@ function present(content,backText,action){
   $('#back').focus({preventScroll:true})
 }
 function shelf(){
-  present('<h2 id="pageTitle">全部故事</h2><div class="shelf"></div>','回到车站',()=>dialog.close())
-  for(const book of books){
+  const search=gallery.items.length>5?'<input id="find" type="search" aria-label="搜索书名" placeholder="搜索书名" autocomplete="off">':''
+  present('<h2 id="pageTitle">全部故事</h2>'+search+'<div class="shelf"></div><p id="empty" hidden>没找到这本书，换个词试试。</p>','回到车站',()=>dialog.close())
+  const shelf=$('.shelf')
+  const observer=new IntersectionObserver(entries=>{
+    for(const {target,isIntersecting} of entries){
+      if(!isIntersecting)continue
+      gallery.draw(target,gallery.items[target.dataset.item])
+      observer.unobserve(target)
+    }
+  },{root:dialog,rootMargin:'120px'})
+  dialog.addEventListener('close',()=>observer.disconnect(),{once:true})
+  for(const [i,item] of gallery.items.entries()){
     const entry=document.createElement('button')
     entry.className='entry'
-    entry.innerHTML='<em></em><span><b></b><small></small></span>'+icon('right')
-    const [mark,tint]={mountain:['山','#203551'],harbor:['潮','#275768'],city:['城','#4c425e']}[book.world]
-    entry.querySelector('em').style.background=tint
-    entry.querySelector('em').textContent=mark
-    entry.querySelector('b').textContent=book.title
-    entry.querySelector('small').textContent=chapterCount(book)
-    entry.onclick=()=>openBook(book)
-    $('.shelf').append(entry)
+    entry.innerHTML='<canvas aria-hidden="true"></canvas><span><b></b><small></small></span>'+icon('right')
+    entry.querySelector('b').textContent=item.title
+    entry.querySelector('small').textContent=item.book?chapterCount(item.book):item.intro
+    entry.onclick=()=>item.book?openBook(item.book):read(item.short,false,true)
+    const thumb=entry.querySelector('canvas')
+    thumb.dataset.item=i
+    shelf.append(entry)
+    observer.observe(thumb)
   }
-  stories.forEach((s,i)=>{
-    const b=document.createElement('button')
-    b.className='entry'
-    b.innerHTML='<em style="background:'+color(s.color)+'">'+escapeText(s.mark)+'</em><span><b>'+escapeText(s.title)+'</b><small>'+escapeText(s.hint)+'</small></span>'+icon('right')
-    b.onclick=()=>read(i,false,true)
-    $('.shelf').append(b)
-  })
+  if(search){
+    const field=$('#find')
+    field.oninput=()=>{
+      const query=field.value.trim().toLowerCase()
+      gallery.items.forEach((item,i)=>shelf.children[i].hidden=!item.title.toLowerCase().includes(query))
+      $('#empty').hidden=!!shelf.querySelector('.entry:not([hidden])')
+    }
+  }
 }
 function read(id,anchor=false,fromShelf=false){
   const s=stories[id]
-  present('<article><h2 id="pageTitle">'+escapeText(s.title)+'</h2></article><div id="mine" aria-live="polite"></div><form><label for="thought">留一张纸条</label><textarea id="thought" placeholder="你在哪一句停了下来？" maxlength="280" required></textarea><div class="row"><small>仅当前页面可见，刷新后清空</small><button disabled>留下纸条</button></div></form>',fromShelf?'全部故事':view==='story'?'回到车站':'回到 AI 旅伴',fromShelf?shelf:()=>dialog.close())
+  present('<article><h2 id="pageTitle">'+escapeText(s.title)+'</h2></article><div id="mine" aria-live="polite"></div><form><label for="thought">留一张纸条</label><textarea id="thought" placeholder="你在哪一句停了下来？" maxlength="280" required></textarea><div class="row"><small>仅当前页面可见，刷新后清空</small><button disabled>留下纸条</button></div></form>',fromShelf?'全部故事':view==='note'?'回到 AI 旅伴':'回到车站',fromShelf?shelf:()=>dialog.close())
   const article=$('article')
   s.text.forEach((line,i)=>{
     const p=document.createElement('p')
@@ -131,7 +142,8 @@ function read(id,anchor=false,fromShelf=false){
   if(anchor)requestAnimationFrame(()=>{if(dialog.open&&article.isConnected)article.querySelector('[data-annotated]').scrollIntoView({block:'start'})})
 }
 $('nav').hidden=!openings.length
-$('.brand').onclick=$('#long').onclick=()=>feature(0)
+$('.brand').onclick=()=>feature(0)
+$('#long').onclick=()=>feature(gallery.last())
 $('#encounter').onclick=()=>home('story',0)
 $('#companions').onclick=()=>home('note',0)
 $('#next').onclick=()=>home(view,index+1)
@@ -144,8 +156,14 @@ dialog.addEventListener('click',e=>{
   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close()
 })
 document.addEventListener('keydown',e=>{
-  if(dialog.open||(view==='novel' && books.length<2)||e.altKey||e.ctrlKey||e.metaKey)return
+  if(dialog.open||e.altKey||e.ctrlKey||e.metaKey)return
+  if(view==='novel'){
+    if(e.key==='Escape')gallery.close()
+    if(e.target===document.body && e.key==='Enter')$('#start').click()
+    if(e.target===document.body && e.code==='Space'){e.preventDefault();gallery.flip()}
+    if(gallery.items.length<2)return
+  }
   if(e.key==='ArrowLeft')home(view,index-1)
   if(e.key==='ArrowRight')home(view,index+1)
 })
-feature(0)
+feature(gallery.last())

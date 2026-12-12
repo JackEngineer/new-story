@@ -261,7 +261,7 @@ function paintCover(canvas, style, seed) {
     }
     poly([[88, 180], [92, 177], [112, 141], [104, 177], [91, 183]], '#e7c78c');
     poly([[88, 180], [91, 176], [62, 158], [72, 174], [91, 183]], '#f1d6a0');
-    line(91, 180, 120, 191, '#d67666'); disc(90, 179, 5, '#947245'); disc(90, 179, 3, '#ffe0a5'); disc(90, 179, 1, '#66584e');
+    disc(90, 179, 5, '#947245'); disc(90, 179, 3, '#ffe0a5'); disc(90, 179, 1, '#66584e');
     for (let i = 0; i < 8; i++) { disc(150 + i * 4, 228 + sin(i * .7) * 5, 4, '#bc986e'); disc(150 + i * 4, 228 + sin(i * .7) * 5, 2, '#29334b'); }
     line(28, 234, 50, 251, '#9c8fa3'); disc(25, 232, 2, '#e1d2be');
   }
@@ -307,4 +307,94 @@ function paintCover(canvas, style, seed) {
     box(x, 0, 1, 270, 'rgba(3,12,25,' + alpha + ')');
   }
   for (let y = 251; y < 270; y++) box(0, y, 180, 1, 'rgba(3,12,25,' + (y - 250) / 75 + ')');
+}
+
+// 只更新选中那本书，封面和内页共用一个时钟和一张底图。
+function coverAnimator(cover, leaf, style) {
+  const base = document.createElement('canvas');
+  base.width = leaf.width = cover.width;
+  base.height = leaf.height = cover.height;
+  base.getContext('2d').drawImage(cover, 0, 0);
+  const front = cover.getContext('2d');
+  const inside = leaf.getContext('2d');
+  const { sin, cos, floor, round, PI } = Math;
+  function dot(x, y, color, size = 1) {
+    front.fillStyle = color;
+    front.fillRect(round(x), round(y), size, 1);
+  }
+  function glow(x, y, size, alpha) {
+    const gradient = front.createRadialGradient(x, y, 0, x, y, size);
+    gradient.addColorStop(0, '#fff4cd');
+    gradient.addColorStop(.25, '#ffb458aa');
+    gradient.addColorStop(1, '#ff973100');
+    front.fillStyle = gradient;
+    front.globalAlpha = alpha;
+    front.fillRect(x - size, y - size, size * 2, size * 2);
+    front.globalAlpha = 1;
+  }
+  const movement = {
+    mountain(t) {
+      for (let i = 0; i < 5; i++) {
+        const x = 31 + (t * 13 % 227) - i * 11;
+        const y = 112 + sin(x / 25) * 6 + sin(i * 3.8) * 7 - x / 13;
+        const flap = round(sin(t * 5 + i) * 1.6);
+        dot(x, y, '#1a3645', 2);
+        for (const d of [-1, 1]) {
+          dot(x + d, y - 1, '#1a3645', 2);
+          dot(x + d * 3, y - flap, '#1a3645', 2);
+        }
+      }
+      for (let i = 0; i < 12; i++) {
+        const x = (31 * i + t * 4) % 120;
+        dot(x, 184 + i * 3, '#f5f3cc65', 6 + i);
+      }
+    },
+    train(t) {
+      for (let i = 0; i < 32; i++) {
+        const age = (t * .3 + i * .217) % 1;
+        const x = 116 - age * 49 + sin(5 * i + age * 3) * age * 28;
+        dot(x, 161 - age * 61, '#ffdfaeaa', i % 2 + 1);
+      }
+      for (const x of [112, 134]) glow(x, 200, 21, .68 + .25 * sin(3 * t));
+    },
+    clock(t) {
+      const angle = (floor(t) + 20) * PI / 30;
+      for (let r = 4; r < 49; r++) dot(90 + sin(angle) * r, 179 - cos(angle) * r, '#f27e59');
+      glow(90 + sin(angle) * 49, 179 - cos(angle) * 49, 6, .8);
+    },
+    tide(t) {
+      for (let i = 0; i < 40; i++) {
+        const u = (i * .618 + t * .47) % 1;
+        dot(59 + u * (27 + i % 13), 142 - u * (50 + i % 21) + u * u * 79, '#ebffddd9', 1 + i % 2);
+        dot(111 + (i * 7 + t * 8) % 70, 177 + (i * 17) % 54, '#a4d9d89c', i % 5 + 1);
+      }
+    },
+    harbor(t) {
+      const y = 135 + sin(t * 1.1) * 31;
+      for (let x = 0; x < 119; x++) {
+        const k = 1 - x / 119;
+        front.fillStyle = '#fff0b329';
+        front.fillRect(x, 141 + round((y - 151) * k), 1, 2 + round(20 * k));
+      }
+      glow(123, 141, 17, .8);
+    },
+    city(t) {
+      for (const [x, y] of [[43, 121], [153, 115], [78, 152]]) {
+        const u = (t * .4 + x * .23) % 1;
+        for (let i = 0; i < 17; i++) {
+          const r = (1 - (1 - u) ** 3) * (i % 3 + 3) * 4;
+          dot(x + sin(i * 2.4) * r, y + cos(i * 2.4) * r + 13 * u * u, 'rgba(255,230,183,' + (1 - u) + ')');
+        }
+      }
+    },
+  };
+  let frame;
+  return time => {
+    const step = floor(time * 15);
+    if (step === frame) return;
+    frame = step;
+    front.drawImage(base, 0, 0);
+    movement[style](time);
+    inside.drawImage(cover, 0, 0);
+  };
 }

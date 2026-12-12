@@ -157,6 +157,7 @@ footer[hidden]{display:flex!important;visibility:hidden}
 @media(max-width:370px){
 nav{gap:9px;margin-right:6px}nav button{font-size:12px}.brand{font-size:16px}.brand svg{width:24px}
 }
+/*GALLERY*/
 </style>
 </head>
 <body>
@@ -175,9 +176,10 @@ nav{gap:9px;margin-right:6px}nav button{font-size:12px}.brand{font-size:16px}.br
 <nav aria-label="找故事"><button id="long" aria-pressed="true">读小说</button><button id="encounter" aria-pressed="true">遇见故事</button><button id="companions" aria-pressed="false">AI 旅伴</button></nav>
 <button class="books" aria-label="全部故事"><svg aria-hidden="true"><use href="#shelf"/></svg><span>全部故事</span></button>
 </header>
-<main id="stage" aria-live="polite"></main>
+<main id="stage"></main>
 <footer>
 <div class="row"><button class="turn" id="prev" aria-label="上一个"><svg aria-hidden="true"><use href="#left"/></svg></button><div class="count"><span id="counter">01</span><i></i><em>03</em></div><button class="turn" id="next" aria-label="下一个"><svg aria-hidden="true"><use href="#right"/></svg></button></div>
+<div id="route" role="group" aria-label="按书名选书"></div>
 <button class="guest" id="guest"></button>
 </footer>
 <button id="motion" aria-label="暂停背景"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 9v6m4-6v6"/></svg></button>

@@ -8,6 +8,9 @@ const train={phase:'arriving',offset:-22,speed:10,age:0,boost:1}
 const ripples=[], meteors=[]
 let pointer=null, nextMeteor=3, bookTime=-10, breeze=0
 const sparks=[]
+const paintBook=document.querySelector('#deck')?.paintFrame
+const selecting=()=>document.body.dataset.view==='novel'
+const stacked=()=>getComputedStyle(document.body).getPropertyValue('--stacked').trim()==='1'
 function useLayer(name){
   c=layers[name].getContext('2d')
   c.clearRect(0,0,w,h)
@@ -17,7 +20,8 @@ function draw(){
   let seed=1027
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
   const min=Math.min,max=Math.max,round=Math.round,abs=Math.abs
-  const narrow=innerWidth<=640
+  const picking=selecting()
+  const narrow=innerWidth<=640 || (picking && stacked())
   h=narrow?450:384
   w=round(h*innerWidth/innerHeight)
   if(w>1080){h=round(h*1080/w);w=1080}
@@ -44,8 +48,10 @@ function draw(){
     light.addColorStop(0,col);light.addColorStop(1,'transparent')
     rect(x-r,y-r,r*2,r*2,light)
   }
-  const sea=round(h*(narrow?.745:.635)), rail=round(h*(narrow?.843:.80))
-  const mx=round(w*(narrow?.718:.758)), my=round(h*(narrow?.58:.365)), rad=round(min(w*.112,h*.097))
+  const sea=round(h*(narrow?.745:.635)), rail=round(h*(narrow?(picking?.868:.843):.80))
+  const mx=round(w*(picking?(narrow?.83:.91):(narrow?.718:.758)))
+  const my=round(h*(picking?(narrow?.16:.19):(narrow?.58:.365)))
+  const rad=round(picking?min(w*.076,h*(narrow?.049:.067)):min(w*.112,h*.097))
   const sky=c.createLinearGradient(0,0,0,sea)
   for(const [pos,col] of [[0,'#061332'],[.32,'#122956'],[.58,'#254a77'],[.76,'#75679a'],[.89,'#e58385'],[1,'#ffc385']])sky.addColorStop(pos,col)
   rect(0,0,w,h,sky)
@@ -255,7 +261,7 @@ function draw(){
     const x=rand()*w,y=rail-10+rand()*(h-rail)
     stars.push({x,y,rate:.4+rand()*.65,offset:rand()*8,fire:true})
   }
-  scene={sea,rail,mx,my,rad,trainEnd,carWidth,top,poleX,poleTop,narrow}
+  scene={sea,rail,mx,my,rad,trainEnd,carWidth,top,poleX,poleTop,narrow,picking}
   train.offset=Math.max(-trainEnd-45,Math.min(train.offset,w+4*carWidth))
   render(clock)
 }
@@ -304,7 +310,7 @@ const constellation=[
 function starBook(age){
   const {mx,my,rad,narrow}=scene
   const size=Math.min(1.7,rad/16)
-  const x=mx-rad*(narrow?2.35:1.72),y=my-rad*(narrow?1.26:.99)
+  const x=mx-rad*(narrow?2.35:1.72),y=scene.picking?my:my-rad*(narrow?1.26:.99)
   const fade=clamp((5-age)*1.3,0,1)
   let step=0
   for(const path of constellation){
@@ -333,6 +339,7 @@ function starBook(age){
 }
 function render(time){
   if(!scene)return
+  if(scene.picking)paintBook?.(time)
   const {sea,rail,trainEnd,poleX,poleTop}=scene
   screen.globalAlpha=1
   screen.drawImage(layers.sky,0,0)
@@ -392,7 +399,7 @@ function render(time){
     const age=time-spark.born
     const x=spark.x+Math.sin(age*6+spark.phase)*age*8
     const y=spark.y-age*(8+spark.phase*2)
-    light(x,y,5,'#ffe089',.54*(1-age))
+    light(x,y,5,spark.color||'#ffe089',.54*(1-age))
     pixel(g,x,y,1,1,'#fff8cf',1-age)
   }
   if(time-bookTime<5)starBook(time-bookTime)
@@ -463,6 +470,23 @@ for(const button of document.querySelectorAll('[data-scene]')){
   }
 }
 let resizeTimer
+new MutationObserver(()=>{
+  if(scene.picking!==selecting()){pointer=null;bookTime=-10;draw()}
+}).observe(document.body,{attributes:true,attributeFilter:['data-view']})
+addEventListener('storyturn',()=>{
+  if(!window.scenery.active)return
+  const x=w*(scene.narrow?.56:.66)
+  respond('sky',{x,y:h*.1})
+  respond('lake',{x:scene.mx,y:scene.sea+3})
+  const colors={train:'#ff9d6b',clock:'#ffd893',tide:'#8ff5ef',harbor:'#aff6ff',city:'#f8c8ff'}
+  const color=colors[document.body.dataset.cover]||'#ffe49b'
+  for(let i=0;i<38;i++){
+    const angle=i*2.4, radius=.25+Math.random()*.11
+    sparks.push({x:w*(scene.narrow?.5:.71)+Math.cos(angle)*Math.min(h*.95,w*1.15)*radius,
+      y:h*((scene.narrow?.34:.45)+Math.sin(angle)*radius*.69),phase:Math.random()*6,born:clock,color})
+  }
+  if(sparks.length>100)sparks.splice(0,sparks.length-100)
+})
 addEventListener('resize',()=>{
   clearTimeout(resizeTimer)
   resizeTimer=setTimeout(()=>{pointer=null;ripples.length=0;meteors.length=0;draw()},100)
