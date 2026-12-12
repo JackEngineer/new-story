@@ -3,9 +3,12 @@
 | 任务 | 查阅入口 |
 | --- | --- |
 | 设计找书、阅读和 Agent 互动 | [从一句话开始](README.md#从一句话开始) |
+| 连载、换稿、新增小说 | [更新书架](README.md#更新书架)、[书架打包](library.mjs)、[更新测试](library.test.mjs) |
+| 编辑书架首页 | [车站模板](home.html)、[选书与短篇](home.js) |
+| 选景和换景时机 | [情境配置](README.md#情境配置)、[本地识别](cues.mjs)、[识别测试](cues.test.mjs) |
 | 生成离线阅读页、调整章节解析 | [生成说明](README.md#生成离线阅读页)、[打包工具](build.mjs) |
 | 修改阅读布局、目录和续读 | [模板](template.html)、[排版](reader.css)、[交互](reader.js) |
-| 修改夜车、章节天气或动效开关 | [互动说明](README.md#背景互动)、[车站](station.js)、[山景](scene.js)、[播放与暂停](motion.js) |
+| 修改夜车、景观或动效开关 | [互动说明](README.md#背景互动)、[车站](station.js)、[山景与天气](scene.js)、[海港和城市](worlds.js)、[播放与暂停](motion.js) |
 | 验证打包、阅读和动效 | [验证说明](README.md#验证)、[打包测试](build.test.mjs)、[阅读测试](verify-reader.cjs)、[车站测试](verify-station.cjs) |
 | 判断内容能否公开 | [公开范围](README.md#公开范围) |
 | 新增源码或配置 | [.gitignore](.gitignore) 中的公开路径 |
