@@ -147,3 +147,64 @@ test('书架里的书直接打开也能回首页，单文件阅读页没有空�
     assert.equal(page.url(), index.href);
   }
 });
+
+test('书架切换小说和段内场景，更新与回首页都保留续读', async t => {
+  const { updateLibrary } = await import('./library.mjs');
+  const dir = await fs.mkdtemp(join(tmpdir(), 'shelf-check-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const site = join(dir, 'site');
+  await fs.mkdir(site);
+  const lines = Array.from({ length: 42 }, (_, i) => '风平了。' + '街灯照着石板路。'.repeat(6) + i);
+  lines[17] = '窗外下起了雪。';
+  await fs.writeFile(join(dir, 'a.md'), ['# 第一章 归途', ...lines].join('\n\n'));
+  await fs.writeFile(join(dir, 'b.md'), '# 第二章 港口\n\n海面上，浓雾渐渐笼罩了小船。');
+  const books = [
+    { id: 'shore', title: '来信', world: 'harbor', chapters: ['a.md'] },
+    { id: 'lights', title: '来信', world: 'city', chapters: [{ file: 'a.md', scene: 'storm', cues: [] }] },
+  ];
+  const config = join(dir, 'shelf.json');
+  const update = async () => {
+    await fs.writeFile(config, JSON.stringify({ output: 'site', books }));
+    await updateLibrary(config);
+  };
+  await update();
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ offline: true, viewport: { width: 1280, height: 800 } });
+  page.setDefaultTimeout(4000);
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const first = page.locator('article').first();
+  const weather = scene => page.waitForFunction(s => document.documentElement.dataset.scene === s, scene);
+  const home = page.getByRole('link', { name: '返回首页' }).first();
+  const open = () => page.locator('#start').click();
+  const goto = n => first.locator('p').nth(n).evaluate(p => p.scrollIntoView({ block: 'center' }));
+  await page.goto(pathToFileURL(join(site, 'index.html')).href);
+  await open();
+  await weather('night');
+  await page.getByRole('button', { name: '点亮灯塔' }).click();
+  await goto(19);
+  await weather('snow');
+  await goto(10);
+  await weather('night');
+  await goto(21);
+  await weather('snow');
+  await page.keyboard.press('Escape');
+  await home.click();
+  await page.locator('.books').click();
+  await page.locator('.entry').nth(1).click();
+  await weather('storm');
+  assert.equal(await page.evaluate(() => scrollY), 0);
+  await page.getByRole('button', { name: '绽放烟花' }).click();
+  await home.click();
+  books[0].chapters.push('b.md');
+  await update();
+  await page.reload();
+  assert.match(await page.locator('.kicker').innerText(), /2 章/);
+  await open();
+  await weather('snow');
+  assert.ok(Math.abs((await first.locator('p').nth(21).boundingBox()).y - 350) < 100);
+  await page.keyboard.press('ArrowRight');
+  await weather('mist');
+  assert.deepEqual(errors, []);
+});

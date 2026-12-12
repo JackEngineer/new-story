@@ -14,5 +14,9 @@
 !/station.js
 !/verify-reader.cjs
 !/verify-station.cjs
-*/
 !/worlds.js
+!/home.html
+!/home.js
+!/library.mjs
+!/library.test.mjs
+*/

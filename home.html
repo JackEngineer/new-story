@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1830">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
+<title>新故事 · 今夜，你会在哪一站下车？</title>
+<style>
+:root{color-scheme:dark;--paper:#fff2d6;--gold:#ffcf89;--edge:clamp(32px,6.3vw,130px);--song:"Songti SC","STSong","Noto Serif CJK SC",serif}
+*{box-sizing:border-box}
+html,body{margin:0;background:#0b1730;color:var(--paper);font:16px "PingFang SC","Microsoft YaHei",sans-serif}
+body:has(dialog[open]){overflow:hidden}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.65em;background:none;border:0;padding:0;line-height:1.4;transition:background .23s,color .23s,transform .23s}
+button:active{transform:scale(.97)}
+button:focus-visible,a:focus-visible,textarea:focus-visible{outline:3px solid #ffbf62;outline-offset:4px}
+svg{width:1.3em;height:1.3em;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#night,.veil,#glints{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;image-rendering:pixelated}
+.veil{background:linear-gradient(0deg,rgba(3,9,26,.96),transparent 18%,transparent 81%,rgba(2,9,31,.38)),radial-gradient(ellipse 65% 68% at 9% 45%,rgba(6,14,36,.91),rgba(5,14,36,.57) 52%,transparent 94%)}
+.shell{position:relative;display:grid;grid-template-rows:auto 1fr auto;min-height:max(630px,100svh);padding:0 var(--edge)}
+header,footer,.row,.byline{display:flex;align-items:center}
+header,footer{justify-content:space-between}
+header{min-height:clamp(84px,12svh,120px);position:relative}
+.brand{gap:12px;font:bold 27px var(--song);letter-spacing:.13em}
+.brand svg{width:42px;height:42px;color:var(--gold)}
+nav{display:flex;gap:44px;position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap}
+nav button,.books{height:44px;position:relative;font-size:15px;letter-spacing:.11em}
+nav button[aria-pressed=false]{color:#c0cadc}
+nav button[aria-pressed=true]:after{content:"";position:absolute;bottom:0;width:20px;height:2px;border-radius:2px;background:var(--gold)}
+nav button:hover,.books:hover,.guest:hover,.turn:hover{color:var(--gold)}
+main{align-self:center;margin:0 0 6.8svh 2.1vw;max-width:min(690px,58vw)}
+#intro{animation:appear .55s both}
+@keyframes appear{from{opacity:0;transform:translateY(6px);filter:blur(5px)}to{opacity:1;transform:none;filter:none}}
+.kicker{display:flex;align-items:center;gap:14px;color:var(--gold);font-size:14px;letter-spacing:.17em;font-weight:500;min-height:28px}
+.kicker:before{content:"";width:33px;height:1px;background:var(--gold)}
+h1{font:700 clamp(43px,min(4.65vw,7.2svh),86px)/1.4 var(--song);letter-spacing:.055em;margin:19px 0 16px;color:#fff6df;text-shadow:0 3px 24px #12244655}
+h1 span{display:block}
+.lede{font:400 clamp(16px,1.3vw,21px)/1.85 var(--song);letter-spacing:.095em;color:#e5e9ef;margin:0;text-shadow:0 1px 8px #0b1730}
+.choices{display:flex;flex-wrap:wrap;gap:16px;margin-top:clamp(27px,4.7svh,56px)}
+.choice{font-size:16px;font-weight:500;letter-spacing:.08em;padding:0 25px;min-height:54px;border:1px solid #ffefd688;border-radius:6px;background:#0c172775;gap:23px;backdrop-filter:blur(10px)}
+.choice:first-child{background:var(--paper);color:#171e33;border-color:transparent}
+.choice svg{width:21px;transition:transform .24s}
+.choice:hover{background:#263859}
+.choice:first-child:hover{background:#ffd995}
+.choice:hover svg{transform:translateX(4px)}
+footer{padding:18px 0 max(32px,4.5svh);gap:14px}
+.turn,.close{width:42px;height:42px;border:1px solid #dce6fe66;border-radius:50%;background:#07163250}
+.turn svg{width:18px}
+.turn:hover{background:#203960b0}
+.count{font:15px ui-monospace,"SF Mono",monospace;letter-spacing:.08em;display:flex;align-items:center;margin:0 20px;gap:12px}
+.count i{height:1px;width:46px;background:#fff2d675}
+.count em{color:#a9b8d4;font-size:13px;font-style:normal}
+.guest{gap:13px;font-size:14px;letter-spacing:.06em;text-shadow:0 2px 5px #030920}
+.guest span{display:grid;text-align:left;gap:4px}
+.guest small,.byline small{color:#b4bfd6;font-size:12px;letter-spacing:.1em}
+.robot{width:43px;height:43px;stroke:none;fill:var(--bot,#ffc574);filter:drop-shadow(0 3px 4px #151b3899)}
+.note h1{font-size:clamp(36px,min(3.64vw,6svh),68px);line-height:1.55;margin:26px 0 18px;letter-spacing:.055em}
+.byline{gap:13px;letter-spacing:.08em;font-size:17px}
+.byline span{display:grid;gap:4px}
+.note .lede{font-size:16px}
+dialog{width:min(770px,94vw);max-height:91svh;max-width:none;padding:0;color:#292d3d;border:0;border-radius:12px;background:#faf3e5;box-shadow:0 25px 80px #0007;overscroll-behavior:contain;scrollbar-width:thin;color-scheme:light}
+dialog[open]{animation:paper .26s both}
+@keyframes paper{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:none}}
+dialog::backdrop{background:#051026aa;backdrop-filter:blur(9px)}
+.bar{position:sticky;top:0;background:#faf3e5;display:flex;align-items:center;justify-content:space-between;padding:16px 30px;border-bottom:1px solid #1c2d4017;z-index:2;color:#674c36;letter-spacing:.13em;font-size:14px}
+.bar button{min-height:38px}
+.bar button:hover,.return:hover{color:#a75021}
+.close{background:#6551390c;border-color:#69554130;width:38px;height:38px}
+.page{padding:clamp(24px,5vw,60px) clamp(25px,6vw,80px) 54px}
+.page h2{font:bold clamp(30px,4vw,42px)/1.4 var(--song);letter-spacing:.06em;margin:0 0 25px}
+.shelf{display:flex;flex-direction:column;align-items:stretch}
+.entry{justify-content:space-between;border-top:1px solid #70583433;text-align:left;padding:22px 0;gap:20px}
+.entry:hover{color:#9a4d20}
+.entry b{font:bold 24px/1.6 var(--song);letter-spacing:.05em;display:block}
+.entry small{display:block;font-size:14px;color:#68625a;line-height:1.7}
+.entry em{display:grid;place-content:center;width:48px;height:64px;border-radius:2px;box-shadow:inset 4px 0 #0002,0 2px 5px #0002;flex:none;color:var(--paper);font:18px var(--song)}
+.entry span{flex:1}
+article p{font:19px/2.05 var(--song);letter-spacing:.065em;margin:20px 0;scroll-margin-top:91px}
+article p[data-annotated]{text-decoration:underline;text-decoration-color:#c27d49b3;text-underline-offset:.38em;text-decoration-thickness:1px}
+aside{background:#efe5d4;padding:21px 24px;border-radius:6px;margin:22px 0;color:#59412d}
+aside .byline{font-size:14px}
+aside small{color:#725d45!important}
+aside p,.mine p{font:16px/1.8 "PingFang SC",sans-serif;letter-spacing:.035em;margin:14px 0 6px;overflow-wrap:anywhere;white-space:pre-line}
+.return{font-size:14px;color:#824118;margin-top:12px;min-height:34px;text-align:left}
+.mine{border-left:2px solid #b17c4a;padding-left:18px;margin:22px 0;display:block}
+.mine small,form small{color:#77644f;font-size:13px}
+form{border-top:1px solid #69553835;padding-top:22px;margin-top:30px}
+textarea{width:100%;resize:vertical;min-height:90px;border:1px solid #69553850;border-radius:6px;background:#fffaf1;margin:12px 0;padding:14px;line-height:1.65}
+form .row{justify-content:space-between;gap:12px}
+form button{background:#1b3050;color:#fff4d9;padding:12px 18px;border-radius:5px;white-space:nowrap}
+form button:disabled{opacity:.52;cursor:default}
+@media(max-width:810px){
+:root{--edge:5vw}nav{gap:22px}nav button,.books{font-size:14px}
+main{max-width:85vw;margin-left:1vw}h1{font-size:clamp(37px,5.6vw,52px)}.choice{min-height:50px}
+}
+@media(max-width:640px){
+:root{--edge:6vw}
+.veil{background:linear-gradient(0deg,rgba(3,9,23,.96),transparent 15%,transparent 34%,#08163355 49%,#06142a9e 72%,#07142a77)}
+.shell{min-height:max(548px,100svh)}
+header{min-height:70px;align-items:center}
+.brand{font-size:22px;gap:7px}.brand svg{width:32px;height:32px}
+nav{position:static;transform:none;gap:15px;margin-left:auto;margin-right:18px}
+nav button{font-size:13px;letter-spacing:.03em}
+.books{width:30px}.books span{display:none}.books svg{width:22px;height:22px}
+main{align-self:start;margin:clamp(34px,6.9svh,85px) 0 0;max-width:none}
+.kicker{font-size:12px;gap:10px}.kicker:before{width:22px}
+h1,.note h1{font-size:clamp(24px,8.7vw,46px);line-height:1.48;letter-spacing:.045em;margin:15px 0 12px}
+.lede,.note .lede{font-size:15px;letter-spacing:.055em;max-width:88vw;line-height:1.75}
+.note h1{font-size:clamp(21px,6.65vw,34px)}
+.choices{gap:12px;margin-top:24px}
+.choice{padding:0 16px;font-size:14px;min-height:47px;gap:12px;letter-spacing:.045em}
+.choice svg{width:17px}.byline{font-size:15px}
+footer{padding:14px 0 max(22px,env(safe-area-inset-bottom))}
+.turn{width:36px;height:36px}.count{margin:0 9px;gap:6px;font-size:13px}.count i{width:17px}
+.guest{font-size:12px;gap:8px;letter-spacing:.02em}.guest small{font-size:10px}
+.guest svg:not(.robot){display:none}.robot{width:34px;height:34px}
+.bar{padding:11px 18px}.page{padding:26px 22px 34px}dialog{width:100vw;max-height:94svh;border-radius:12px 12px 0 0;margin:auto 0 0}.entry{gap:14px}
+.entry b{font-size:20px}.entry small{font-size:13px}article p{font-size:18px}aside{padding:17px}form small{font-size:12px}
+}
+@media(max-width:360px){.choice{padding:0 11px}.brand{font-size:18px}nav{margin-right:9px;gap:10px}.guest .robot{display:none}.note h1{font-size:23px}}
+@media(max-width:640px) and (max-height:740px){
+header{min-height:58px}main{margin-top:3.5svh}
+h1,.note h1{font-size:min(8.6vw,5.25svh);line-height:1.37;margin:8px 0 9px}
+.note h1{font-size:min(6.55vw,4.5svh)}.note .lede,.lede{font-size:14px}
+.choices{margin-top:15px;gap:9px}.choice{padding:0 12px;min-height:42px;gap:9px;font-size:13px}
+footer{padding:9px 0 13px}.guest{font-size:11px}
+}
+@media(min-width:641px) and (max-height:650px){
+.shell{min-height:max(485px,100svh)}header{min-height:65px}main{margin-bottom:4svh}h1{font-size:min(5vw,6.8svh);margin:10px 0}.note h1{font-size:5.7svh;margin:10px 0}.choices{margin-top:18px}.choice{min-height:45px}footer{padding:10px 0 18px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+#motion{position:absolute;bottom:max(32px,4.5svh);right:var(--edge);width:44px;height:44px;color:var(--paper);opacity:.78}
+#motion svg{width:24px;height:24px}
+#motion:hover{color:var(--gold);opacity:1}
+footer{padding-right:64px}
+[data-scene]{position:fixed;bottom:16px;left:50%;translate:-50% 0;background:#0e1b34ef;color:var(--paper);padding:10px 18px;border-radius:6px}
+[data-scene]:not(:focus-visible){pointer-events:none;opacity:0}
+[data-motion="off"] [data-scene]{display:none}
+@media(max-width:640px){
+#motion{bottom:max(18px,env(safe-area-inset-bottom));right:calc(var(--edge) - 6px)}
+footer{padding-right:46px}
+}
+@media(max-width:405px){.guest .robot{display:none}.guest{gap:4px}.count{margin:0 4px}}
+@media(max-width:640px) and (max-height:740px){#motion{bottom:9px}}
+@media(min-width:641px) and (max-height:650px){#motion{bottom:10px}}
+@media(max-height:480px){#motion{position:fixed;bottom:max(9px,env(safe-area-inset-bottom))}}
+[hidden]{display:none!important}
+footer[hidden]{display:flex!important;visibility:hidden}
+.full h1{font-size:clamp(36px,min(4.5vw,7.1svh),83px);text-wrap:balance;overflow-wrap:anywhere}
+.full .lede{max-width:30em;overflow-wrap:anywhere}
+.shelf b{overflow-wrap:anywhere}
+@media(max-width:640px){
+.full h1{font-size:9vw}.full .lede{font-size:15px}nav{gap:13px;margin-right:12px}nav button{font-size:13px}
+.brand{font-size:19px;gap:4px}.brand svg{width:28px}
+}
+@media(max-width:370px){
+nav{gap:9px;margin-right:6px}nav button{font-size:12px}.brand{font-size:16px}.brand svg{width:24px}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute;width:0;height:0" aria-hidden="true"><defs>
+<symbol id="book" viewBox="0 0 40 40"><path stroke-width="2" d="M3 11Q13 11 20 20Q27 11 37 11V31Q27 31 20 37Q13 31 3 31Z M20 21V36M8 18Q13 19 16 22M8 24Q13 25 16 28M24 22Q27 19 32 18M24 28Q27 25 32 24"/><path fill="currentColor" stroke="none" d="M20 0C21 6 22 7 28 8C22 9 21 10 20 16C19 10 18 9 12 8C18 7 19 6 20 0Z"/></symbol>
+<symbol id="shelf" viewBox="0 0 24 24"><path d="M3 4h4v16H3zM10 4h3v16h-3zM15 5l3.5-1 4 15-3.5 1z"/></symbol>
+<symbol id="right" viewBox="0 0 24 24"><path d="M3 12h17m-6-6 6 6-6 6"/></symbol>
+<symbol id="left" viewBox="0 0 24 24"><path d="M21 12H4m6-6-6 6 6 6"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+<symbol id="bot" viewBox="0 0 24 24"><path d="M11 2h2v2h-2zM12 4h1v3h-1zM5 6h14v2h2v9h-2v2h-3v2H8v-2H5v-2H3V8h2zM0 10h2v5H0zm22 0h2v5h-2z"/><path fill="#1c2541" d="M7 9h10v1h1v6H6v-6h1z"/><path fill="#fff3ce" d="M8 11h2v3H8zM14 11h2v3h-2zM7 7h6v1H7z"/></symbol>
+</defs></svg>
+<canvas id="night" aria-hidden="true"></canvas><canvas id="glints" aria-hidden="true"></canvas><div class="veil"></div>
+<div class="shell">
+<header>
+<button class="brand" aria-label="新故事首页"><svg aria-hidden="true"><use href="#book"/></svg>新故事</button>
+<nav aria-label="找故事"><button id="long" aria-pressed="true">读小说</button><button id="encounter" aria-pressed="true">遇见故事</button><button id="companions" aria-pressed="false">AI 旅伴</button></nav>
+<button class="books" aria-label="全部故事"><svg aria-hidden="true"><use href="#shelf"/></svg><span>全部故事</span></button>
+</header>
+<main id="stage" aria-live="polite"></main>
+<footer>
+<div class="row"><button class="turn" id="prev" aria-label="上一个"><svg aria-hidden="true"><use href="#left"/></svg></button><div class="count"><span id="counter">01</span><i></i><em>03</em></div><button class="turn" id="next" aria-label="下一个"><svg aria-hidden="true"><use href="#right"/></svg></button></div>
+<button class="guest" id="guest"></button>
+</footer>
+<button id="motion" aria-label="暂停背景"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 9v6m4-6v6"/></svg></button>
+<button data-scene="moon">点亮月旁的星图</button>
+<button data-scene="sky">划过一颗流星</button>
+<button data-scene="lake">轻拨湖水</button>
+<button data-scene="train">让列车出发</button>
+</div>
+<dialog aria-labelledby="pageTitle"><div class="bar"><button id="back"></button><button class="close" aria-label="关闭"><svg aria-hidden="true"><use href="#close"/></svg></button></div><div class="page"></div></dialog>
+<script type="application/json" id="catalog"><!--SHELF--></script>
+<script>
+/*HOME*/
+</script>
+<script>
+/*SCENE*/
+</script>
+</body>
+</html>
