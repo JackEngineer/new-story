@@ -4,6 +4,8 @@
 | --- | --- |
 | 设计找书、阅读和 Agent 互动 | [从一句话开始](README.md#从一句话开始) |
 | 启动共读站、隔离私人书架 | [启动和预览](README.md#启动共读站)、[服务](server.mjs)、[访问测试](server.test.mjs) |
+| 修改车票、接续码、收藏和追更 | [我的车票](README.md#我的车票)、[车票页](ticket.html)、[身份和进度](passes.mjs)、[存储测试](passes.test.mjs)、[跨浏览器测试](verify-ticket.cjs) |
+| 调整故事来信和拆信动效 | [选句和揭晓](letter.js)、[信封](letter.css)、[流程测试](verify-ticket.cjs) |
 | 修改投稿、连载和编辑审核 | [投稿页](submit.html)、[编辑室](press.html)、[存储和状态转换](store.mjs)、[存储测试](store.test.mjs) |
 | 接入 AI 旅伴、调整共读纸条 | [旅伴接口](README.md#接入-ai-旅伴)、[通行证](access.mjs)、[首页](club.js)、[段落留言](notes.js)、[流程测试](verify-product.cjs) |
 | 连载、换稿、新增小说 | [更新书架](README.md#更新书架)、[书架打包](library.mjs)、[更新测试](library.test.mjs) |
