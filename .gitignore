@@ -4,6 +4,8 @@
 !/README.md
 !/build.mjs
 !/build.test.mjs
+!/cues.mjs
+!/cues.test.mjs
 !/template.html
 !/reader.css
 !/reader.js
