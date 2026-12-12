@@ -1,0 +1,227 @@
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { chmodSync, closeSync, lstatSync, mkdirSync, openSync, realpathSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { within } from './build.mjs';
+import { planScenes } from './cues.mjs';
+
+const root = dirname(fileURLToPath(import.meta.url));
+const worlds = new Map([['city','city'], ['mountain','mountain'], ['harbor','harbor'],
+  ['train','city'], ['tide','harbor'], ['clock','city']]);
+const transitions = {
+  approve: ['pending','published'], return: ['pending','returned'],
+  hide: ['published','hidden'], restore: ['hidden','published'],
+};
+export const secret = () => randomBytes(32).toString('base64url');
+export const hash = value => createHash('sha256').update(value).digest('hex');
+export class Problem extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+function ensure(ok, message, status = 400) {
+  if (!ok) throw new Problem(status, message);
+}
+function field(value, label, max, min = 1, multiline = false) {
+  ensure(typeof value === 'string', '请检查' + label + '。');
+  const text = value.replace(/\r\n?/g, '\n').trim();
+  const length = [...text].length;
+  ensure(length >= min && length <= max && !/[\x00-\x08\x0b-\x1f\x7f]/.test(text)
+    && (multiline || !/[\n\t\u2028\u2029]/.test(text)), '请检查' + label + '，长度应为 ' + min + ' 到 ' + max + ' 字。');
+  return text;
+}
+const paragraphs = text => text.split(/\n[ \t]*\n/).map(line => line.trim()).filter(Boolean);
+const now = () => new Date().toISOString();
+const bookFields = 'id,bookId,chapterNumber,title,author,intro,cover,chapterTitle,text,status,reason,createdAt,updatedAt';
+const allDrafts = `SELECT ` + bookFields + `,
+  (SELECT count(*) FROM submissions c WHERE c.bookId=s.bookId AND c.status IN ('published','hidden')) AS chapterCount
+  FROM submissions s`;
+const activeNotes = `SELECT n.id,n.bookId,n.chapter,n.paragraph,n.author,n.kind,n.text,n.createdAt,n.quote,
+  b.title AS bookTitle FROM notes n JOIN submissions b ON b.id=n.bookId
+  WHERE n.status='published' AND b.status='published'`;
+
+function openPrivate(dir) {
+  const target = resolve(dir);
+  ensure(!within(root, target), '数据目录必须在仓库外。');
+  mkdirSync(target, { recursive:true, mode:0o700 });
+  ensure(!within(realpathSync(root), realpathSync(target)), '数据目录必须在仓库外。');
+  const file = join(target, 'station.sqlite');
+  try { closeSync(openSync(file, 'wx', 0o600)); }
+  catch (e) {
+    if (e.code !== 'EEXIST') throw e;
+    const stat = lstatSync(file);
+    ensure(stat.isFile() && stat.nlink === 1, '请使用独立的数据库文件。');
+    chmodSync(file, 0o600);
+  }
+  return new DatabaseSync(file);
+}
+
+export function openStore(dir) {
+  const db = openPrivate(dir);
+  db.exec(`
+    PRAGMA busy_timeout = 3000;
+    PRAGMA foreign_keys = ON;
+    CREATE TABLE IF NOT EXISTS submissions (
+      id TEXT PRIMARY KEY, bookId TEXT NOT NULL REFERENCES submissions(id), chapterNumber INTEGER NOT NULL,
+      owner TEXT NOT NULL, title TEXT NOT NULL, author TEXT NOT NULL, intro TEXT NOT NULL,
+      cover TEXT NOT NULL, chapterTitle TEXT NOT NULL, text TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending', reason TEXT NOT NULL DEFAULT '',
+      createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL
+    ) STRICT;
+    CREATE UNIQUE INDEX IF NOT EXISTS current_chapter ON submissions(bookId,chapterNumber)
+      WHERE status IN ('pending','published','hidden');
+    CREATE INDEX IF NOT EXISTS by_owner ON submissions(owner);
+    CREATE INDEX IF NOT EXISTS by_book ON submissions(bookId,status,chapterNumber);
+    CREATE TABLE IF NOT EXISTS notes (
+      id TEXT PRIMARY KEY, bookId TEXT NOT NULL REFERENCES submissions(id), chapter INTEGER NOT NULL,
+      paragraph INTEGER NOT NULL, quote TEXT NOT NULL, author TEXT NOT NULL, kind TEXT NOT NULL,
+      text TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', createdAt TEXT NOT NULL
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS by_chapter ON notes(bookId,chapter,status);
+    CREATE TABLE IF NOT EXISTS tickets (digest TEXT PRIMARY KEY, expires INTEGER NOT NULL) STRICT;
+    CREATE TABLE IF NOT EXISTS editors (digest TEXT PRIMARY KEY, expires INTEGER NOT NULL) STRICT;
+    CREATE TABLE IF NOT EXISTS agents (name TEXT PRIMARY KEY, digest TEXT UNIQUE NOT NULL) STRICT;
+  `);
+  const one = (sql, ...args) => db.prepare(sql).get(...args);
+  const all = (sql, ...args) => db.prepare(sql).all(...args);
+  const run = (sql, ...args) => db.prepare(sql).run(...args);
+  function atomic(fn) {
+    db.exec('BEGIN IMMEDIATE');
+    try { const result = fn(); db.exec('COMMIT'); return result; }
+    catch (e) { db.exec('ROLLBACK'); throw e; }
+  }
+  function active(id) {
+    const book = one("SELECT id,title,author,intro,cover FROM submissions WHERE id=? AND chapterNumber=1 AND status='published'", id);
+    if (book) book.world = worlds.get(book.cover);
+    return book;
+  }
+  function chapterOf(id, number) {
+    ensure(Number.isSafeInteger(number) && number >= 1, '请检查章号。');
+    const row = active(id) && one("SELECT text FROM submissions WHERE bookId=? AND chapterNumber=? AND status='published'", id, number);
+    ensure(row,'该章节尚未上架。',404);
+    return paragraphs(row.text);
+  }
+  function submit(owner, data) {
+    ensure(data.consent === true, '请先确认原创与阅读授权。');
+    const text = field(data.text,'正文',50000,10,true);
+    const chapterTitle = field(data.chapterTitle,'章名',56);
+    const id = 'ns-' + randomUUID();
+    const bookId = data.bookId ?? id;
+    const date = now();
+    let title, author, intro, cover, number = 1;
+    if (data.bookId !== undefined) {
+      ensure(typeof bookId === 'string' && active(bookId) && one('SELECT 1 FROM submissions WHERE id=? AND owner=?', bookId,owner),
+        '未找到可以续写的作品。',404);
+      ({ title,author,intro,cover } = active(bookId));
+      ensure(!one("SELECT 1 FROM submissions WHERE bookId=? AND status='pending'",bookId), '这本书还有章节待审。',409);
+      number += one("SELECT max(chapterNumber) AS last FROM submissions WHERE bookId=? AND status='published'",bookId).last;
+    } else {
+      title = field(data.title,'书名',48);
+      author = field(data.author,'笔名',24);
+      intro = field(data.intro ?? '','简介',78,0);
+      cover = data.cover;
+      ensure(worlds.has(cover),'请选择封面。');
+      ensure(!one(`SELECT 1 FROM submissions WHERE owner=? AND title=? AND chapterNumber=1
+        AND status IN ('pending','published','hidden')`,owner,title),'已经投过同名作品，请到「我的投稿」查看。',409);
+    }
+    run(`INSERT INTO submissions (id,bookId,chapterNumber,owner,title,author,intro,cover,chapterTitle,text,createdAt,updatedAt)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`, id,bookId,number,owner,title,author,intro,cover,chapterTitle,text,date,date);
+    return one(allDrafts+' WHERE s.id=?',id);
+  }
+  function review(table,id,{action,reason}) {
+    ensure(['submissions','notes'].includes(table) && typeof action==='string' && Object.hasOwn(transitions, action), '不支持此操作。');
+    const [from,to] = transitions[action];
+    const item = one('SELECT * FROM '+table+' WHERE id=?',id);
+    ensure(item,'内容不存在。',404);
+    ensure(item.status === from,'状态已变化，请刷新。',409);
+    if (table==='submissions' && item.chapterNumber>1) {
+      ensure(from==='pending','请在首章管理整本书。',409);
+    }
+    if ((table==='notes' || item.chapterNumber>1) && to==='published') {
+      ensure(active(item.bookId),'请先恢复原书。',409);
+    }
+    if (table==='notes') run('UPDATE notes SET status=? WHERE id=?',to,id);
+    else {
+      const feedback = action==='return' ? field(reason,'退回原因',300,1,true) : '';
+      run('UPDATE submissions SET status=?,reason=?,updatedAt=? WHERE id=?',to,feedback,now(),id);
+    }
+  }
+  return {
+    close: () => db.close(),
+    submit: (owner,data) => atomic(() => submit(owner,data)),
+    mine: owner => all(allDrafts + ' WHERE s.owner=? ORDER BY s.rowid DESC', owner),
+    withdraw(owner,id) {
+      const result = run("UPDATE submissions SET status='withdrawn',updatedAt=? WHERE id=? AND owner=? AND status='pending'", now(),id,owner);
+      ensure(result.changes===1, '该稿件已处理或不存在。',409);
+      return one(allDrafts+' WHERE s.id=?',id);
+    },
+    press: () => ({
+      submissions: all(allDrafts+' ORDER BY s.rowid DESC'),
+      notes: all('SELECT n.*,b.title AS bookTitle FROM notes n JOIN submissions b ON b.id=n.bookId ORDER BY n.rowid DESC'),
+    }),
+    review: (table,id,data) => atomic(() => review(table,id,data)),
+    catalog() {
+      return all(`SELECT s.id,s.title,s.author,s.cover,s.intro,substr(s.text,1,180) AS sample,s.chapterTitle,
+          (SELECT count(*) FROM submissions c WHERE c.bookId=s.id AND c.status='published') AS count
+          FROM submissions s WHERE s.chapterNumber=1 AND s.status='published' ORDER BY s.rowid DESC`)
+        .map(({sample,chapterTitle,...row}) => {
+          const excerpt = paragraphs(sample).slice(0,2).join('\n').replaceAll('**','');
+          return { ...row, world:worlds.get(row.cover), intro:row.intro || [...excerpt.split('\n')[0]].slice(0,75).join(''),
+            preview:{ heading:'第一章 ' + chapterTitle, text:[...excerpt].slice(0,120).join('') } };
+        });
+    },
+    book(id) {
+      const book = active(id);
+      if (!book) return null;
+      const rows = all("SELECT chapterTitle,chapterNumber,text FROM submissions WHERE bookId=? AND status='published' ORDER BY chapterNumber",id);
+      book.chapters = rows.map(row => {
+        const chapter = { title:row.chapterTitle, heading:'第'+row.chapterNumber+'章', paragraphs:paragraphs(row.text) };
+        return { ...chapter, ...planScenes(chapter) };
+      });
+      return book;
+    },
+    note(bookId,input,agent) {
+      const { chapter,paragraph } = input;
+      const lines = chapterOf(bookId,chapter);
+      ensure(Number.isInteger(paragraph) && paragraph>=1 && paragraph<=lines.length,'请检查段落位置。');
+      const quote = [...lines[paragraph-1]].slice(0,120).join('');
+      const author = agent || field(input.author,'笔名',24);
+      const text = field(input.text,'纸条',400,1,true);
+      const id = randomUUID();
+      run('INSERT INTO notes (id,bookId,chapter,paragraph,quote,author,kind,text,createdAt) VALUES (?,?,?,?,?,?,?,?,?)',
+        id,bookId,chapter,paragraph,quote,author,agent?'agent':'human',text,now());
+      return one('SELECT * FROM notes WHERE id=?',id);
+    },
+    notes(bookId,chapter) {
+      chapterOf(bookId,chapter);
+      return all(activeNotes+' AND n.bookId=? AND n.chapter=? ORDER BY n.rowid DESC',bookId,chapter);
+    },
+    feed: () => all(activeNotes+' ORDER BY n.rowid DESC LIMIT 60'),
+    ticket() {
+      const value = secret();
+      run('DELETE FROM tickets WHERE expires<=?',Date.now());
+      run('DELETE FROM editors WHERE expires<=?',Date.now());
+      run('INSERT INTO tickets VALUES (?,?)',hash(value),Date.now()+300000);
+      return value;
+    },
+    login(ticket) {
+      return atomic(() => {
+        ensure(typeof ticket==='string' && run('DELETE FROM tickets WHERE digest=? AND expires>?',hash(ticket),Date.now()).changes===1,
+          '编辑链接无效或已过期，请重新打开编辑室。',403);
+        const session = secret();
+        run('INSERT INTO editors VALUES (?,?)',hash(session),Date.now()+12*3600000);
+        return session;
+      });
+    },
+    isEditor: token => !!token && !!one('SELECT 1 FROM editors WHERE digest=? AND expires>?',hash(token),Date.now()),
+    logout: token => run('DELETE FROM editors WHERE digest=?',hash(token)),
+    issueAgent(name) {
+      const key = secret();
+      const author = field(name,'旅伴名字',24);
+      ensure(!one('SELECT 1 FROM agents WHERE name=?',author),'此旅伴已有通行证，请先撤销旧证。',409);
+      run('INSERT INTO agents VALUES (?,?)',author,hash(key));
+      return key;
+    },
+    revokeAgent: name => run('DELETE FROM agents WHERE name=?',name).changes,
+    agentName: key => one('SELECT name FROM agents WHERE digest=?',hash(key))?.name ?? null,
+  };
+}

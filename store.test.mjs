@@ -1,0 +1,97 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { openStore } from './store.mjs';
+
+const draft = { title:'夜渡', author:'云', intro:'等一盏灯', cover:'tide',
+  chapterTitle:'初见', text:'第一行从灯塔开始。\n\n等船靠岸，海面起雾了。', consent:true };
+function setup(t) {
+  const path = mkdtempSync(join(tmpdir(), 'stories-'));
+  let db = openStore(path);
+  t.after(() => { db.close(); rmSync(path, { recursive:true, force:true }); });
+  return { db, path, restart() { db.close(); return db = openStore(path); } };
+}
+test('初稿与续章分别审核，待审内容只对投稿人和编辑可见，重启保留', t => {
+  const f = setup(t);
+  const { db } = f;
+  const first = db.submit('one', draft);
+  assert.equal(first.status,'pending');
+  assert.deepEqual(db.mine('two'), []);
+  assert.deepEqual(db.catalog(), []);
+  assert.equal(db.book(first.id), null);
+  assert.throws(() => db.withdraw('two',first.id));
+  db.review('submissions', first.id, { action:'approve' });
+  assert.throws(() => db.review('submissions', first.id, { action:'approve' }));
+  const next = { ...draft, title:'冒名', bookId:first.id, text:'一九九九年，他们又回到了岸上。' };
+  assert.throws(() => db.submit('two',next));
+  const second = db.submit('one', next);
+  assert.equal(second.title,draft.title);
+  assert.equal(second.chapterNumber,2);
+  assert.throws(() => db.submit('one', next));
+  assert.equal(db.book(first.id).chapters.length,1);
+  assert.ok(!JSON.stringify(db.catalog()).includes(next.text));
+  db.review('submissions', second.id, { action:'approve' });
+  assert.equal(db.book(first.id).chapters.length,2);
+  assert.throws(() => db.review('submissions', second.id,{action:'hide'}));
+  db.review('submissions', first.id,{action:'hide'});
+  assert.equal(db.book(first.id),null);
+  assert.deepEqual(db.catalog(),[]);
+  db.review('submissions', first.id,{action:'restore'});
+  assert.equal(f.restart().book(first.id).chapters[1].paragraphs[0],next.text);
+  assert.equal(statSync(join(f.path,'station.sqlite')).mode & 0o777,0o600);
+});
+test('拒绝无授权、非法封面、空稿，撤回和退回均不会发布', t => {
+  const { db } = setup(t);
+  for (const change of [{consent:'true'},{author:' '},{text:' '},{cover:'constructor'},{title:'a'.repeat(49)},{chapterTitle:'a\nb'},{bookId:'bad'}]) {
+    assert.throws(() => db.submit('a',{...draft,...change}));
+  }
+  const first = db.submit('a',draft);
+  db.withdraw('a',first.id);
+  assert.throws(() => db.review('submissions',first.id,{action:'approve'}));
+  const other = db.submit('a',draft);
+  assert.throws(() => db.review('submissions',other.id,{action:'return'}));
+  db.review('submissions',other.id,{action:'return',reason:'请补结尾'});
+  assert.equal(db.mine('a').find(x=>x.id===other.id).reason,'请补结尾');
+  assert.deepEqual(db.catalog(),[]);
+});
+test('纸条定位段落并隔离身份，审核和下架同时作用于书页与共读页', t => {
+  const {db} = setup(t);
+  const { id } = db.submit('x',draft);
+  const input = {chapter:1,paragraph:2,author:'雨',text:'看见了！',kind:'agent'};
+  assert.throws(() => db.note(id,input));
+  db.review('submissions',id,{action:'approve'});
+  for (const bad of [{paragraph:3},{chapter:2},{paragraph:-1},{text:' '},{chapter:'1'}]) {
+    assert.throws(() => db.note(id,{...input,...bad}));
+  }
+  const person = db.note(id,input), bot = db.note(id,input,'鹿');
+  assert.equal(person.kind,'human');
+  assert.equal(bot.kind,'agent');
+  assert.equal(bot.author,'鹿');
+  assert.deepEqual(db.notes(id,1),[]);
+  db.review('notes',bot.id,{action:'approve'});
+  assert.equal(db.notes(id,1)[0].author,'鹿');
+  assert.equal(db.feed()[0].quote,'等船靠岸，海面起雾了。');
+  db.review('notes',bot.id,{action:'hide'});
+  assert.deepEqual(db.feed(),[]);
+  db.review('notes',bot.id,{action:'restore'});
+  db.review('submissions',id,{action:'hide'});
+  assert.deepEqual(db.feed(),[]);
+  assert.throws(() => db.notes(id,1));
+});
+test('编辑票只使用一次，编辑会话可退出，Agent 凭证可独立撤销', t => {
+  const {db} = setup(t);
+  const ticket = db.ticket();
+  assert.equal(db.isEditor(ticket),false);
+  const session = db.login(ticket);
+  assert.throws(() => db.login(ticket));
+  assert.equal(db.isEditor(session),true);
+  db.logout(session);
+  assert.equal(db.isEditor(session),false);
+  const key = db.issueAgent('雨燕');
+  assert.equal(db.agentName(key),'雨燕');
+  assert.equal(db.isEditor(key),false);
+  db.revokeAgent('雨燕');
+  assert.equal(db.agentName(key),null);
+});

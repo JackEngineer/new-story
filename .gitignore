@@ -23,4 +23,7 @@
 !/home.js
 !/library.mjs
 !/library.test.mjs
+!/store.mjs
+!/store.test.mjs
+!/access.mjs
 */
