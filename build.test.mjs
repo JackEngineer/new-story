@@ -17,7 +17,7 @@ async function fixture(t) {
   const output = join(root, 'output');
   await mkdir(project);
   await mkdir(output);
-  for (const [name, value] of Object.entries({ 'template.html': template, 'reader.css': assets.style, 'scene.js': assets.scene, 'reader.js': assets.reader })) {
+  for (const [name, value] of Object.entries({ 'template.html': template, 'reader.css': assets.style, 'motion.js': '/* timeline */', 'scene.js': assets.scene, 'reader.js': assets.reader })) {
     await writeFile(join(project, name), value);
   }
   return { root, project, output };
@@ -69,6 +69,7 @@ test('只读取指定 Markdown，按参数顺序组装，输出为 0600', async 
   const book = JSON.parse(html.match(/id="book">([\s\S]*?)<\/script>/)[1]);
   assert.deepEqual(book.chapters.map(chapter => chapter.title), ['后', '先']);
   assert.equal(book.title, '测试书');
+  assert.ok(html.includes('/* timeline */\n' + assets.scene));
   assert.ok(!html.includes(root));
   assert.equal((await stat(out)).mode & 0o777, 0o600);
 });

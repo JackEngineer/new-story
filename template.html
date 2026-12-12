@@ -20,12 +20,16 @@
         <svg viewBox="0 0 24 24"><path d="M8 5h13M8 12h13M8 19h13M3 5h.3M3 12h.3M3 19h.3"/></svg>目录
       </button>
       <button id="layout" aria-label="排版" title="排版"><b>Aa</b><span>排版</span></button>
+      <button id="motion" aria-label="暂停背景">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 9v6m4-6v6"/></svg>
+      </button>
       <button id="focus" aria-label="隐藏工具栏" title="隐藏工具栏，轻点正文恢复">
         <svg viewBox="0 0 24 24"><path d="M3 9V4h5M16 4h5v5M21 15v5h-5M8 20H3v-5"/></svg>
       </button>
     </div>
   </header>
   <div id="track" role="progressbar" aria-label="全书阅读进度" aria-valuemin="0" aria-valuemax="100"></div>
+  <canvas id="margins" aria-hidden="true"></canvas>
   <main id="novel"></main>
   <footer>
     <div class="ornament" aria-hidden="true">✦</div>

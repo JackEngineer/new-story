@@ -42,7 +42,18 @@
 :root[data-font="sans"] { --body-font: var(--sans) }
 :root[data-spacing="compact"] { --leading: 1.68 }
 :root[data-spacing="wide"] { --leading: 2.32 }
-body { margin: 0; overflow-anchor: none }
+body { margin: 0; overflow-anchor: none; isolation: isolate }
+#margins {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  image-rendering: pixelated;
+  z-index: -1;
+  opacity: .32;
+  mask-image: linear-gradient(to right, black, transparent var(--edge), transparent calc(100% - var(--edge)), black);
+}
 body:has(dialog[open]) { overflow: hidden }
 [hidden] { display: none !important }
 svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round }
@@ -103,6 +114,7 @@ h1 {
 }
 .chapter {
   isolation: isolate;
+  background: var(--bg);
   position: relative;
   display: grid;
   justify-items: center;
@@ -120,12 +132,25 @@ h1 {
   inset: 0;
 }
 .chapter canvas { image-rendering: pixelated; opacity: .91 }
+.chapter button {
+  position: absolute;
+  translate: -50% -50%;
+  border-radius: 50%;
+  width: clamp(46px,8vw,100px);
+  height: clamp(46px,8vw,100px);
+  touch-action: manipulation;
+}
+.moon { left: 16.6%; top: 46.2% }
+.hall { left: 86.5%; top: 53% }
+.chapter button:is(:hover, :focus-visible) { background: radial-gradient(#fff2bb33, transparent 71%) }
+[data-motion="off"] .chapter button { display: none }
 .chapter::after {
   content: "";
   background: linear-gradient(var(--bg) 0%,transparent 36%,transparent 60%,var(--bg) 100%),
               radial-gradient(ellipse 33% 65% at 50% 59%,var(--bg),transparent);
 }
-:root:not([data-theme="night"]) canvas { opacity: .2; filter: grayscale(.55) }
+:root:not([data-theme="night"]) .chapter canvas { opacity: .2; filter: grayscale(.55) }
+:root:not([data-theme="night"]) #margins { opacity: .19 }
 .number, .ornament { display: flex; align-items: center; justify-content: center; gap: 18px; color: var(--gold) }
 .number { font: 16px var(--song); letter-spacing: .24em; text-indent: .24em }
 .number::before, .number::after, .ornament::before, .ornament::after {
@@ -234,7 +259,9 @@ output { min-width: 58px; text-align: center }
 @media (max-width: 740px) {
   #tools { padding: max(5px,env(safe-area-inset-top)) 14px 5px; font-size: 14px }
   #brand span, #layout span { display: none }
-  #brand, #focus { min-width: 28px }
+  #brand, #focus, #motion { min-width: 32px }
+  .moon { left: 12.5%; top: 44.5% }
+  .hall { left: 91.9%; top: 57% }
   #brand svg { width: 26px; height: 26px }
   h1 { font-size: 15px; margin-inline: 9px; border: none; padding: 0; letter-spacing: .02em }
   .actions { gap: 4px }

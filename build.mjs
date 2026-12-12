@@ -69,10 +69,10 @@ export async function buildBook({ title, out, files, assetsDir = projectDir }) {
 
   let html;
   try {
-    const [template, style, scene, reader] = await Promise.all(
-      ['template.html', 'reader.css', 'scene.js', 'reader.js'].map(file => readFile(resolve(assetRoot, file), 'utf8')),
+    const [template, style, motion, scene, reader] = await Promise.all(
+      ['template.html', 'reader.css', 'motion.js', 'scene.js', 'reader.js'].map(file => readFile(resolve(assetRoot, file), 'utf8')),
     );
-    html = renderBook({ title: title.trim(), chapters }, { template, style, scene, reader });
+    html = renderBook({ title: title.trim(), chapters }, { template, style, scene: motion + '\n' + scene, reader });
   } catch {
     throw new Error('阅读器资源不可用或模板占位符不完整。');
   }

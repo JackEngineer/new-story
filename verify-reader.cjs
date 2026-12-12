@@ -6,7 +6,7 @@ const { pathToFileURL } = require('node:url');
 const { test } = require('node:test');
 const { chromium } = require('playwright');
 
-test('离线阅读支持连续滚动、跳章、重排和续读', async t => {
+async function openReader(t, reducedMotion = 'no-preference') {
   const { buildBook } = await import('./build.mjs');
   const dir = await fs.mkdtemp(join(tmpdir(), 'reader-check-'));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
@@ -23,7 +23,7 @@ test('离线阅读支持连续滚动、跳章、重排和续读', async t => {
 
   const browser = await chromium.launch();
   t.after(() => browser.close());
-  const page = await browser.newPage({ offline: true, viewport: { width: 390, height: 844 } });
+  const page = await browser.newPage({ offline: true, reducedMotion, viewport: { width: 390, height: 844 } });
   page.setDefaultTimeout(5000);
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -34,6 +34,12 @@ test('离线阅读支持连续滚动、跳章、重排和续读', async t => {
   const settle = () => page.evaluate(() => new Promise(resolve =>
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   await page.goto(pathToFileURL(out).href);
+  await settle();
+  return { page, errors, click, settle };
+}
+
+test('离线阅读支持连续滚动、跳章、重排和续读', async t => {
+  const { page, errors, click, settle } = await openReader(t);
   assert.equal(await page.getByRole('article').count(), 3);
   assert.equal(await page.locator('strong').count(), 3 * 42 * 3);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
@@ -65,5 +71,58 @@ test('离线阅读支持连续滚动、跳章、重排和续读', async t => {
   await page.keyboard.press('ArrowRight');
   await settle();
   assert.ok(Math.abs((await page.getByRole('article').last().boundingBox()).y) < 2);
+  assert.deepEqual(errors, []);
+});
+
+test('章首随时间变化，翻目录与手动暂停时静止，刷新保留选择', async t => {
+  const { page, errors, click, settle } = await openReader(t);
+  const canvas = page.locator('.chapter canvas').first();
+  const buffers = () => page.locator('.chapter canvas').evaluateAll(nodes => nodes.map(node => node.width > 0));
+  const frame = () => canvas.evaluate(c => c.toDataURL());
+  const waitForColor = rgb => page.waitForFunction(([r, g, b]) => {
+    const c = document.querySelector('.chapter canvas');
+    const pixels = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i] === r && pixels[i + 1] === g && pixels[i + 2] === b) return true;
+    }
+    return false;
+  }, rgb);
+  const moving = async () => {
+    const before = await frame();
+    await page.waitForTimeout(220);
+    return before !== await frame();
+  };
+  assert.ok(await moving(), '章首应有动效');
+  assert.deepEqual(await buffers(), [true, false, false]);
+  await page.getByRole('button', { name: '放飞天灯' }).first().click();
+  await waitForColor([255, 151, 81]);
+  await page.getByRole('button', { name: '惊起飞鸟' }).first().click();
+  await waitForColor([255, 227, 172]);
+  assert.ok(await page.getByRole('banner').isVisible());
+  await click('目录');
+  await settle();
+  assert.equal(await moving(), false);
+  await click('关闭');
+  assert.ok(await moving());
+  await click('暂停背景');
+  assert.equal(await moving(), false);
+  await page.reload();
+  await settle();
+  assert.equal(await moving(), false);
+  await click('播放背景');
+  assert.ok(await moving());
+  await page.keyboard.press('ArrowRight');
+  await page.waitForFunction(() => document.querySelectorAll('.chapter canvas')[1].width > 0);
+  assert.deepEqual(await buffers(), [false, true, false]);
+  assert.deepEqual(errors, []);
+});
+
+test('系统减少动态效果时默认静止，允许本次主动播放', async t => {
+  const { page, errors, click } = await openReader(t, 'reduce');
+  assert.ok(await page.getByRole('button', { name: '播放背景' }).isVisible());
+  await click('播放背景');
+  assert.ok(await page.getByRole('button', { name: '暂停背景' }).isVisible());
+  await page.reload();
+  assert.ok(await page.getByRole('button', { name: '播放背景' }).isVisible());
   assert.deepEqual(errors, []);
 });

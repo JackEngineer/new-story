@@ -1,10 +1,18 @@
-function drawMountain(canvas, chapter) {
-  const compact = canvas.clientWidth < 740;
+const weather = [
+  { kind: 'rain', sky: '#223957', horizon: '#bd8784', light: '#bfdfff', ink: '#4c7192' },
+  { kind: 'embers', sky: '#503754', horizon: '#ea7950', light: '#ffc165', ink: '#c05b1c' },
+  { kind: 'leaves', sky: '#234852', horizon: '#6a9196', light: '#c8cf8d', ink: '#536d49' },
+  { kind: 'dawn', sky: '#b16c61', horizon: '#ffd483', light: '#ffe9a4', ink: '#b97a28' },
+];
+
+function drawMountain(canvas, climate) {
+  const compact = canvas.clientWidth <= 740;
   const pixel = compact ? 1.55 : 2;
   const w = canvas.width = Math.round(canvas.clientWidth / pixel);
   const h = canvas.height = Math.round(canvas.clientHeight / pixel);
   if (!w || !h) return;
   const ctx = canvas.getContext('2d');
+  const { chapter, sky: zenith, horizon, kind } = climate;
   let seed = 632 + chapter;
   const random = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
   const { round, sin, abs, min, max, sqrt, pow } = Math;
@@ -27,8 +35,8 @@ function drawMountain(canvas, chapter) {
 
   const sky = ctx.createLinearGradient(0, 0, 0, h);
   sky.addColorStop(0, '#0a1730');
-  sky.addColorStop(.44, ['#223957', '#383758', '#263f50', '#403147'][chapter % 4]);
-  sky.addColorStop(.79, ['#bd8784', '#b76d63', '#6a9196', '#d2825e'][chapter % 4]);
+  sky.addColorStop(.44, zenith);
+  sky.addColorStop(.79, horizon);
   sky.addColorStop(1, '#112034');
   box(0, 0, w, h, sky);
   for (let i = 0; i < w / 2; i++) {
@@ -47,6 +55,11 @@ function drawMountain(canvas, chapter) {
     box(x, y, random() * 41, 1, random() > .5 ? '#f1a58752' : '#fbd09838');
   }
 
+  const clouds = document.createElement('canvas');
+  clouds.width = w;
+  clouds.height = h;
+  clouds.getContext('2d').drawImage(canvas, 0, 0);
+  ctx.clearRect(0, 0, w, h);
   const colors = ['#5e5b78', '#3b4c68', '#243853', '#12243b'];
   const ledge = round(w * (compact ? .919 : .865));
   const ground = round(h * (compact ? .68 : .666));
@@ -113,10 +126,197 @@ function drawMountain(canvas, chapter) {
     const y = h * (.76 + .17 * edge + random() * .18);
     pine(x, y, (1 - edge * .72) * (12 + random() * 33));
   }
-  for (let i = 0; i < 6; i++) {
-    const x = mx + radius + 4 + i * 5, y = my - radius * .2 - sin(i * .9) * 4 + random() * 5;
-    box(x, y, 1, 1, '#192a43');
-    box(x + 1, y + 1, 1, 1, '#192a43');
-    box(x + 2, y, 1, 1, '#192a43');
+  const ridge = document.createElement('canvas');
+  ridge.width = w;
+  ridge.height = h;
+  ridge.getContext('2d').drawImage(canvas, 0, 0);
+
+  function flock(time, flight) {
+    const startled = flight < 4;
+    const age = startled ? flight : time % 16;
+    const distance = startled ? age * 46 : age * 6;
+    ctx.globalAlpha = startled ? min(1, 4 - age) : min(1, age + .35, 16 - age);
+    for (let i = 0; i < (startled ? 12 : 6); i++) {
+      const x = mx - radius * .7 + i * 5 + distance * (.8 + i % 4 * .13);
+      const y = my - sin(i * 2.4) * 5 + sin(time * 2 + i) * 2 - distance * (.16 + (i % 3) * .08);
+      const wing = round(sin(time * 9 + i * 3) * 1.4);
+      const ink = y < my - radius ? '#ffe3ac' : '#192538';
+      box(x, y, 1, 1, ink);
+      for (const d of [-1, 1]) {
+        box(x + d, y + wing, 1, 1, ink);
+        if (startled) box(x + d * 2, y + wing * 2, 1, 1, ink);
+      }
+    }
+    ctx.globalAlpha = 1;
   }
+
+  function lanterns(age) {
+    for (let i = 0; i < 9; i++) {
+      const t = age - i * .24;
+      if (t < 0 || t > 6) continue;
+      const x = ledge - 6 + sin(2 * t + i * 9) * 5 - t * (6 + i % 5 * 4);
+      const y = ground - 10 - t * (13 + i % 3 * 4);
+      ctx.globalAlpha = min(1, t * 6, 6 - t);
+      glow(x, y, 12, '#ff87369c');
+      box(x - 2, y - 3, 5, 5, '#ff9751');
+      box(x - 1, y - 2, 3, 4, '#fff5a2');
+      box(x - 1, y + 2, 3, 1, '#df572b');
+      box(x, y + 3, 1, 2, '#ffb43f');
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function sparkle(x, y, phase) {
+    const size = Math.max(0, sin(phase)) ** 5;
+    if (size < .05) return;
+    ctx.globalAlpha = size;
+    glow(x, y, 7, '#ffbf65');
+    box(x - 2, y, 5, 1, '#fff6bf');
+    box(x, y - 3, 1, 7, '#fff6bf');
+    ctx.globalAlpha = 1;
+  }
+
+  return function paint(time, wind, events) {
+    const flight = time - events.birds;
+    const launch = time - events.lights;
+    ctx.drawImage(clouds, 0, 0);
+    if (flight < 2) glow(mx, my, radius * 3, '#fff4c581');
+    for (let i = 0; i < 24; i++) {
+      const x = (i * 71 + time * (3 + i % 8) + wind * 4) % (w + 90) - 60;
+      const y = h * (.41 + .16 * sin(i * 5)) + sin(time + i);
+      box(x, y, 12 + i % 7 * 6, 1 + i % 2, '#ffd4bc24');
+      box(x + 8, y - 1, 10 + i % 8 * 3, 1, '#ffeece21');
+    }
+    flock(time, flight);
+    ctx.drawImage(ridge, 0, 0);
+    const pulse = .65 + .18 * sin(time * 2.8) + .1 * sin(time * 5);
+    ctx.globalAlpha = launch < 2 ? 1 : pulse;
+    glow(ledge, ground - 10, compact ? 21 : 32, kind === 'embers' ? '#ff7c2acd' : '#ffbb625e');
+    if (kind === 'embers') {
+      for (let i = 0; i < 15; i++) {
+        const v = (time * .19 + i / 15) % 1;
+        ctx.globalAlpha = (1 - v) * .38;
+        glow(ledge - 11 - v * 26 + sin(v * 11 + time) * 5, ground - 11 - v * 65, 9 + v * 19, '#f2beaf');
+      }
+    }
+    ctx.globalAlpha = 1;
+    if (launch < 8) lanterns(launch);
+    if (flight > 4) sparkle(mx + radius * .81, my - radius * .58, time * 1.6);
+    if (launch > 8) sparkle(ledge, ground - (compact ? 23 : 41), time * 1.6 - 1.8);
+    drawWeather(ctx, climate, time, wind, w, h, false);
+  };
+}
+
+function drawWeather(ctx, climate, time, wind, width, height, margin) {
+  const { sin, cos, round } = Math;
+  const { kind, ink, light } = climate;
+  const wrap = n => n - Math.floor(n);
+  const rain = kind === 'rain';
+  const falling = kind === 'leaves';
+  const count = Math.ceil(width / (rain ? 2 : 5));
+  const paper = margin && document.documentElement.dataset.theme !== 'night';
+  if (margin) time *= .21;
+  ctx.fillStyle = paper ? ink : light;
+  for (let i = 1; i <= count; i++) {
+    const depth = wrap(i * .618);
+    const speed = .6 + depth;
+    const age = wrap(i * .731 + time * speed * (rain ? .8 : .12));
+    const y = round((rain || falling ? age : 1 - age) * height);
+    const sway = sin(i * 4 + time * speed);
+    let x = i * .477 + (sway * 7 + wind * age * 26) / width;
+    if (falling) x += time * .07 * speed;
+    if (rain) x -= age * .08;
+    x = round(wrap(x) * width);
+    const fade = Math.min(1, age * 6, (1 - age) * 6);
+    ctx.globalAlpha = fade * (margin ? .55 : rain ? .36 : .88) * speed * .72;
+    if (rain) {
+      const length = 1 + round(depth * 3);
+      ctx.fillRect(x, y, 1, length);
+      ctx.fillRect(x + (wind > .45 ? 1 : -1), y + length, 1, length);
+    } else if (falling) {
+      ctx.fillRect(x, y, 2, 1);
+      ctx.fillRect(x + 2, y + round(cos(time * 4 + i)), 1, 1);
+    } else {
+      ctx.fillRect(x, y, 1, depth > .8 ? 2 : 1);
+      ctx.globalAlpha *= .24;
+      ctx.fillRect(x - 1, y - 1, 3, 3);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+function mountLandscape(articles) {
+  const visible = new Set();
+  let time = 0, wind = 0, breeze = 0;
+  const margins = document.querySelector('#margins');
+  const ctx = margins.getContext('2d');
+  const text = articles[0].querySelector('.text');
+  let chapter = 0, edge = 0;
+  const scenes = articles.map((article, chapter) => {
+    const canvas = article.querySelector('canvas');
+    canvas.width = 0;
+    const climate = { ...weather[chapter % weather.length], chapter };
+    const events = { birds: -10, lights: -10 };
+    for (const [name, label, action] of [['moon', '惊起飞鸟', 'birds'], ['hall', '放飞天灯', 'lights']]) {
+      const button = document.createElement('button');
+      button.className = name;
+      button.title = label;
+      button.setAttribute('aria-label', label);
+      button.onclick = () => { if (window.scenery.active) events[action] = time; };
+      canvas.after(button);
+    }
+    return { canvas, climate, events };
+  });
+
+  const byCanvas = new Map(scenes.map(scene => [scene.canvas, scene]));
+  const resize = new ResizeObserver(entries => {
+    for (const { target } of entries) {
+      if (target === margins || target === text) {
+        margins.width = Math.round(margins.clientWidth / 2);
+        margins.height = Math.round(margins.clientHeight / 2);
+        edge = Math.max(0, Math.floor((text.getBoundingClientRect().left - 4) / 2));
+        margins.style.setProperty('--edge', edge * 2 + 'px');
+      } else {
+        const scene = byCanvas.get(target);
+        if (!visible.has(scene)) continue;
+        scene.paint = drawMountain(target, scene.climate);
+        scene.paint?.(time, wind, scene.events);
+      }
+    }
+  });
+  const observer = new IntersectionObserver(entries => {
+    for (const { target, isIntersecting } of entries) {
+      const scene = byCanvas.get(target);
+      if (isIntersecting) {
+        visible.add(scene);
+        resize.observe(target);
+      } else {
+        visible.delete(scene);
+        resize.unobserve(target);
+        scene.paint = null;
+        target.width = 0;
+      }
+    }
+  }, { rootMargin: '96px 0px' });
+  resize.observe(margins);
+  resize.observe(text);
+  for (const { canvas } of scenes) observer.observe(canvas);
+
+  addEventListener('pointermove', event => {
+    if (window.scenery.active) breeze = event.clientX / innerWidth * 2 - 1;
+  }, { passive: true });
+  document.addEventListener('pointerleave', () => { breeze = 0; });
+  window.scenery.animate((now, dt) => {
+    time = now;
+    wind += (breeze - wind) * Math.min(1, dt * 3);
+    for (const scene of visible) scene.paint?.(time, wind, scene.events);
+    if (edge < 14) return;
+    const { width, height } = margins;
+    for (const x of [0, width - edge]) {
+      ctx.setTransform(1, 0, 0, 1, x, 0);
+      ctx.clearRect(-3, 0, edge + 6, height);
+      drawWeather(ctx, scenes[chapter].climate, time + (x ? 2 : 0), wind, edge, height, true);
+    }
+  });
+  return index => { chapter = index; };
 }

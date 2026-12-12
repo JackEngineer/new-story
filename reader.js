@@ -54,6 +54,7 @@ const articles = book.chapters.map((chapter, index) => {
   return article;
 });
 const blocksByChapter = articles.map(article => [article.firstChild, ...article.lastChild.children]);
+const setWeather = mountLandscape(articles);
 
 const defaults = { theme: 'night', font: 'song', spacing: 'normal', size: innerWidth < 600 ? 18 : 20 };
 const key = 'new-story:' + Array.from(book.title).reduce((hash, c) =>
@@ -151,6 +152,7 @@ function update() {
   progress.style.transform = 'scaleX(' + ratio + ')';
   progress.setAttribute('aria-valuenow', Math.round(ratio * 100));
   const chapter = Math.max(0, chapterAt(scrollY + innerHeight * .25));
+  setWeather(chapter);
   for (let i = 0; i < contents.children.length; i++) {
     if (i === chapter) contents.children[i].setAttribute('aria-current', 'location');
     else contents.children[i].removeAttribute('aria-current');
@@ -209,7 +211,7 @@ menu.addEventListener('click', event => {
 });
 
 get('main').onclick = event => {
-  if (event.detail > 1 || !getSelection().isCollapsed) return;
+  if (event.target.closest('button') || event.detail > 1 || !getSelection().isCollapsed) return;
   showTools(tools.classList.contains('away'));
 };
 addEventListener('keydown', event => {
@@ -236,9 +238,4 @@ addEventListener('pagehide', remember);
 addEventListener('resize', () => {
   restore(readingMark);
   update();
-});
-articles.forEach((article, index) => {
-  const art = article.querySelector('canvas');
-  const observer = new ResizeObserver(() => drawMountain(art, index));
-  observer.observe(art);
 });
