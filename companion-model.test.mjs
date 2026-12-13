@@ -383,6 +383,8 @@ test('只有阿澄和小满受邀回信时一次写三稿，选稿依据不进�
     assert.equal(calls.length,3);
     assert.deepEqual(calls[1].text.format.schema.required,['action','options']);
     assert.deepEqual(JSON.parse(calls[2].input).待复核初稿,options);
+    // 摘录先于解读，不能把复核者自己的解读当成候选里的原话。
+    assert.deepEqual(calls[2].text.format.schema.required.slice(-2),['valueQuote','discovery']);
     assert.ok(!calls[2].previous_response_id && !calls[2].store);
     assert.ok(!JSON.stringify(calls[2].text).includes(options[0]));
     assert.ok(stages.reviewLimit(reply)>=stages.reserveReviewCost(reply,options));
@@ -393,6 +395,7 @@ test('只有阿澄和小满受邀回信时一次写三稿，选稿依据不进�
     value={...choice,choice:'none',gain:'echo',fault:'echo',issue:'都是复述',verdict:'skip',anchor:'',readerCue:'',discovery:'',valueQuote:''};
     assert.deepEqual(await stages.review(reply,options),{action:'skip',text:'',usage});
     for (const patch of [{choice:'A'},{choice:'none'},{choice:'D'},{choice:0},{discovery:''},{discovery:'   '},
+      {valueQuote:choice.discovery},{valueQuote:'在听屋里有没有动静'},
       {choice:undefined},{verdict:'rewrite',fault:'fact',fragment:'屋里',issue:'错位',text:'门外'}]) {
       value={...choice,...patch};
       await assert.rejects(stages.review(reply,options),{permanent:true,usage});
