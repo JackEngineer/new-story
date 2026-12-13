@@ -240,7 +240,7 @@ test('独立复核重新读原文和来信，隔离写稿请求和初稿中的�
     const body=JSON.parse(options.body);
     calls.push(body);
     const value=calls.length===1?{action:'reply',text:draft}:
-      {verdict:'rewrite',fault:'attribution',fragment:draft,issue:'读者没说绕开门槛',anchor:'又停了一次',readerCue:'怕吵醒孩子',text:revised};
+      {gain:'off_topic',valueQuote:'为什么偏偏是又一次',verdict:'rewrite',fault:'attribution',fragment:draft,issue:'读者没说绕开门槛',anchor:'又停了一次',readerCue:'怕吵醒孩子',text:revised};
     return Response.json({...result,output:[{...message(decision),content:[{type:'output_text',text:JSON.stringify(value)}]}]});
   };
   const write=createDraft({apiKey,fetchImpl,model:'gpt-5.4'});
@@ -257,7 +257,7 @@ test('独立复核重新读原文和来信，隔离写稿请求和初稿中的�
   assert.ok(b.instructions.includes('两双也可能都是自己用的吧？'));
   assert.equal(b.model,'gpt-5.4');
   assert.equal(b.reasoning.effort,'low');
-  assert.deepEqual(b.text.format.schema.required,['anchor','readerCue','fault','verdict','fragment','issue','text']);
+  assert.deepEqual(b.text.format.schema.required,['anchor','readerCue','gain','fault','verdict','fragment','issue','text','valueQuote']);
   assert.equal(b.store,false);
   assert.deepEqual(b.tools,[]);
   assert.equal(b.tool_choice,'none');
@@ -273,13 +273,14 @@ test('独立复核重新读原文和来信，隔离写稿请求和初稿中的�
 test('复核只允许保留、改写或略过，终稿仍需逐字核对出处，出错不得降级为初稿',async()=>{
   const {createReviewer}=await import('./companion-model.mjs');
   const draft='扫帚停下来，是不是有人还在睡？';
-  const keep={verdict:'keep',fault:'none',fragment:'',issue:'',anchor:'门槛前',readerCue:'怕吵醒',text:''};
+  const noteKeep={verdict:'keep',fault:'none',fragment:'',issue:'',anchor:'门槛前',readerCue:'怕吵醒',text:''};
+  const keep={...noteKeep,gain:'insight',valueQuote:'是不是有人还在睡'};
   const check=(value,task=reply,original=draft)=>createReviewer({apiKey,fetchImpl:async()=>Response.json({
     ...result,output:[{...message(decision),content:[{type:'output_text',text:JSON.stringify(value)}]}],
   })})(task,original);
   assert.deepEqual(await check(keep),{action:'reply',text:draft,usage});
-  assert.deepEqual(await check({...keep,readerCue:''},note),{action:'note',text:draft,usage});
-  const skip={verdict:'skip',fault:'echo',fragment:'',issue:'没有新发现',text:'',anchor:'',readerCue:''};
+  assert.deepEqual(await check({...noteKeep,readerCue:''},note),{action:'note',text:draft,usage});
+  const skip={gain:'echo',valueQuote:'',verdict:'skip',fault:'echo',fragment:'',issue:'没有新发现',text:'',anchor:'',readerCue:''};
   assert.deepEqual(await check(skip),{action:'skip',text:'',usage});
   for (const patch of [{text:'偷偷更换'},{fault:'fact'},{issue:'想润色'},{fragment:'扫帚'},{anchor:'起风了'},{readerCue:'门槛前'},
     {verdict:'rewrite',fault:'quote',fragment:draft,issue:'引文不符',text:'我倒想起一件事。'},
@@ -287,9 +288,9 @@ test('复核只允许保留、改写或略过，终稿仍需逐字核对出处�
     {verdict:'pass'},{...skip,text:'越权发言'},{verdict:'skip'},{role:'reader'},{issue:null}]) {
     await assert.rejects(check({...keep,...patch}),{permanent:true,usage});
   }
-  const bad='你说“绕开门槛”有道理。';
-  const correction={...keep,verdict:'rewrite',fault:'quote',fragment:'绕开门槛',issue:'读者说的是怕吵醒孩子',text:'怕吵醒孩子'};
-  assert.equal((await check(correction,reply,bad)).text,'你说“怕吵醒孩子”有道理。');
+  const bad='你说“绕开门槛”有道理。可他在等谁先开门呢？';
+  const correction={...keep,valueQuote:'在等谁先开门',verdict:'rewrite',fault:'quote',fragment:'绕开门槛',issue:'读者说的是怕吵醒孩子',text:'怕吵醒孩子'};
+  assert.equal((await check(correction,reply,bad)).text,'你说“怕吵醒孩子”有道理。可他在等谁先开门呢？');
   await assert.rejects(check({...correction,fragment:bad,text:'你刚才提的“绕开门槛”呢？'},reply,bad),{permanent:true});
   await assert.rejects(check(keep,reply,bad),{permanent:true});
   await assert.rejects(check(keep,reply,reply.parentText),{permanent:true});
@@ -299,7 +300,7 @@ test('复核只允许保留、改写或略过，终稿仍需逐字核对出处�
 test('只修正初稿里能定位的问题，保留其余文字，拼接后重新校验',async()=>{
   const {createReviewer}=await import('./companion-model.mjs');
   const draft='我猜是怕吵醒人。孩子已经睡了。可怎么又停了一次？';
-  const fix={verdict:'rewrite',fault:'fact',fragment:'孩子已经睡了。',issue:'孩子睡着只是来信里的猜想',
+  const fix={gain:'insight',valueQuote:'可怎么又停了一次',verdict:'rewrite',fault:'fact',fragment:'孩子已经睡了。',issue:'孩子睡着只是来信里的猜想',
     anchor:'又停了一次',readerCue:'怕吵醒',text:'说不定真有人在睡。'};
   const apply=(patch={},source=draft,task=reply)=>createReviewer({apiKey,fetchImpl:async()=>Response.json({
     ...result,output:[{...message(decision),content:[{type:'output_text',text:JSON.stringify({...fix,...patch})}]}],
@@ -317,4 +318,32 @@ test('只修正初稿里能定位的问题，保留其余文字，拼接后重�
   await assert.rejects(apply({fault:'attribution',readerCue:''},draft,note),{permanent:true});
   await assert.rejects(apply({fragment:'又停了一次',text:'有点奇怪'},'你说“孩子睡着了”。怎么又停了一次？'),{permanent:true});
   await assert.rejects(apply({fragment:draft,text:reply.parentText}),{permanent:true});
+});
+
+test('回信复核须在终稿中指出新读法，照抄来信、纸条或小说不能当成发现',async()=>{
+  const {createReviewer}=await import('./companion-model.mjs');
+  const draft='可能吧。他会不会怕吵醒孩子？';
+  const phrase='要是怕吵，怎么不等孩子醒了再扫呢？';
+  const edit={gain:'echo',fault:'echo',verdict:'rewrite',fragment:'他会不会怕吵醒孩子？',
+    anchor:'又停了一次',readerCue:'怕吵醒',issue:'只重复了读者的问题',text:phrase,valueQuote:'怎么不等孩子醒了再扫'};
+  const apply=(patch={},source=draft)=>createReviewer({apiKey,fetchImpl:async()=>Response.json({
+    ...result,output:[{...message(decision),content:[{type:'output_text',text:JSON.stringify({...edit,...patch})}]}],
+  })})(reply,source);
+  assert.deepEqual(await apply(),{action:'reply',text:'可能吧。'+phrase,usage});
+  assert.equal((await apply({gain:'off_topic',fault:'miss'})).text,'可能吧。'+phrase);
+  const keep={gain:'insight',fault:'none',verdict:'keep',fragment:'',text:'',issue:''};
+  assert.deepEqual(await apply(keep,phrase),{action:'reply',text:phrase,usage});
+  await assert.rejects(apply({...keep,valueQuote:'根本没写的发现'},phrase),{permanent:true,usage});
+  for (const valueQuote of ['','醒了','怕吵醒孩子','每次都绕开门槛','在门槛前，又停了一次','有人在门口扫雪']) {
+    await assert.rejects(apply({...keep,valueQuote},'可能吧。'+valueQuote+'？'),{permanent:true,usage});
+  }
+  for (const patch of [{gain:'echo'},{gain:'off_topic'},{gain:'unsafe'},{gain:'bad'},{valueQuote:null},
+    {gain:undefined},{valueQuote:undefined}]) {
+    await assert.rejects(apply({...keep,...patch},phrase),{permanent:true,usage});
+  }
+  await assert.rejects(apply({text:'他会不会怕吵醒孩子呢？',valueQuote:'怕吵醒孩子'}),{permanent:true});
+  await assert.rejects(apply({gain:'insight'}),{permanent:true});
+  await assert.rejects(apply({gain:'unsafe'}),{permanent:true});
+  await assert.rejects(apply({valueQuote:'他会不会怕吵醒孩子'}),{permanent:true});
+  await assert.rejects(apply({valueQuote:'谁也不敢敲门'},'谁也不敢敲门。他会不会怕吵醒孩子？'),{permanent:true});
 });
