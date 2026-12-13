@@ -297,6 +297,10 @@ function reviewedText(value,task,draft,invalid,alternatives=[]) {
   if (overlaps(replacement.at(-1),after[0])) replacement=replacement.slice(0,-1);
   const revised=before+replacement+after;
   if (revised.trim()===draft.trim()) throw invalid;
+  // 局部改稿有时会把片段外的整句再抄一遍。拒绝新产生的连句重复，不替模型删句。
+  for (const [,sentence] of revised.matchAll(/(?:^|[。！？])([^。！？]{4,}[。！？])\1/gu)) {
+    if (!draft.includes(sentence+sentence)) throw invalid;
+  }
   // 不允许通过局部替换转发未选中的整封回信。两稿本来就有的共用文字不算拼稿。
   if (alternatives.length && copiesAlternative(revised,draft,alternatives)) throw invalid;
   return revised;

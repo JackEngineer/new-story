@@ -353,6 +353,9 @@ test('只修正初稿里能定位的问题，保留其余文字，拼接后重�
   assert.equal((await apply({fragment:'已经睡了',text:'也许睡了。'})).text,'我猜是怕吵醒人。孩子也许睡了。可怎么又停了一次？');
   assert.equal((await apply({text:''})).text,'我猜是怕吵醒人。可怎么又停了一次？');
   assert.equal((await apply({text:'$&'})).text,'我猜是怕吵醒人。$&可怎么又停了一次？');
+  for (const text of ['我猜是怕吵醒人。说不定真有人在睡。','说不定真有人在睡。可怎么又停了一次？']) {
+    await assert.rejects(apply({text}),{permanent:true,usage});
+  }
   for (const patch of [{fault:'style'},{fault:'none'},{fault:'unsafe'},{fault:'format'},
     {fragment:' '},{fragment:'睡着'},{fragment:'。'},{issue:''},{issue:' '},{issue:null},
     {text:fix.fragment},{text:'你说“孩子睡着了”。'},{text:'长'.repeat(65)}]) {
