@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createStation} from './server.mjs';
@@ -48,7 +48,7 @@ async function setup(t) {
     await new Promise(done=>server.close(done));
     await rm(dir,{recursive:true,force:true});
   });
-  return {start,db,id,pass,base,approve,invite,notes,calls,decide,publish};
+  return {start,db,id,pass,base,approve,invite,notes,calls,decide,publish,workerDir:join(dir,'worker')};
 }
 
 test('首次读到第二段，先审后见，普通回复不触发，邀约只回一次，回早段不会带上后文',async t=>{
@@ -290,4 +290,169 @@ test('被拒绝的输出扣除实际用量，不反复请求同一段，也不�
   assert.equal((await start().tick()).status,'idle');
   assert.equal(calls.length,0);
   assert.deepEqual(notes(),[]);
+});
+
+test('纸条和回信都能改掉初稿里的照抄，送审与预览只用复核稿',async t=>{
+  const {start,notes,approve,invite}=await setup(t);
+  const reviews=[];
+  const options={
+    decide:async task=>({action:task.mode,text:task.parentText??task.passages.at(-1)}),
+    review:async(task,draft)=>{
+      reviews.push({task,draft});
+      return {action:task.mode,text:task.mode==='note'?remark:answer};
+    },
+  };
+  const preview=await start({...options,submit:false}).tick();
+  assert.equal(preview.text,remark);
+  assert.deepEqual(notes(),[]);
+  const worker=start(options);
+  assert.equal((await worker.tick()).status,'submitted');
+  const [root]=notes();
+  assert.equal(root.text,remark);
+  approve(root);
+  const letter=invite(root);
+  approve(letter);
+  assert.equal((await worker.tick({read:false})).status,'submitted');
+  assert.equal(notes()[0].text,answer);
+  assert.equal(notes()[0].replyTo,letter.id);
+  assert.deepEqual(reviews.map(r=>r.draft),['第二声汽笛迟了两分钟。','第二声汽笛迟了两分钟。',remark]);
+  assert.equal(reviews[2].task.text,letter.text);
+  assert.doesNotMatch(JSON.stringify(reviews),/白橡树|未获许可|匿名乘客/);
+  assert.equal(worker.usage().calls,6);
+});
+
+test('只剩一次时不写初稿，复核前按实际初稿预扣，金额不足不预览',async t=>{
+  const {start,calls,notes}=await setup(t);
+  const options={submit:false,maxCost:100,reserveCost:()=>80,actualCost:()=>30,
+    reserveReviewCost:(task,text)=>{
+      assert.deepEqual(task,calls[0]);
+      assert.equal(text,remark);
+      return 71;
+    },review:()=>assert.fail('额度不足不能复核')};
+  assert.equal((await start({...options,maxCalls:1}).tick()).status,'budget');
+  assert.equal(calls.length,0);
+  const worker=start(options);
+  assert.deepEqual(await worker.tick(),{status:'budget'});
+  assert.equal(calls.length,1);
+  assert.deepEqual({...worker.usage()},{calls:1,spent:30});
+  assert.deepEqual(notes(),[]);
+});
+
+test('两次调用分别预扣和结算，复核超时保留预扣、永久拒绝只扣实际用量',async t=>{
+  const {start,notes,workerDir}=await setup(t);
+  const draft='初稿不能在模型超时后泄露。';
+  const config={maxCalls:4,maxCost:190,reserveCost:()=>60,actualCost:()=>20,
+    reserveReviewCost:()=>75,actualReviewCost:usage=>usage.input,
+    decide:async()=>({action:'note',text:draft,usage:{input:10}})};
+  const first=start({...config,review:async()=>{
+    assert.deepEqual({...first.usage()},{calls:2,spent:95});
+    throw Error('复核超时');
+  }});
+  await assert.rejects(first.tick(),/复核超时/);
+  assert.deepEqual({...first.usage()},{calls:2,spent:95});
+  const next=start({...config,review:async()=>{
+    throw Object.assign(Error('复核拒绝'),{permanent:true,usage:{input:33}});
+  }});
+  assert.deepEqual(await next.tick(),{status:'rejected'});
+  assert.deepEqual({...next.usage()},{calls:4,spent:148});
+  assert.equal((await next.tick()).status,'idle');
+  assert.deepEqual(notes(),[]);
+  assert.ok(!(await readFile(join(workerDir,'companion.sqlite'))).includes(draft));
+});
+
+test('初稿略过不复核，复核略过可继续读，复核稿照抄依旧拒绝',async t=>{
+  const {start,notes,calls}=await setup(t);
+  const skip=async()=>({action:'skip',text:''});
+  const first=start({decide:skip,review:()=>assert.fail('略过无需复核')});
+  assert.equal((await first.tick()).status,'skipped');
+  assert.equal(first.usage().calls,1);
+  const preview=start({submit:false,review:skip});
+  assert.equal((await preview.tick()).status,'skipped');
+  assert.equal((await preview.tick()).paragraph,3);
+  assert.equal((await preview.tick()).status,'idle');
+  const next=start({review:async task=>({action:'note',text:task.passages.at(-1)})});
+  assert.equal((await next.tick()).status,'rejected');
+  assert.equal(calls.length,3);
+  assert.equal(next.usage().calls,7);
+  assert.deepEqual(notes(),[]);
+});
+
+test('初稿完成后原文变化或读者撤回邀请，复核前停止且不扣第二次额度',async t=>{
+  const {start,notes,approve,invite,db,id}=await setup(t);
+  const review=()=>assert.fail('授权或上下文变化后不得复核');
+  let reads=0;
+  const preview=start({submit:false,review,fetchImpl:async(url,options)=>{
+    const res=await fetch(url,options);
+    if (!url.endsWith('/books/'+id) || ++reads===1) return res;
+    const {book}=await res.json();
+    book.chapters[0].paragraphs[0]='第一声汽笛没有响。';
+    return Response.json({book});
+  }});
+  assert.deepEqual(await preview.tick(),{status:'cancelled'});
+  assert.equal(preview.usage().calls,1);
+  await start().tick();
+  const [root]=notes();
+  approve(root);
+  approve(invite(root));
+  reads=0;
+  const worker=start({review,fetchImpl:async(url,options)=>{
+    if (url.endsWith('/books/'+id) && ++reads===2) db.preferences('reader',{enabled:false});
+    return fetch(url,options);
+  }});
+  assert.deepEqual(await worker.tick(),{status:'cancelled'});
+  assert.equal(worker.usage().calls,3);
+  assert.equal(notes().length,2);
+});
+
+test('启用复核后不重放旧版未复核的待送稿',async t=>{
+  const {start,notes}=await setup(t);
+  const old=start({fetchImpl:(url,options)=>{
+    if (options.method==='POST') throw Error('未送达');
+    return fetch(url,options);
+  }});
+  await assert.rejects(old.tick(),/未送达/);
+  const next=start({review:async()=>({action:'skip',text:''})});
+  await next.tick();
+  assert.deepEqual(notes(),[]);
+});
+
+test('送审回执正文有误时仅重放已复核的定稿，重启不消耗模型额度',async t=>{
+  const {start,notes,calls,workerDir}=await setup(t);
+  const final='雾里凭什么能把晚了几分钟听得这么准？';
+  const config={maxCalls:2,review:async()=>({action:'note',text:final})};
+  const first=start({...config,fetchImpl:async(url,options)=>{
+    const res=await fetch(url,options);
+    if (options.method!=='POST') return res;
+    const {note}=await res.json();
+    assert.equal(note.text,final);
+    return Response.json({note:{...note,text:'回执正文不符'}});
+  }});
+  await assert.rejects(first.tick(),/送审结果/);
+  assert.ok(!(await readFile(join(workerDir,'companion.sqlite'))).includes(remark));
+  const worker=start(config);
+  assert.equal((await worker.tick()).status,'submitted');
+  assert.equal((await worker.tick()).status,'idle');
+  assert.equal(worker.usage().calls,2);
+  assert.equal(calls.length,1);
+  assert.deepEqual(notes().map(n=>n.text),[final]);
+});
+
+test('慢速生成和复核期间持有共享锁，其他进程无法重复领取',async t=>{
+  const {start,id,workerDir,pass,base,decide}=await setup(t);
+  let now=0;
+  const config={clock:()=>now,maxCalls:8,decide,submit:true};
+  const other=openCompanion({...config,bookId:id,dir:workerDir,base,pass});
+  t.after(()=>other.close());
+  let concurrent;
+  const worker=start({...config,decide:async task=>{
+    now+=110000;
+    return decide(task);
+  },review:async task=>{
+    now+=110000;
+    concurrent=await other.tick();
+    return {action:task.mode,text:remark};
+  }});
+  assert.equal((await worker.tick()).status,'submitted');
+  assert.deepEqual(concurrent,{status:'busy'});
+  assert.equal(worker.usage().calls,2);
 });

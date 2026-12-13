@@ -17,20 +17,26 @@ function context(book,chapter,paragraph,letter) {
     : {mode:'note',memory,passages};
 }
 
+function hasText(result,task) {
+  return result?.action===task.mode && typeof result.text==='string' && !!result.text.trim() &&
+    [...result.text].length<=400 && !/[\x00-\x08\x0b-\x1f\x7f]/.test(result.text);
+}
+
 function acceptable(result,task) {
-  if (result?.action!==task.mode || typeof result.text!=='string' ||
-      [...result.text].length>400 || /[\x00-\x08\x0b-\x1f\x7f]/.test(result.text)) return false;
+  if (!hasText(result,task)) return false;
   const text=flat(result.text);
   return text.length>0 && ![...task.passages,...task.memory,task.text,task.parentText].filter(Boolean)
     .some(p=>text.length>=5 && flat(p).includes(text) || flat(p).length>=8 && text.includes(flat(p)));
 }
 
-// decide 是外部注入的阅读函数。没有它时绝不触发生成，送审也须单独开启。
-export function openCompanion({dir,base,bookId,pass,agent='拾针',decide,submit=false,maxCalls=0,
-  clock=Date.now,fetchImpl=fetch,trial=false,maxCost=0,reserveCost=()=>0,actualCost=()=>0}) {
+// 注入 review 时，decide 只写初稿。初稿只在本轮内存里交给复核函数。
+export function openCompanion({dir,base,bookId,pass,agent='拾针',decide,review,submit=false,maxCalls=0,
+  clock=Date.now,fetchImpl=fetch,trial=false,maxCost=0,reserveCost=()=>0,actualCost=()=>0,
+  reserveReviewCost=reserveCost,actualReviewCost=actualCost}) {
   const url=new URL(base);
   if (!tastes.some(t=>t.name===agent) || url.origin!==base || !(url.protocol==='https:' || url.hostname==='127.0.0.1' && url.protocol==='http:') ||
       typeof submit!=='boolean' || !/^ns-[a-z0-9-]+$/.test(bookId) || !/^[\w-]{43}$/.test(pass) ||
+      review!==undefined && typeof review!=='function' ||
       ![maxCalls,maxCost].every(n=>Number.isSafeInteger(n)&&n>=0)) throw Error('请检查车站地址、旅伴和额度。');
   const db=openPrivate(dir,'companion.sqlite');
   db.exec(`
@@ -75,7 +81,8 @@ export function openCompanion({dir,base,bookId,pass,agent='拾针',decide,submit
     for (const row of pending) {
       const draft=JSON.parse(row.draft);
       if (draft.scope!==key()) continue;
-      if (draft.reply && !valid.has(row.key)) save(row.key,'closed');
+      // 旧版待重试稿可能已被车站收件，不复用，也不在相同编号下换稿。
+      if (review && draft.reviewed!==true || draft.reply && !valid.has(row.key)) save(row.key,'closed');
       else if (row.retryAt>clock()) cooling.add(draft.chapter);
     }
     if (!letters) return {status:'disabled'};
@@ -87,7 +94,7 @@ export function openCompanion({dir,base,bookId,pass,agent='拾针',decide,submit
     if (book?.id!==bookId) return {status:'disabled'};
     if (letter) {
       const {chapter,paragraph,id}=letter;
-      return {k:key(id),task:context(book,chapter,paragraph,letter),chapter,paragraph,replyTo:id};
+      return {k:key(id),book,task:context(book,chapter,paragraph,letter),chapter,paragraph,replyTo:id};
     }
     // 章节摘要串联，前文变化后不沿用旧版的阅读进度。每章至多送审一张。
     let version='';
@@ -101,42 +108,67 @@ export function openCompanion({dir,base,bookId,pass,agent='拾针',decide,submit
       const offset=previous?.state==='reading'?Number(previous.draft):0;
       const paragraph=previous?.state==='pending'?JSON.parse(previous.draft).paragraph:
         Math.min(offset+2,c.paragraphs.length);
-      return {k,chapter,paragraph,last:paragraph===c.paragraphs.length,task:context(book,chapter,paragraph)};
+      return {k,book,chapter,paragraph,last:paragraph===c.paragraphs.length,task:context(book,chapter,paragraph)};
     }
     return empty;
   }
 
-  async function processOne(read) {
+  // 最后取信，避免重读原文期间读者撤销的邀请仍被交给模型。
+  async function permitted({chapter,paragraph,replyTo},expected,book) {
+    if (!book) {
+      try { book=(await request(path)).book; }
+      catch (e) { if (e.status===404) return false; throw e; }
+    }
+    if (book?.id!==bookId || !book.chapters[chapter-1]?.paragraphs[paragraph-1]) return false;
+    const current=await inbox();
+    if (!current) return false;
+    const letter=replyTo && current.notes.find(n=>n.id===replyTo && n.bookId===bookId &&
+      n.chapter===chapter && n.paragraph===paragraph);
+    if (replyTo ? !letter : !assigned(chapter,current.roster)) return false;
+    return digest(context(book,chapter,paragraph,letter))===expected;
+  }
+
+  // 每次模型请求独立续锁、预扣和结算。超时或进程退出时保留没有用量的预扣。
+  const renew=holder=>run('UPDATE running SET untilMs=? WHERE holder=?',clock()+180000,holder).changes;
+  async function call(holder,invoke,reserve,actual,needed=1) {
+    if (!Number.isSafeInteger(reserve)||reserve<0) throw Error('请核对预留额度。');
+    if (!renew(holder)) return {status:'busy'};
+    const day=period();
+    if (maxCalls<needed || maxCost<reserve || !run(`INSERT INTO usage VALUES (?,1,?)
+      ON CONFLICT(day) DO UPDATE SET calls=calls+1,spent=spent+excluded.spent
+      WHERE calls<=? AND spent<=?`,day,reserve,maxCalls-needed,maxCost-reserve).changes) return {status:'budget'};
+    function settle(usage) {
+      if (!usage) return;
+      const cost=actual(usage);
+      if (Number.isSafeInteger(cost) && cost>=0) run('UPDATE usage SET spent=spent+? WHERE day=?',cost-reserve,day);
+    }
+    let result;
+    try { result=await invoke(); }
+    catch (error) {
+      settle(error?.usage);
+      if (!error?.permanent) throw error;
+    }
+    settle(result?.usage);
+    return renew(holder)?{result}:{status:'busy'};
+  }
+
+  async function processOne(read,holder) {
     const job=await select(read);
     if (job.status) return job;
     const {k,chapter,paragraph,replyTo,task,last}=job;
     const previous=record(k);
     let draft=previous?.state==='pending'?JSON.parse(previous.draft):null;
     if (!draft) {
-      const permitted=await inbox();
-      if (!permitted || (replyTo ? !permitted.notes.some(n=>n.id===replyTo)
-        : !assigned(chapter,permitted.roster))) return {status:'cancelled'};
-      const day=period(), {calls,spent}=usage(day);
-      const reserve=reserveCost(task);
-      if (!Number.isSafeInteger(reserve)||reserve<0) throw Error('请核对预留额度。');
-      if (calls>=maxCalls || spent+reserve>maxCost) return {status:'budget'};
-      // 先计入上限，超时或进程退出时保留预扣，避免重启绕过限额。
-      run(`INSERT INTO usage VALUES (?,1,?) ON CONFLICT(day) DO UPDATE
-        SET calls=calls+1,spent=spent+excluded.spent`,day,reserve);
-      function settle(usage) {
-        if (!usage) return;
-        const cost=actualCost(usage);
-        if (Number.isSafeInteger(cost) && cost>=0) run('UPDATE usage SET spent=spent+? WHERE day=?',cost-reserve,day);
+      const expected=digest(task);
+      if (!await permitted(job,expected,job.book)) return {status:'cancelled'};
+      let attempt=await call(holder,()=>decide(task),reserveCost(task),actualCost,review?2:1);
+      if (review && hasText(attempt.result,task)) {
+        if (!await permitted(job,expected)) return {status:'cancelled'};
+        const initial=attempt.result.text.trim();
+        attempt=await call(holder,()=>review(task,initial),reserveReviewCost(task,initial),actualReviewCost);
       }
-      let result;
-      try { result=await decide(task); }
-      catch (error) {
-        settle(error?.usage);
-        if (!error?.permanent) throw error;
-        save(k,'rejected');
-        return {status:'rejected'};
-      }
-      settle(result?.usage);
+      if (attempt.status) return attempt;
+      const {result}=attempt;
       if (result?.action==='skip' && result.text==='') {
         if (!replyTo && !last) save(k,'reading',String(paragraph));
         else save(k,'skipped');
@@ -148,29 +180,22 @@ export function openCompanion({dir,base,bookId,pass,agent='拾针',decide,submit
       }
       const text=result.text.trim();
       if (!submit) {
+        if (review && !await permitted(job,expected)) return {status:'cancelled'};
         save(k,'preview');
         return {status:'preview',chapter,paragraph,text};
       }
-      draft={text,scope:key(),chapter,paragraph,reply:!!replyTo,context:digest(task)};
+      draft={text,reviewed:!!review,scope:key(),chapter,paragraph,reply:!!replyTo,context:expected};
       save(k,'pending',JSON.stringify(draft));
     }
     const {text}=draft;
-    const current=await inbox();
-    if (!current || (replyTo ? !current.notes.some(n=>n.id===replyTo)
-      : !assigned(chapter,current.roster))) {
-      save(k,'cancelled');
-      return {status:'cancelled'};
-    }
-    const fresh=(await request(path)).book;
-    const letter=replyTo && current.notes.find(n=>n.id===replyTo);
-    if (fresh?.id!==bookId || !fresh.chapters[chapter-1]?.paragraphs[paragraph-1] ||
-        digest(context(fresh,chapter,paragraph,letter))!==draft.context) {
+    if (!await permitted(job,draft.context)) {
       save(k,'cancelled');
       return {status:'cancelled'};
     }
     try {
       const {note}=await request(path+'/notes',{chapter,paragraph,replyTo,text,taskKey:k});
-      if (!note?.id || note.author!==agent || note.kind!=='agent') throw Error('请核对送审结果。');
+      if (!note?.id || note.author!==agent || note.kind!=='agent' || note.bookId!==bookId ||
+          note.chapter!==chapter || note.paragraph!==paragraph || note.text!==text) throw Error('请核对送审结果。');
       save(k,'submitted');
       return {status:'submitted',id:note.id,chapter,paragraph};
     } catch(e) {
@@ -192,7 +217,7 @@ export function openCompanion({dir,base,bookId,pass,agent='拾针',decide,submit
         ON CONFLICT(id) DO UPDATE SET holder=excluded.holder,untilMs=excluded.untilMs
         WHERE running.untilMs<=?`,holder,now+180000,now);
       if (!lock.changes) return {status:'busy'};
-      try { return await processOne(read); }
+      try { return await processOne(read,holder); }
       finally { run('DELETE FROM running WHERE holder=?',holder); }
     },
     usage:()=>usage(period()),
