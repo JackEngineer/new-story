@@ -27,7 +27,7 @@ function acceptable(result,task) {
 
 // decide 是外部注入的阅读函数。没有它时绝不触发生成，送审也须单独开启。
 export function openCompanion({dir,base,bookId,pass,decide,submit=false,maxCalls=0,
-  clock=Date.now,fetchImpl=fetch,maxCost=0,reserveCost=()=>0,actualCost=()=>0}) {
+  clock=Date.now,fetchImpl=fetch,trial=false,maxCost=0,reserveCost=()=>0,actualCost=()=>0}) {
   const url=new URL(base);
   if (url.origin!==base || !(url.protocol==='https:' || url.hostname==='127.0.0.1' && url.protocol==='http:') ||
       typeof submit!=='boolean' || !/^ns-[a-z0-9-]+$/.test(bookId) || !/^[\w-]{43}$/.test(pass) ||
@@ -46,6 +46,7 @@ export function openCompanion({dir,base,bookId,pass,decide,submit=false,maxCalls
   const key=(...args)=>digest([base,agent,bookId,submit,...args]);
   const record=k=>one('SELECT * FROM work WHERE key=?',k);
   const save=(k,state,draft=null,retryAt=0)=>run('INSERT OR REPLACE INTO work VALUES (?,?,?,?)',k,state,draft,retryAt);
+  const period=()=>trial?'pilot':dayAt(clock());
   const usage=day=>one('SELECT calls,spent FROM usage WHERE day=?',day)||{calls:0,spent:0};
   const path='/api/books/'+bookId;
   async function request(route,data) {
@@ -108,18 +109,22 @@ export function openCompanion({dir,base,bookId,pass,decide,submit=false,maxCalls
     if (!draft) {
       const permitted=await inbox();
       if (!permitted || replyTo && !permitted.some(n=>n.id===replyTo)) return {status:'cancelled'};
-      const day=dayAt(clock()), {calls,spent}=usage(day);
+      const day=period(), {calls,spent}=usage(day);
       const reserve=reserveCost(task);
       if (!Number.isSafeInteger(reserve)||reserve<0) throw Error('请核对预留额度。');
       if (calls>=maxCalls || spent+reserve>maxCost) return {status:'budget'};
       // 先计入上限，超时或进程退出时保留预扣，避免重启绕过限额。
       run(`INSERT INTO usage VALUES (?,1,?) ON CONFLICT(day) DO UPDATE
         SET calls=calls+1,spent=spent+excluded.spent`,day,reserve);
-      const result=await decide(task);
-      if (result?.usage) {
-        const cost=actualCost(result.usage);
+      function settle(usage) {
+        if (!usage) return;
+        const cost=actualCost(usage);
         if (Number.isSafeInteger(cost) && cost>=0) run('UPDATE usage SET spent=spent+? WHERE day=?',cost-reserve,day);
       }
+      let result;
+      try { result=await decide(task); }
+      catch (error) { settle(error?.usage); throw error; }
+      settle(result?.usage);
       if (result?.action==='skip' && result.text==='') {
         if (!replyTo && !last) save(k,'reading',String(paragraph));
         else save(k,'skipped');
@@ -177,7 +182,7 @@ export function openCompanion({dir,base,bookId,pass,decide,submit=false,maxCalls
       try { return await processOne(read); }
       finally { run('DELETE FROM running WHERE holder=?',holder); }
     },
-    usage:()=>usage(dayAt(clock())),
+    usage:()=>usage(period()),
     close:()=>db.close(),
   };
 }

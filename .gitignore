@@ -69,3 +69,7 @@
 !/companion.mjs
 !/companion.test.mjs
 !/verify-companion.cjs
+!/companion-model.mjs
+!/companion-model.test.mjs
+!/companion-run.mjs
+!/companion-run.test.mjs
