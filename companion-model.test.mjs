@@ -237,23 +237,24 @@ test('独立复核重新读原文和来信，隔离写稿请求和初稿中的�
     const body=JSON.parse(options.body);
     calls.push(body);
     const value=calls.length===1?{action:'reply',text:draft}:
-      {verdict:'rewrite',issue:'读者没说绕开门槛',anchor:'又停了一次',readerCue:'怕吵醒孩子',text:revised};
+      {verdict:'rewrite',fault:'attribution',fragment:draft,issue:'读者没说绕开门槛',anchor:'又停了一次',readerCue:'怕吵醒孩子',text:revised};
     return Response.json({...result,output:[{...message(decision),content:[{type:'output_text',text:JSON.stringify(value)}]}]});
   };
-  const write=createDraft({apiKey,fetchImpl});
+  const write=createDraft({apiKey,fetchImpl,model:'gpt-5.4'});
   const review=createReviewer({apiKey,fetchImpl,model:'gpt-5.4'});
   const task={...reply,next:'禁发',owner:'禁发',pass:'禁发'};
   assert.equal((await write(task)).text,draft);
   assert.deepEqual(await review(task,draft),{action:'reply',text:revised,usage});
   assert.equal(calls.length,2);
   const [a,b]=calls;
+  assert.equal(a.reasoning.effort,'low');
   assert.notEqual(a.instructions,b.instructions);
   assert.match(b.instructions,/提问/);
   assert.match(b.instructions,/不要署名/);
   assert.ok(b.instructions.includes('两双也可能都是自己用的吧？'));
   assert.equal(b.model,'gpt-5.4');
   assert.equal(b.reasoning.effort,'low');
-  assert.deepEqual(b.text.format.schema.required,['anchor','readerCue','issue','verdict','text']);
+  assert.deepEqual(b.text.format.schema.required,['anchor','readerCue','fault','verdict','fragment','issue','text']);
   assert.equal(b.store,false);
   assert.deepEqual(b.tools,[]);
   assert.equal(b.tool_choice,'none');
@@ -269,15 +270,15 @@ test('独立复核重新读原文和来信，隔离写稿请求和初稿中的�
 test('复核只允许保留、改写或略过，终稿仍需逐字核对出处，出错不得降级为初稿',async()=>{
   const {createReviewer}=await import('./companion-model.mjs');
   const draft='扫帚停下来，是不是有人还在睡？';
-  const keep={verdict:'keep',issue:'',anchor:'门槛前',readerCue:'怕吵醒',text:''};
+  const keep={verdict:'keep',fault:'none',fragment:'',issue:'',anchor:'门槛前',readerCue:'怕吵醒',text:''};
   const check=(value,task=reply,original=draft)=>createReviewer({apiKey,fetchImpl:async()=>Response.json({
     ...result,output:[{...message(decision),content:[{type:'output_text',text:JSON.stringify(value)}]}],
   })})(task,original);
   assert.deepEqual(await check(keep),{action:'reply',text:draft,usage});
   assert.deepEqual(await check({...keep,readerCue:''},note),{action:'note',text:draft,usage});
-  const skip={verdict:'skip',issue:'没有新发现',text:'',anchor:'',readerCue:''};
+  const skip={verdict:'skip',fault:'echo',fragment:'',issue:'没有新发现',text:'',anchor:'',readerCue:''};
   assert.deepEqual(await check(skip),{action:'skip',text:'',usage});
-  for (const patch of [{text:'偷偷更换'},{anchor:'起风了'},{readerCue:'门槛前'},
+  for (const patch of [{text:'偷偷更换'},{fault:'fact'},{issue:'想润色'},{fragment:'扫帚'},{anchor:'起风了'},{readerCue:'门槛前'},
     {verdict:'rewrite',issue:'删去推测',text:''},{verdict:'rewrite',text:draft,issue:'改了一下'},
     {verdict:'rewrite',issue:'校正',text:'你说“绕开门槛”有道理。'},{verdict:'rewrite',issue:'校正',text:'雪'.repeat(76)},
     {verdict:'pass'},{...skip,text:'越权发言'},{verdict:'skip'},{role:'reader'},{issue:null}]) {
@@ -286,4 +287,27 @@ test('复核只允许保留、改写或略过，终稿仍需逐字核对出处�
   await assert.rejects(check(keep,reply,'你说“绕开门槛”有道理。'),{permanent:true});
   await assert.rejects(check(keep,reply,reply.parentText),{permanent:true});
   await assert.rejects(check(keep,note),{permanent:true});
+});
+
+test('只修正初稿里能定位的问题，保留其余文字，拼接后重新校验',async()=>{
+  const {createReviewer}=await import('./companion-model.mjs');
+  const draft='我猜是怕吵醒人。孩子已经睡了。可怎么又停了一次？';
+  const fix={verdict:'rewrite',fault:'fact',fragment:'孩子已经睡了。',issue:'孩子睡着只是来信里的猜想',
+    anchor:'又停了一次',readerCue:'怕吵醒',text:'说不定真有人在睡。'};
+  const apply=(patch={},source=draft,task=reply)=>createReviewer({apiKey,fetchImpl:async()=>Response.json({
+    ...result,output:[{...message(decision),content:[{type:'output_text',text:JSON.stringify({...fix,...patch})}]}],
+  })})(task,source);
+  assert.deepEqual(await apply(),{action:'reply',text:'我猜是怕吵醒人。说不定真有人在睡。可怎么又停了一次？',usage});
+  assert.equal((await apply({text:''})).text,'我猜是怕吵醒人。可怎么又停了一次？');
+  assert.equal((await apply({text:'$&'})).text,'我猜是怕吵醒人。$&可怎么又停了一次？');
+  for (const patch of [{fault:'style'},{fault:'none'},{fault:'unsafe'},{fault:'format'},
+    {fragment:' '},{fragment:'睡着'},{fragment:'。'},{issue:''},{issue:' '},{issue:null},
+    {text:fix.fragment},{text:'你说“孩子睡着了”。'},{text:'长'.repeat(65)}]) {
+    await assert.rejects(apply(patch),{permanent:true,usage});
+  }
+  await assert.rejects(apply({fragment:draft,text:''}),{permanent:true});
+  await assert.rejects(apply({fault:'miss',readerCue:''},draft,note),{permanent:true});
+  await assert.rejects(apply({fault:'attribution',readerCue:''},draft,note),{permanent:true});
+  await assert.rejects(apply({fragment:'又停了一次',text:'有点奇怪'},'你说“孩子睡着了”。怎么又停了一次？'),{permanent:true});
+  await assert.rejects(apply({fragment:draft,text:reply.parentText}),{permanent:true});
 });
