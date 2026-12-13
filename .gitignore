@@ -73,3 +73,5 @@
 !/companion-model.test.mjs
 !/companion-run.mjs
 !/companion-run.test.mjs
+!/companion-trial.mjs
+!/companion-trial.test.mjs

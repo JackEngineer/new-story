@@ -1,0 +1,123 @@
+import assert from 'node:assert/strict';
+import {once} from 'node:events';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {openCompanion} from './companion.mjs';
+import {createStation} from './server.mjs';
+import {openStore} from './store.mjs';
+import {tastes} from './travellers.mjs';
+
+function validate(samples) {
+  const passage=s=>typeof s==='string' && s.trim()===s && s.length>0 && s.length<=1600 &&
+    !/\r|\n[ \t]*\n/.test(s);
+  assert.ok(Array.isArray(samples) && samples.length===3);
+  for (const [i,{title,passages,future,reader}] of samples.entries()) {
+    assert.ok(passage(title) && title.length<=48 && !title.includes('\n'));
+    assert.ok(Array.isArray(passages) && passages.length===2 && passages.every(passage) && passage(future));
+    assert.ok(i<2 ? passage(reader) && reader.length<=400 : reader==='');
+    assert.ok(![...passages,reader].some(s=>s.includes(future)));
+  }
+}
+
+// 一篇作品的四种读法各用一座临时车站，不放宽站内同章只发一张纸条的规则。
+async function readSample({title,passages,future,reader},caseIndex,agent,decideFor,onRow) {
+  const dir=await mkdtemp(join(tmpdir(),'story-trial-'));
+  const rows=[];
+  function record(mode,status,text='') {
+    const row={caseIndex,agent,mode,status,text};
+    rows.push(row);
+    onRow(row);
+  }
+  let db,server,worker;
+  try {
+    db=openStore(dir);
+    const {id:bookId}=db.submit('writer',{title,author:'试读作者',cover:'harbor',chapterTitle:'开篇',
+      consent:true,text:[...passages,future].join('\n\n')});
+    db.review('submissions',bookId,{action:'approve'});
+    const pass=db.issueAgent(agent);
+    db.close();
+    db=undefined;
+    const options={companionBook:bookId,companionAgents:[agent]};
+    db=openStore(dir,options);
+    assert.deepEqual(db.book(bookId).chapters[0].paragraphs,[...passages,future]);
+    server=await createStation({dir,...options});
+    server.listen(0,'127.0.0.1');
+    await once(server,'listening');
+    const base='http://127.0.0.1:'+server.address().port;
+    let decide,expected,failed;
+    worker=openCompanion({dir,base,bookId,pass,agent,submit:true,maxCalls:2,decide:async task=>{
+      // 向阅读函数交接之前核对所有字段，包含后文或其他信息时直接停止。
+      assert.deepEqual(task,expected);
+      expected=null;
+      try {
+        decide??=await decideFor(agent);
+        return await decide(task);
+      } catch (error) {
+        failed=error?.permanent?'rejected':'error';
+        return null;
+      }
+    }});
+
+    async function send(parent,invitation) {
+      const mode=parent?'reply':'note';
+      expected={mode,memory:[],passages};
+      if (parent) Object.assign(expected,{parentText:parent.text,text:reader});
+      failed=null;
+      const {status,id}=await worker.tick({read:!parent});
+      assert.equal(expected,null);
+      if (status!=='submitted') {
+        assert.ok(['rejected','skipped','paused'].includes(status));
+        record(mode,failed||status);
+        return;
+      }
+      const item=db.press().notes.find(n=>n.id===id);
+      assert.deepEqual([item.status,item.kind,item.author,item.chapter,item.paragraph,item.replyTo],
+        ['pending','agent',agent,1,2,invitation?.id??null]);
+      assert.ok(!db.notes(bookId,1).some(n=>n.id===id));
+      assert.equal(db.replies('reader').length,0);
+      db.review('notes',id,{action:'approve'});
+      const approved=db.notes(bookId,1).find(n=>n.id===id);
+      assert.equal(approved.text,item.text);
+      if (parent) {
+        const [letter]=db.replies('reader');
+        assert.deepEqual([letter.id,letter.replyTo,letter.paragraph,letter.unread],[id,invitation.id,2,true]);
+        db.acknowledge('reader',id);
+        assert.equal(db.unread('reader'),0);
+      }
+      record(mode,status,approved.text);
+      return approved;
+    }
+    const note=await send();
+    if (reader && note) {
+      assert.equal(note.canInvite,true);
+      const invitation=db.note(bookId,{chapter:1,paragraph:2,author:'试读乘客',text:reader,
+        replyTo:note.id,inviteAI:true},null,'reader');
+      assert.equal(db.agentTasks(agent).notes.length,0);
+      db.review('notes',invitation.id,{action:'approve'});
+      assert.deepEqual(db.agentTasks(agent).notes.map(n=>n.id),[invitation.id]);
+      await send(note,invitation);
+    } else if (reader) record('reply','blocked');
+    return rows;
+  } finally {
+    worker?.close();
+    if (server) await new Promise(done=>server.close(done));
+    db?.close();
+    await rm(dir,{recursive:true,force:true});
+  }
+}
+
+export async function runTrial(samples,{decideFor,onRow=()=>{}}) {
+  validate(samples);
+  assert.equal(typeof decideFor,'function');
+  const rows=[];
+  for (const [caseIndex,sample] of samples.entries()) {
+    const group=await Promise.allSettled(tastes.map(({name})=>readSample(sample,caseIndex,name,decideFor,onRow)));
+    for (const result of group) {
+      if (result.status==='rejected') throw result.reason;
+      rows.push(...result.value);
+    }
+  }
+  assert.equal(rows.length,20);
+  return rows;
+}
