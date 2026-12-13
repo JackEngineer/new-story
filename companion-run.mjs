@@ -1,7 +1,7 @@
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {openCompanion,watchCompanion} from './companion.mjs';
-import {createDraft,createReviewer,maxDraftTokens,maxReviewTokens,outputLimit,estimate} from './companion-model.mjs';
+import {createDraft,createReviewer,maxDraftTokens,maxReviewTokens,reviewInputLimit,outputLimit,estimate} from './companion-model.mjs';
 
 export {estimate};
 const positive=s=>/^[1-9]\d*$/.test(s) && Number.isSafeInteger(Number(s));
@@ -15,8 +15,7 @@ export function readingStages({agent,model,reviewModel=model},apiKey,fetchImpl) 
     reserveCost:task=>estimate({input:maxDraftTokens(task,agent,model),output:outputLimit(model)},model),
     actualCost:usage=>estimate(usage,model),
     reserveReviewCost,
-    // 初稿最长 400 码点。每个码点经过两层 JSON 转义后最多 7 字节，仅用于计价。
-    reviewLimit:task=>reserveReviewCost(task,'\u0001'.repeat(400)),
+    reviewLimit:task=>estimate({input:reviewInputLimit(task,agent,reviewModel),output:outputLimit(reviewModel)},reviewModel),
     actualReviewCost:usage=>estimate(usage,reviewModel),
   };
 }

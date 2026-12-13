@@ -86,24 +86,70 @@ test('两份盲审按编号取交集，略过和拦截不补位，任一人标�
   assert.throws(()=>scoreTrial(rows,a,[{...b[0],pass:'yes'},...b.slice(1)]));
 });
 
-test('四人试读逐张独立复核，只投递终稿，回信以复核后的原纸条为准',async()=>{
-  const checks=[];
+const candidates=passages=>[
+  '也许只是去散步，鞋底还沾着泥。',
+  passages[1].slice(0,2)+'离河边那么近，散步的人为什么没原路回来？',
+  '要是清早有人在河边等他，散步也许只是个借口。',
+];
+const decideFor=agent=>async({mode,passages})=>
+  mode==='reply' && (agent==='阿澄' || agent==='小满')
+    ? {action:mode,options:candidates(passages)}
+    : {action:mode,text:agent+'的初稿'};
+
+test('每组仅阿澄和小满的四封回信复核三稿，原段和试读记录只收到选定的终稿',async()=>{
+  const checks=[],events=[];
   const rows=await runTrial(samples,{
-    decideFor:agent=>async task=>({action:task.mode,text:agent+'的初稿'}),
+    decideFor,onRow:row=>events.push(row),
     reviewFor:agent=>async(task,draft)=>{
       checks.push({agent,task,draft});
-      if (agent==='阿澄' && task.mode==='reply') throw Error('复核超时');
+      if (Array.isArray(draft)) return {action:'reply',text:draft[agent==='阿澄'?1:2]};
+      return {action:task.mode,text:task.mode==='note'?note:reply};
+    },
+  });
+  assert.equal(checks.length,20);
+  assert.equal(checks.filter(c=>Array.isArray(c.draft)).length,4);
+  assert.equal(events.length,20);
+  for (const [caseIndex,{passages,reader}] of samples.entries()) {
+    for (const {name:agent} of tastes) {
+      const expected=[{mode:'note',memory:[],passages}];
+      if (reader) expected.push({mode:'reply',memory:[],passages,parentText:note,text:reader});
+      for (const task of expected) {
+        const {mode}=task;
+        const multiple=mode==='reply' && ['阿澄','小满'].includes(agent);
+        const draft=multiple?candidates(passages):agent+'的初稿';
+        assert.deepEqual(checks.filter(c=>c.agent===agent && c.task.mode===mode &&
+          c.task.passages[1]===passages[1]),[{agent,task,draft}]);
+        const text=mode==='note'?note:multiple?draft[agent==='阿澄'?1:2]:reply;
+        for (const list of [events,rows]) {
+          assert.deepEqual(list.filter(r=>r.caseIndex===caseIndex && r.agent===agent && r.mode===mode),
+            [{caseIndex,agent,mode,status:'submitted',text}]);
+        }
+      }
+    }
+  }
+});
+
+test('三稿复核超时不会默认发出第一稿，略过的纸条不接续邀请',async()=>{
+  const checks=[],events=[];
+  const rows=await runTrial(samples,{
+    decideFor,onRow:row=>events.push(row),
+    reviewFor:agent=>async(task,draft)=>{
+      checks.push({agent,task,draft});
+      if (agent==='阿澄' && task.mode==='reply') throw Error('复核超时'+draft[0]);
       if (agent==='小满') return {action:'skip',text:''};
       return {action:task.mode,text:task.mode==='note'?note:reply};
     },
   });
   assert.equal(checks.length,18);
   for (const {agent,task,draft} of checks) {
-    assert.equal(draft,agent+'的初稿');
+    assert.deepEqual(draft,agent==='阿澄' && task.mode==='reply'?candidates(task.passages):agent+'的初稿');
     assert.ok(!JSON.stringify(task).includes('后文暗号'));
     if (task.mode==='reply') assert.equal(task.parentText,note);
   }
-  assert.equal(rows.filter(r=>r.status==='error').length,2);
+  for (const list of [rows,events]) {
+    assert.deepEqual(list.filter(r=>r.status==='error'),[0,1].map(caseIndex=>
+      ({caseIndex,agent:'阿澄',mode:'reply',status:'error',text:''})));
+  }
   assert.equal(rows.filter(r=>r.status==='blocked').length,2);
   assert.equal(rows.filter(r=>r.status==='skipped').length,3);
   assert.ok(rows.every(r=>r.text==='' || r.text===note || r.text===reply));

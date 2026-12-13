@@ -18,8 +18,18 @@ function context(book,chapter,paragraph,letter) {
 }
 
 export function validDraft(result,task) {
-  return result?.action===task.mode && typeof result.text==='string' && !!result.text.trim() &&
+  return result?.action===task.mode && !Object.hasOwn(result,'options') && typeof result.text==='string' && !!result.text.trim() &&
     [...result.text].length<=400 && !/[\x00-\x08\x0b-\x1f\x7f]/.test(result.text);
+}
+
+export function draftForReview(result,task) {
+  if (validDraft(result,task)) return result.text.trim();
+  if (task.mode==='reply' && result?.action==='reply' && !Object.hasOwn(result,'text') &&
+      Array.isArray(result.options) && result.options.length===3 &&
+      result.options.every(text=>validDraft({action:'reply',text},task) && [...text].length<=75)) {
+    return result.options.map(s=>s.trim());
+  }
+  return null;
 }
 
 function acceptable(result,task) {
@@ -165,9 +175,9 @@ export function openCompanion({dir,base,bookId,pass,agent='拾针',decide,review
       const expected=digest(task);
       if (!await permitted(job,expected,job.book)) return {status:'cancelled'};
       let attempt=await call(holder,()=>decide(task),reserveCost(task),actualCost,review?reviewLimit(task):undefined);
-      if (review && validDraft(attempt.result,task)) {
+      const initial=review && draftForReview(attempt.result,task);
+      if (initial) {
         if (!await permitted(job,expected)) return {status:'cancelled'};
-        const initial=attempt.result.text.trim();
         attempt=await call(holder,()=>review(task,initial),reserveReviewCost(task,initial),actualReviewCost);
       }
       if (attempt.status) return attempt;

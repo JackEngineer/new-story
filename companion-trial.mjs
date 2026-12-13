@@ -3,7 +3,7 @@ import {once} from 'node:events';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {openCompanion,validDraft} from './companion.mjs';
+import {openCompanion,draftForReview} from './companion.mjs';
 import {createStation} from './server.mjs';
 import {openStore} from './store.mjs';
 import {tastes} from './travellers.mjs';
@@ -57,8 +57,8 @@ async function readSample({title,passages,future,reader},caseIndex,agent,decideF
         try {
           decide??=await decideFor(agent);
           const draft=await decide(task);
-          if (reviewFor && validDraft(draft,task)) draftText=draft.text.trim();
-          else expected=null;
+          draftText=reviewFor && draftForReview(draft,task);
+          if (!draftText) expected=null;
           return draft;
         } catch (error) {
           expected=null;
@@ -67,7 +67,7 @@ async function readSample({title,passages,future,reader},caseIndex,agent,decideF
       },
       review:reviewFor && (async(task,draft)=>{
         assert.deepEqual(task,expected);
-        assert.equal(draft,draftText);
+        assert.deepEqual(draft,draftText);
         expected=null;
         try {
           review??=await reviewFor(agent);

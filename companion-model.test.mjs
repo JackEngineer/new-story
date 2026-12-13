@@ -353,3 +353,60 @@ test('回信复核须在终稿中指出新读法，照抄来信、纸条或小�
   await assert.rejects(apply({valueQuote:'他会不会怕吵醒孩子'}),{permanent:true});
   await assert.rejects(apply({valueQuote:'谁也不敢敲门'},'谁也不敢敲门。他会不会怕吵醒孩子？'),{permanent:true});
 });
+
+test('只有阿澄和小满受邀回信时一次写三稿，选稿依据不进入终稿',async()=>{
+  const {readingStages}=await import('./companion-run.mjs');
+  const options=['停下来的时候，是不是在听屋里有没有动静？','我猜是。可等风大些再扫，兴许就没那么响了。','怕吵醒人，也许才挑起风的时候扫？'];
+  const choice={choice:'B',discovery:'风声可能遮住扫帚声',anchor:'门槛前',readerCue:'怕吵醒',gain:'insight',
+    fault:'none',verdict:'keep',fragment:'',issue:'',text:'',valueQuote:'等风大些再扫'};
+  for (const agent of ['阿澄','小满','逆风','拾针']) {
+    const calls=[];
+    let value;
+    const stages=readingStages({agent,model:'gpt-5.5',reviewModel:'gpt-5.4'},apiKey,async(_,req)=>{
+      calls.push(JSON.parse(req.body));
+      return Response.json({...result,output:[{...message(decision),content:[{type:'output_text',text:JSON.stringify(value)}]}]});
+    });
+    value=decision;
+    assert.equal((await stages.decide(note)).text,decision.text);
+    assert.ok(!calls[0].text.format.schema.properties.options);
+    if (['逆风','拾针'].includes(agent)) {
+      value={action:'reply',text:options[0]};
+      assert.equal((await stages.decide(reply)).text,options[0]);
+      assert.ok(!calls[1].text.format.schema.properties.options);
+      continue;
+    }
+    value={action:'reply',options};
+    const initial=await stages.decide(reply);
+    assert.deepEqual(initial,{...value,usage});
+    value=choice;
+    assert.deepEqual(await stages.review(reply,initial.options),{action:'reply',text:options[1],usage});
+    assert.equal(calls.length,3);
+    assert.deepEqual(calls[1].text.format.schema.required,['action','options']);
+    assert.deepEqual(JSON.parse(calls[2].input).待复核初稿,options);
+    assert.ok(!calls[2].previous_response_id && !calls[2].store);
+    assert.ok(!JSON.stringify(calls[2].text).includes(options[0]));
+    assert.ok(stages.reviewLimit(reply)>=stages.reserveReviewCost(reply,options));
+    assert.ok(stages.reviewLimit(reply)>=stages.reserveReviewCost(reply,['甲','乙','丙'].map(c=>c+'𠮷'.repeat(74))));
+    value={...choice,verdict:'rewrite',fault:'fact',issue:'风力未知',fragment:'等风大些',text:'等阵风来'};
+    value.valueQuote='等阵风来再扫';
+    assert.equal((await stages.review(reply,options)).text,options[1].replace('等风大些','等阵风来'));
+    value={...choice,choice:'none',gain:'echo',fault:'echo',issue:'都是复述',verdict:'skip',anchor:'',readerCue:'',discovery:'',valueQuote:''};
+    assert.deepEqual(await stages.review(reply,options),{action:'skip',text:'',usage});
+    for (const patch of [{choice:'A'},{choice:'none'},{choice:'D'},{choice:0},{discovery:''},{discovery:'   '},
+      {choice:undefined},{verdict:'rewrite',fault:'fact',fragment:'屋里',issue:'错位',text:'门外'}]) {
+      value={...choice,...patch};
+      await assert.rejects(stages.review(reply,options),{permanent:true,usage});
+    }
+    for (const bad of [[],options.slice(1),[...options,'第四份'],[...options.slice(0,2),''],
+      [options[0],options[1],options[0]+'！'],['甲','乙','丙\u0000'],['甲','乙','丙\ud800'],['长'.repeat(76),'乙','丙']]) {
+      value={action:'reply',options:bad};
+      await assert.rejects(stages.decide(reply),{permanent:true,usage});
+    }
+    value={action:'skip',options:[]};
+    assert.deepEqual(await stages.decide(reply),{action:'skip',text:'',usage});
+    const count=calls.length;
+    await assert.rejects(stages.review(reply,options[0]));
+    await assert.rejects(stages.review(note,options));
+    assert.equal(calls.length,count);
+  }
+});
