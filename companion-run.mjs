@@ -1,13 +1,13 @@
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {openCompanion,watchCompanion} from './companion.mjs';
-import {createDraft,createReviewer,maxDraftTokens,maxReviewTokens,reviewInputLimit,outputLimit,estimate} from './companion-model.mjs';
+import {createDraft,createReviewer,maxDraftTokens,maxReviewTokens,reviewInputLimit,reviewOutputLimit,outputLimit,estimate} from './companion-model.mjs';
 
 export {estimate};
 const positive=s=>/^[1-9]\d*$/.test(s) && Number.isSafeInteger(Number(s));
 export function readingStages({agent,model,reviewModel=model},apiKey,fetchImpl) {
   const reserveReviewCost=(task,draft)=>estimate({
-    input:maxReviewTokens(task,draft,agent,reviewModel),output:outputLimit(reviewModel),
+    input:maxReviewTokens(task,draft,agent,reviewModel),output:reviewOutputLimit(task,agent,reviewModel),
   },reviewModel);
   return {
     decide:createDraft({agent,model,apiKey,fetchImpl}),
@@ -15,7 +15,7 @@ export function readingStages({agent,model,reviewModel=model},apiKey,fetchImpl) 
     reserveCost:task=>estimate({input:maxDraftTokens(task,agent,model),output:outputLimit(model)},model),
     actualCost:usage=>estimate(usage,model),
     reserveReviewCost,
-    reviewLimit:task=>estimate({input:reviewInputLimit(task,agent,reviewModel),output:outputLimit(reviewModel)},reviewModel),
+    reviewLimit:task=>estimate({input:reviewInputLimit(task,agent,reviewModel),output:reviewOutputLimit(task,agent,reviewModel)},reviewModel),
     actualReviewCost:usage=>estimate(usage,reviewModel),
   };
 }
