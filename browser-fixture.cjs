@@ -18,7 +18,9 @@ function matrix(title, run, { viewports=sizes, engines=[chromium,webkit], option
     test(engine.name()+' '+title, { timeout:150000 }, async t=>{
       const {createStation} = await import('./server.mjs');
       const {openStore} = await import('./store.mjs');
-      const browser = await engine.launch();
+      // 验收密钥只供后台进程使用，不传给浏览器子进程。
+      const {OPENAI_API_KEY,STORY_COMPANION_PASS,...env}=process.env;
+      const browser = await engine.launch({env});
       t.after(async ()=>browser.close());
       for (const [width,height] of viewports) {
         await t.test(width+'×'+height, async t=>{
