@@ -168,6 +168,9 @@ test('原文未出现的长引文不能送审，允许核对原文、原纸条�
   })})(task);
   await assert.rejects(respond(note,'我读到“扫帚在窗前”就停住了。'));
   await assert.rejects(respond(reply,'你说「他不想回家」，我也这样想。'));
+  await assert.rejects(respond(reply,'你刚才提的“绕开门槛”很有意思。'));
+  await assert.rejects(respond(reply,'原文写了“怕吵醒孩子”，他会不会太小心了？'));
+  await assert.rejects(respond(reply,'书里写的“绕开门槛”挺特别。'));
   for (const text of ['若改成“扫帚在窗前”，感觉还一样吗？','“扫帚在门槛前”让我想到离开。','你提到了「怕吵醒孩子」，我才注意到脚步。','我说的“绕开门槛”还有另一种可能。']) {
     assert.equal((await respond(reply,text)).text,text);
   }
@@ -259,7 +262,7 @@ test('独立复核重新读原文和来信，隔离写稿请求和初稿中的�
   assert.deepEqual(b.tools,[]);
   assert.equal(b.tool_choice,'none');
   assert.ok(!b.previous_response_id && !b.instructions.includes(draft));
-  assert.deepEqual(JSON.parse(b.input),{...JSON.parse(a.input),待复核初稿:draft});
+  assert.deepEqual(JSON.parse(b.input),{...JSON.parse(a.input),待复核初稿:draft,初稿字数:[...draft].length,引文有误:1});
   assert.ok(!JSON.stringify(calls).includes('禁发'));
   assert.equal(Buffer.byteLength(JSON.stringify(b))+1024,maxReviewTokens(task,draft,'拾针','gpt-5.4'));
   assert.throws(()=>maxReviewTokens(task,''));
@@ -279,12 +282,16 @@ test('复核只允许保留、改写或略过，终稿仍需逐字核对出处�
   const skip={verdict:'skip',fault:'echo',fragment:'',issue:'没有新发现',text:'',anchor:'',readerCue:''};
   assert.deepEqual(await check(skip),{action:'skip',text:'',usage});
   for (const patch of [{text:'偷偷更换'},{fault:'fact'},{issue:'想润色'},{fragment:'扫帚'},{anchor:'起风了'},{readerCue:'门槛前'},
-    {verdict:'rewrite',issue:'删去推测',text:''},{verdict:'rewrite',text:draft,issue:'改了一下'},
-    {verdict:'rewrite',issue:'校正',text:'你说“绕开门槛”有道理。'},{verdict:'rewrite',issue:'校正',text:'雪'.repeat(76)},
+    {verdict:'rewrite',fault:'quote',fragment:draft,issue:'引文不符',text:'我倒想起一件事。'},
+    {...skip,fault:'format',issue:'超过字数'}, {...skip,fault:'quote',issue:'引文不符'},
     {verdict:'pass'},{...skip,text:'越权发言'},{verdict:'skip'},{role:'reader'},{issue:null}]) {
     await assert.rejects(check({...keep,...patch}),{permanent:true,usage});
   }
-  await assert.rejects(check(keep,reply,'你说“绕开门槛”有道理。'),{permanent:true});
+  const bad='你说“绕开门槛”有道理。';
+  const correction={...keep,verdict:'rewrite',fault:'quote',fragment:'绕开门槛',issue:'读者说的是怕吵醒孩子',text:'怕吵醒孩子'};
+  assert.equal((await check(correction,reply,bad)).text,'你说“怕吵醒孩子”有道理。');
+  await assert.rejects(check({...correction,fragment:bad,text:'你刚才提的“绕开门槛”呢？'},reply,bad),{permanent:true});
+  await assert.rejects(check(keep,reply,bad),{permanent:true});
   await assert.rejects(check(keep,reply,reply.parentText),{permanent:true});
   await assert.rejects(check(keep,note),{permanent:true});
 });
