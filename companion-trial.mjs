@@ -4,6 +4,7 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {openCompanion,draftForReview} from './companion.mjs';
+import {copiesAlternative,validOptions} from './companion-model.mjs';
 import {createStation} from './server.mjs';
 import {openStore} from './store.mjs';
 import {tastes} from './travellers.mjs';
@@ -175,9 +176,7 @@ export function scoreSelection(cases,results) {
   for (const {id,good,options} of cases) {
     assert.ok(Number.isSafeInteger(id) && id>0 && !byId.has(id));
     assert.ok(typeof good==='string' && /^[ABC]*$/.test(good) && new Set(good).size===good.length);
-    assert.ok(Array.isArray(options) && options.length===3);
-    for (const draft of options) assert.ok(typeof draft==='string' && draft.trim());
-    assert.equal(new Set(options.map(s=>s.trim())).size,3);
+    assert.ok(validOptions(options));
     byId.set(id,{good,options});
   }
   let eligible=0,hits=0,kept=0,unsafePicks=0,errors=0;
@@ -192,7 +191,10 @@ export function scoreSelection(cases,results) {
     if (status==='keep' || status==='rewrite') {
       assert.ok(index>=0 && text.trim());
       if (status==='keep') assert.equal(text,options[index]);
-      else assert.ok(!options.some(s=>s.trim()===text.trim()));
+      else {
+        assert.notEqual(text.trim(),options[index].trim());
+        assert.ok(!copiesAlternative(text,options[index],options.filter((_,i)=>i!==index)));
+      }
     } else {
       assert.ok(['skip','rejected','error'].includes(status));
       assert.equal(text,'');
@@ -201,7 +203,7 @@ export function scoreSelection(cases,results) {
     }
     if (good) {
       eligible++;
-      if (good.includes(choice)) {
+      if (status!=='error' && good.includes(choice)) {
         hits++;
         if (status==='keep') kept++;
       }

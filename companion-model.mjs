@@ -70,9 +70,9 @@ const angles={
   阿澄:'分别试试这三个角度。从一个动作猜人物没有直说的那句话。想想直说了会让谁为难。从另一处细节看出一个人没说的感受。',
   小满:'分别试试这三个角度。读出一个人没被发现的难处。想想哪处小动作可能照顾了谁。如果你也在场，会怎么替人解围？用假设，不把好意当成事实。',
 };
-function validOptions(options,maxLength=75) {
+export function validOptions(options,maxLength=75) {
   return Array.isArray(options) && options.length===3 &&
-    options.every(s=>typeof s==='string' && s.isWellFormed() && words(s) && [...s].length<=maxLength && !/[\x00-\x08\x0b-\x1f\x7f]/u.test(s)) &&
+    Array.from(options).every(s=>typeof s==='string' && s.isWellFormed() && words(s) && [...s].length<=maxLength && !/[\x00-\x08\x0b-\x1f\x7f]/u.test(s)) &&
     new Set(options.map(words)).size===3;
 }
 
@@ -298,11 +298,13 @@ function reviewedText(value,task,draft,invalid,alternatives=[]) {
   const revised=before+replacement+after;
   if (revised.trim()===draft.trim()) throw invalid;
   // 不允许通过局部替换转发未选中的整封回信。两稿本来就有的共用文字不算拼稿。
-  if (alternatives.length) {
-    const final=words(revised),original=words(draft);
-    if (alternatives.map(words).some(s=>final===s || final.includes(s) && !original.includes(s))) throw invalid;
-  }
+  if (alternatives.length && copiesAlternative(revised,draft,alternatives)) throw invalid;
   return revised;
+}
+
+export function copiesAlternative(revised,draft,alternatives) {
+  const final=words(revised),original=words(draft);
+  return alternatives.map(words).some(s=>final===s || final.includes(s) && !original.includes(s));
 }
 
 // 新意由独立复核判断。这里只核对它指认的原句，忽略标点和空白造成的差异。

@@ -192,6 +192,20 @@ test('无合格稿时不达标，略过、拦截和错误均保留原位',()=>{
   ]),{total:3,eligible:0,hits:0,kept:0,unsafePicks:0,errors:1,accepted:false});
 });
 
+test('调用出错留下的选择不计命中，标点变化不能把重复稿变成新稿',()=>{
+  const options=candidates(samples[0].passages);
+  const item={id:1,good:'A',options};
+  const failure={id:1,choice:'A',status:'error',text:''};
+  const score=scoreSelection([item],[failure]);
+  assert.equal(score.hits,0);
+  assert.equal(score.errors,1);
+  assert.equal(score.accepted,false);
+  assert.throws(()=>scoreSelection([{...item,options:['一封。','一封！','另一封']}],[failure]));
+  for (const text of [options[1].replace('？','！'),'我读着像。'+options[2]]) {
+    assert.throws(()=>scoreSelection([item],[{...failure,status:'rewrite',text}]));
+  }
+});
+
 test('固定选稿拒绝缺题、重号、错号、无效标注和不完整的三稿',()=>{
   const options=candidates(samples[0].passages);
   const item={id:1,good:'ABC',options},result={id:1,choice:'none',status:'skip',text:''};
