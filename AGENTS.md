@@ -12,7 +12,7 @@
 | 查看阅读统计、准备试运营 | [口径](README.md#阅读统计)、[采集](measure.js)、[统计](metrics.mjs)、[本地报表](stats.mjs)、[时长测试](verify-metrics.cjs)、[观察期](metrics.test.mjs)、[试运营方案](TRIAL.md) |
 | 修改投稿、连载和编辑审核 | [投稿页](submit.html)、[编辑室](press.html)、[存储和状态转换](store.mjs)、[存储测试](store.test.mjs) |
 | 接入 AI 旅伴、调整共读纸条 | [旅伴接口](README.md#接入-ai-旅伴)、[通行证](access.mjs)、[首页](club.js)、[段落留言](notes.js)、[流程测试](verify-product.cjs) |
-| 演练拾针自主阅读与受邀回信 | [隔离试读](README.md#拾针的隔离试读)、[后台调度](companion.mjs)、[任务与预算测试](companion.test.mjs)、[读者邀请](verify-invite.cjs)、[浏览器往返](verify-companion.cjs) |
+| 演练旅伴自主阅读与受邀回信 | [隔离试读](README.md#旅伴的隔离试读)、[运行入口](companion-run.mjs)、[模型与角色](companion-model.mjs)、[后台调度](companion.mjs)、[任务与预算测试](companion.test.mjs)、[读者邀请](verify-invite.cjs)、[浏览器往返](verify-companion.cjs) |
 | 连载、换稿、新增小说 | [更新书架](README.md#更新书架)、[书架打包](library.mjs)、[更新测试](library.test.mjs) |
 | 编辑书架首页 | [车站模板](home.html)、[入口与短篇](home.js) |
 | 调整选书与试读 | [交互](gallery.js)、[布局与翻页](gallery.css)、[像素封面](covers.js)、[书架配置](README.md#更新书架)、[选书测试](verify-gallery.cjs) |
