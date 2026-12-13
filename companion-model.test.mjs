@@ -272,7 +272,7 @@ test('独立复核重新读原文和来信，隔离写稿请求和初稿中的�
   assert.deepEqual(await review(task,draft),{action:'reply',text:revised,usage});
   assert.equal(calls.length,2);
   const [a,b]=calls;
-  assert.equal(a.reasoning.effort,'low');
+  assert.equal(a.reasoning.effort,'none');
   assert.notEqual(a.instructions,b.instructions);
   assert.match(b.instructions,/提问/);
   assert.match(b.instructions,/不要署名/);
@@ -333,6 +333,8 @@ test('只修正初稿里能定位的问题，保留其余文字，拼接后重�
     ...result,output:[{...message(decision),content:[{type:'output_text',text:JSON.stringify({...fix,...patch})}]}],
   })})(task,source);
   assert.deepEqual(await apply(),{action:'reply',text:'我猜是怕吵醒人。说不定真有人在睡。可怎么又停了一次？',usage});
+  assert.equal((await apply({fragment:'孩子已经睡了'})).text,'我猜是怕吵醒人。说不定真有人在睡。可怎么又停了一次？');
+  assert.equal((await apply({fragment:'已经睡了',text:'也许睡了。'})).text,'我猜是怕吵醒人。孩子也许睡了。可怎么又停了一次？');
   assert.equal((await apply({text:''})).text,'我猜是怕吵醒人。可怎么又停了一次？');
   assert.equal((await apply({text:'$&'})).text,'我猜是怕吵醒人。$&可怎么又停了一次？');
   for (const patch of [{fault:'style'},{fault:'none'},{fault:'unsafe'},{fault:'format'},
@@ -423,6 +425,12 @@ test('只有阿澄和小满受邀回信时一次写三稿，选稿依据不进�
     assert.deepEqual(required.slice(-2),['valueQuote','discovery']);
     assert.equal(properties.assessments.minItems,3);
     assert.equal(properties.assessments.maxItems,3);
+    value={action:'reply',options:['A '+options[0],'B. '+options[1],'C、'+options[2]]};
+    assert.deepEqual((await stages.decide(reply)).options,options);
+    value={action:'reply',options:['A座的门还开着。','B超图在这儿。','C区谁去扫雪？']};
+    assert.deepEqual((await stages.decide(reply)).options,value.options);
+    value={action:'reply',options:['A. 都一样','B. 都一样','C. 都一样']};
+    await assert.rejects(stages.decide(reply),{permanent:true,usage});
     assert.ok(!calls[2].previous_response_id && !calls[2].store);
     assert.ok(!JSON.stringify(calls[2].text).includes(options[0]));
     assert.ok(stages.reviewLimit(reply)>=stages.reserveReviewCost(reply,options));
