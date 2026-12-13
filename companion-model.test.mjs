@@ -282,6 +282,9 @@ test('独立复核重新读原文和来信，隔离写稿请求和初稿中的�
   const [a,b]=calls;
   assert.equal(a.reasoning.effort,'none');
   assert.notEqual(a.instructions,b.instructions);
+  assert.match(a.instructions,/谁能看见.*谁能听见/);
+  assert.match(a.instructions,/第一句.*回答/);
+  assert.match(b.instructions,/读者.*书中人/);
   assert.match(b.instructions,/提问/);
   assert.match(b.instructions,/不要署名/);
   assert.ok(b.instructions.includes('两双也可能都是自己用的吧？'));
@@ -315,6 +318,11 @@ test('复核只允许保留、改写或略过，终稿仍需逐字核对出处�
   })})(task,original);
   assert.deepEqual(await check(keep),{action:'reply',text:draft,usage});
   assert.deepEqual(await check({...noteKeep,readerCue:''},note),{action:'note',text:draft,usage});
+  const fix={...noteKeep,verdict:'rewrite',readerCue:'',fault:'fact',fragment:'扫帚停下来',
+    issue:'补回门槛的位置',text:'扫帚停在门槛前。'};
+  assert.equal((await check(fix,note)).text,'扫帚停在门槛前，是不是有人还在睡？');
+  assert.equal((await check({...fix,fragment:'是不是有人还在睡',text:'会不会在等风，'},note)).text,
+    '扫帚停下来，会不会在等风？');
   const skip={gain:'echo',valueQuote:'',verdict:'skip',fault:'echo',fragment:'',issue:'没有新发现',text:'',anchor:'',readerCue:''};
   assert.deepEqual(await check(skip),{action:'skip',text:'',usage});
   for (const patch of [{text:'偷偷更换'},{fault:'fact'},{issue:'想润色'},{fragment:'扫帚'},{anchor:'起风了'},{readerCue:'门槛前'},
