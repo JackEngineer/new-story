@@ -72,7 +72,7 @@ function matrix(title, run, { viewports=sizes, engines=[chromium,webkit], option
             return item.bookId;
           }
           const post = (p,path,data)=>p.request.post(path,{data,headers:{origin:base}});
-          await run({db,page,base,publish,capture,post,engine,width,height,t});
+          await run({db,page,base,dir,publish,capture,post,engine,width,height,t});
         });
       }
     });

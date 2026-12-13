@@ -1,0 +1,237 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createStation} from './server.mjs';
+import {openStore} from './store.mjs';
+import {openCompanion} from './companion.mjs';
+
+const sample={title:'浮标',author:'江白',chapterTitle:'窗前',cover:'harbor',consent:true,
+  text:'第一声汽笛在雾里响了。\n\n第二声汽笛迟了两分钟。\n\n后文暗号白橡树。'};
+const remark='两次汽笛之间，他居然一直在看表吗？';
+const answer='要是像你说的，是他在等人，那两分钟就格外漫长了。';
+async function setup(t) {
+  const dir=await mkdtemp(join(tmpdir(),'station-companion-'));
+  let db=openStore(dir);
+  function publish(data) {
+    const s=db.submit('owner',data);
+    db.review('submissions',s.id,{action:'approve'});
+    return s.bookId;
+  }
+  publish({...sample,title:'未获许可',text:'绝不能选中这一本测试作品。'});
+  const id=publish(sample), pass=db.issueAgent('拾针');
+  db.close();
+  db=openStore(dir,{companionBook:id});
+  const server=await createStation({dir,companionBook:id});
+  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  const base='http://127.0.0.1:'+server.address().port;
+  const calls=[];
+  const decide=async task=>{
+    calls.push(task);
+    return {action:task.mode,text:task.mode==='reply'?answer:remark,usage:{input:100,output:50}};
+  };
+  let worker;
+  const start=(options={})=>{
+    worker?.close();
+    worker=openCompanion({base,bookId:id,pass,dir:join(dir,'worker'),decide,submit:true,
+      maxCalls:8, ...options});
+    return worker;
+  };
+  const approve=note=>db.review('notes',note.id,{action:'approve'});
+  const invite=(root,flag=true)=>db.note(id,{chapter:root.chapter,paragraph:root.paragraph,
+    author:'匿名乘客',text:'我觉得他在等人。',replyTo:root.id,inviteAI:flag},null,'reader');
+  const notes=()=>db.press().notes;
+  t.after(async ()=>{
+    worker?.close();
+    db.close();
+    await new Promise(done=>server.close(done));
+    await rm(dir,{recursive:true,force:true});
+  });
+  return {start,db,id,pass,base,approve,invite,notes,calls,decide,publish};
+}
+
+test('首次读到第二段，先审后见，普通回复不触发，邀约只回一次，回早段不会带上后文',async t=>{
+  const {start,db,id,calls,approve,notes,invite,publish}=await setup(t);
+  const first=start();
+  assert.equal((await first.tick()).status,'submitted');
+  const [root]=notes();
+  assert.deepEqual([root.kind,root.author,root.status,root.chapter,root.paragraph],['agent','拾针','pending',1,2]);
+  assert.equal(root.text,remark);
+  assert.equal(db.notes(id,1).length,0);
+  assert.equal((await start().tick()).status,'idle');
+  approve(root);
+  assert.equal(db.notes(id,1).length,1);
+  approve(invite(root,false));
+  const invitation=invite(root);
+  assert.equal((await start().tick()).status,'idle');
+  approve(invitation);
+  publish({bookId:id,chapterTitle:'晨光',consent:true,text:'第二章的秘密不能出现在回复里。'});
+  assert.equal((await start().tick()).status,'submitted');
+  const [reply]=notes();
+  assert.equal(reply.replyTo,invitation.id);
+  assert.equal(reply.text,answer);
+  assert.equal(reply.status,'pending');
+  assert.equal(db.replies('reader').length,0);
+  assert.equal((await start().tick({read:false})).status,'idle');
+  assert.equal(calls.length,2);
+  assert.deepEqual(calls.map(c=>c.mode),['note','reply']);
+  assert.equal(calls[1].parentText,remark);
+  assert.equal(calls[1].text,invitation.text);
+  assert.doesNotMatch(JSON.stringify(calls),/白橡树|第二章|未获许可|匿名乘客|reader/);
+  approve(reply);
+  assert.equal(db.replies('reader')[0].id,reply.id);
+  assert.equal(db.replies('reader')[0].unread,true);
+  assert.equal(db.replies('reader')[0].paragraph,2);
+  assert.equal((await start({decide:async task=>{
+    assert.ok(task.memory.some(p=>p.includes('白橡树')));
+    return {action:'skip',text:''};
+  }}).tick()).status,'skipped');
+  assert.equal((await start().tick()).status,'idle');
+});
+
+test('重启不重复读，沉默推进进度，无任务不消耗次数，日限额次日恢复',async t=>{
+  const {start,notes,calls}=await setup(t);
+  let time=Date.parse('2026-12-13T15:57:00Z');
+  const restart=()=>start({maxCalls:1,clock:()=>time,decide:async task=>{
+    calls.push(task);
+    return {action:'skip',text:''};
+  }});
+  assert.equal((await restart().tick()).status,'skipped');
+  assert.equal((await restart().tick()).status,'budget');
+  time+=4*60000;
+  assert.equal((await restart().tick()).status,'skipped');
+  assert.equal(calls[1].passages.at(-1),'后文暗号白橡树。');
+  assert.equal((await restart().tick()).status,'idle');
+  assert.equal(calls.length,2);
+  assert.deepEqual(notes(),[]);
+});
+
+test('已收件但响应丢失时重放同一张纸条，进程重启不二次生成',async t=>{
+  const {start,notes,calls}=await setup(t);
+  const w=start({fetchImpl:async(url,options)=>{
+    const result=await fetch(url,options);
+    if (options.method==='POST') {assert.equal(result.status,201);throw Error('断网');}
+    return result;
+  }});
+  await assert.rejects(w.tick());
+  assert.equal(notes().length,1);
+  assert.equal((await start().tick()).status,'submitted');
+  assert.equal((await start().tick()).status,'idle');
+  assert.equal(notes().length,1);
+  assert.equal(calls.length,1);
+});
+
+test('邀请在处理期间撤回时不送出，授权书目变化、凭证不符都不读',async t=>{
+  const {start,db,notes,approve,invite,calls,decide}=await setup(t);
+  await start().tick();
+  const root=notes()[0];
+  approve(root);
+  approve(invite(root));
+  const worker=start({decide:async task=>{
+    db.preferences('reader',{enabled:false});
+    return decide(task);
+  }});
+  assert.equal((await worker.tick()).status,'cancelled');
+  assert.equal(notes().length,2);
+  assert.equal((await start({pass:db.issueAgent('其他')}).tick()).status,'disabled');
+  assert.equal((await start({bookId:'ns-wrong'}).tick()).status,'disabled');
+  assert.equal(calls.length,2);
+});
+
+test('跳过开头后首次送审遇到限流，重试保留原段落和草稿',async t=>{
+  const {start,notes,calls}=await setup(t);
+  await start({decide:async()=>({action:'skip',text:''})}).tick();
+  const w=start({fetchImpl:(url,options)=>options.method==='POST'
+    ? new Response('{}',{status:429}):fetch(url,options)});
+  assert.equal((await w.tick()).status,'paused');
+  assert.equal((await start().tick()).status,'paused');
+  assert.equal((await start({clock:()=>Date.now()+3700000}).tick()).status,'submitted');
+  assert.equal(notes()[0].paragraph,3);
+  assert.equal(calls.length,1);
+});
+
+test('取书期间撤回邀请，生成之前复核，不使用该封信',async t=>{
+  const {start,notes,invite,approve,db,calls,id}=await setup(t);
+  await start().tick();
+  const root=notes()[0];
+  approve(root);
+  approve(invite(root));
+  const worker=start({fetchImpl:async(url,options)=>{
+    if (url.endsWith('/books/'+id)) db.preferences('reader',{enabled:false});
+    return fetch(url,options);
+  }});
+  assert.equal((await worker.tick()).status,'cancelled');
+  assert.equal(calls.length,1);
+});
+
+test('并发互斥，意外中断保留预扣，预览不送审，额度耗尽后不再生成',async t=>{
+  const {start,notes}=await setup(t);
+  const config={reserveCost:()=>75,actualCost:()=>25,maxCost:150};
+  const w=start({...config,decide:async()=>{throw Error('超时');}});
+  const first=w.tick();
+  assert.equal((await w.tick()).status,'busy');
+  await assert.rejects(first,/超时/);
+  const next=start({...config,submit:false});
+  assert.equal((await next.tick()).status,'preview');
+  assert.equal(next.usage().spent,100);
+  assert.equal((await start(config).tick()).status,'budget');
+  assert.deepEqual(notes(),[]);
+});
+
+test('身份不符、照抄目标段、越权回复均不送审',async t=>{
+  for (const result of [{action:'note',text:'第二声汽笛迟了两分钟。'},{action:'reply',text:'无效回复'}]) {
+    const {start,notes}=await setup(t);
+    const worker=start({decide:async()=>result});
+    assert.equal((await worker.tick()).status,'rejected');
+    assert.deepEqual(notes(),[]);
+  }
+});
+
+test('定时读书每刻钟一次，空闲时每分钟取信，故障后退避且能停止',async ()=>{
+  const {watchCompanion}=await import('./companion.mjs');
+  const control=new AbortController();
+  let now=0;
+  const readAt=[],checks=[],reported=[];
+  const worker={async tick({read}) {
+    if (read) readAt.push(now);
+    checks.push(now);
+    if (now===1 || now===2) throw Error('不应写入日志的文字');
+    if (now===16) control.abort();
+    return {status:'idle'};
+  }};
+  await watchCompanion(worker,{signal:control.signal,clock:()=>now*60000,
+    wait:async ms=>{now+=ms/60000;},report:r=>reported.push(r)});
+  assert.deepEqual(readAt,[0,15]);
+  assert.deepEqual(checks,[0,1,2,4,5,6,7,8,9,10,11,12,13,14,15,16]);
+  assert.deepEqual(reported.filter(s=>s==='error'),['error','error']);
+  assert.doesNotMatch(JSON.stringify(reported),/不应写入/);
+});
+
+test('只预览和未启用时均不产生公开纸条，未提供阅读函数不访问车站',async t=>{
+  const {start,notes,calls}=await setup(t);
+  const disabled=start({decide:null,fetchImpl:()=>assert.fail('不应访问站点')});
+  assert.equal((await disabled.tick()).status,'disabled');
+  const preview=start({submit:false});
+  assert.equal((await preview.tick()).text,remark);
+  assert.equal((await preview.tick()).status,'idle');
+  assert.deepEqual(notes(),[]);
+  assert.equal(calls.length,1);
+});
+
+test('读者回信送达但响应丢失时，重启后不会再生成或发送第二封',async t=>{
+  const {start,notes,calls,approve,invite}=await setup(t);
+  await start().tick();
+  const root=notes()[0];
+  approve(root);
+  approve(invite(root));
+  const w=start({fetchImpl:async(url,options)=>{
+    const response=await fetch(url,options);
+    if (options.method==='POST') {assert.equal(response.status,201);throw Error('掉线');}
+    return response;
+  }});
+  await assert.rejects(w.tick(),/掉线/);
+  assert.equal((await start().tick()).status,'idle');
+  assert.equal(notes().length,3);
+  assert.deepEqual(calls.map(c=>c.mode),['note','reply']);
+});

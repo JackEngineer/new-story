@@ -65,12 +65,13 @@ const toOwner = ` AND p.id IN (SELECT id FROM correspondence WHERE owner=?) AND 
 const activeNotes = `SELECT n.id,n.bookId,n.chapter,n.paragraph,n.author,n.kind,n.text,n.createdAt,n.quote`
   + noteContext + visibleNotes;
 
-function openPrivate(dir) {
+export function openPrivate(dir, fileName='station.sqlite') {
+  ensure(['station.sqlite','companion.sqlite'].includes(fileName),'请使用独立的数据库文件。');
   const target = resolve(dir);
   ensure(!within(root, target), '数据目录必须在仓库外。');
   mkdirSync(target, { recursive:true, mode:0o700 });
   ensure(!within(realpathSync(root), realpathSync(target)), '数据目录必须在仓库外。');
-  const file = join(target, 'station.sqlite');
+  const file = join(target, fileName);
   try { closeSync(openSync(file, 'wx', 0o600)); }
   catch (e) {
     if (e.code !== 'EEXIST') throw e;
