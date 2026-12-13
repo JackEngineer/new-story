@@ -333,6 +333,12 @@ test('回信复核须在终稿中指出新读法，照抄来信、纸条或小�
   assert.equal((await apply({gain:'off_topic',fault:'miss'})).text,'可能吧。'+phrase);
   const keep={gain:'insight',fault:'none',verdict:'keep',fragment:'',text:'',issue:''};
   assert.deepEqual(await apply(keep,phrase),{action:'reply',text:phrase,usage});
+  for (const valueQuote of ['有人在门口扫雪。他会不会怕吵醒孩子？','我也觉得怕吵醒孩子']) {
+    await assert.rejects(apply({...keep,valueQuote},valueQuote),{permanent:true,usage});
+  }
+  const misread='你说孩子已经睡了。'+phrase;
+  assert.equal((await apply({gain:'off_topic',fault:'attribution',fragment:'你说孩子已经睡了。',
+    text:'也许吧。',issue:'读者只是在猜'},misread)).text,'也许吧。'+phrase);
   await assert.rejects(apply({...keep,valueQuote:'根本没写的发现'},phrase),{permanent:true,usage});
   for (const valueQuote of ['','醒了','怕吵醒孩子','每次都绕开门槛','在门槛前，又停了一次','有人在门口扫雪']) {
     await assert.rejects(apply({...keep,valueQuote},'可能吧。'+valueQuote+'？'),{permanent:true,usage});
