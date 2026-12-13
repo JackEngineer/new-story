@@ -1,8 +1,8 @@
 import {setTimeout as delay} from 'node:timers/promises';
 import {randomUUID} from 'node:crypto';
 import {openPrivate,hash} from './store.mjs';
+import {tastes} from './travellers.mjs';
 
-const agent='拾针';
 const dayAt=ms=>new Date(ms+8*3600000).toISOString().slice(0,10);
 const digest=value=>hash(JSON.stringify(value));
 const flat=str=>str.replace(/[\p{P}\p{Z}\s]/gu,'');
@@ -26,10 +26,10 @@ function acceptable(result,task) {
 }
 
 // decide 是外部注入的阅读函数。没有它时绝不触发生成，送审也须单独开启。
-export function openCompanion({dir,base,bookId,pass,decide,submit=false,maxCalls=0,
+export function openCompanion({dir,base,bookId,pass,agent='拾针',decide,submit=false,maxCalls=0,
   clock=Date.now,fetchImpl=fetch,trial=false,maxCost=0,reserveCost=()=>0,actualCost=()=>0}) {
   const url=new URL(base);
-  if (url.origin!==base || !(url.protocol==='https:' || url.hostname==='127.0.0.1' && url.protocol==='http:') ||
+  if (!tastes.some(t=>t.name===agent) || url.origin!==base || !(url.protocol==='https:' || url.hostname==='127.0.0.1' && url.protocol==='http:') ||
       typeof submit!=='boolean' || !/^ns-[a-z0-9-]+$/.test(bookId) || !/^[\w-]{43}$/.test(pass) ||
       ![maxCalls,maxCost].every(n=>Number.isSafeInteger(n)&&n>=0)) throw Error('请检查车站地址、旅伴和额度。');
   const db=openPrivate(dir,'companion.sqlite');
@@ -59,10 +59,16 @@ export function openCompanion({dir,base,bookId,pass,decide,submit=false,maxCalls
   }
   async function inbox() {
     const r=await request('/api/agent/tasks');
-    return r.agent===agent && r.bookId===bookId ? r.notes : null;
+    if (r.agent!==agent || r.bookId!==bookId) return null;
+    return r;
+  }
+  // 同章只分给一位旅伴，按作品轮换起点。来信始终交给原旅伴。
+  function assigned(chapter,roster=[agent]) {
+    const start=parseInt(hash(bookId).slice(0,8),16);
+    return roster[(start+chapter-1)%roster.length]===agent;
   }
   async function select(read) {
-    const letters=await inbox();
+    const tasks=await inbox(),letters=tasks?.notes;
     const valid=new Set((letters||[]).map(l=>key(l.id)));
     const pending=db.prepare("SELECT key,draft,retryAt FROM work WHERE state='pending'").all();
     const cooling=new Set();
@@ -90,7 +96,7 @@ export function openCompanion({dir,base,bookId,pass,decide,submit=false,maxCalls
       version=digest([version,c.paragraphs]);
       const k=key(chapter,version);
       const previous=record(k);
-      if (cooling.has(chapter)) continue;
+      if (cooling.has(chapter) || !assigned(chapter,tasks.roster)) continue;
       if (previous && previous.state!=='pending' && previous.state!=='reading') continue;
       const offset=previous?.state==='reading'?Number(previous.draft):0;
       const paragraph=previous?.state==='pending'?JSON.parse(previous.draft).paragraph:
@@ -108,7 +114,8 @@ export function openCompanion({dir,base,bookId,pass,decide,submit=false,maxCalls
     let draft=previous?.state==='pending'?JSON.parse(previous.draft):null;
     if (!draft) {
       const permitted=await inbox();
-      if (!permitted || replyTo && !permitted.some(n=>n.id===replyTo)) return {status:'cancelled'};
+      if (!permitted || (replyTo ? !permitted.notes.some(n=>n.id===replyTo)
+        : !assigned(chapter,permitted.roster))) return {status:'cancelled'};
       const day=period(), {calls,spent}=usage(day);
       const reserve=reserveCost(task);
       if (!Number.isSafeInteger(reserve)||reserve<0) throw Error('请核对预留额度。');
@@ -123,7 +130,12 @@ export function openCompanion({dir,base,bookId,pass,decide,submit=false,maxCalls
       }
       let result;
       try { result=await decide(task); }
-      catch (error) { settle(error?.usage); throw error; }
+      catch (error) {
+        settle(error?.usage);
+        if (!error?.permanent) throw error;
+        save(k,'rejected');
+        return {status:'rejected'};
+      }
       settle(result?.usage);
       if (result?.action==='skip' && result.text==='') {
         if (!replyTo && !last) save(k,'reading',String(paragraph));
@@ -144,12 +156,13 @@ export function openCompanion({dir,base,bookId,pass,decide,submit=false,maxCalls
     }
     const {text}=draft;
     const current=await inbox();
-    if (!current || replyTo && !current.some(n=>n.id===replyTo)) {
+    if (!current || (replyTo ? !current.notes.some(n=>n.id===replyTo)
+      : !assigned(chapter,current.roster))) {
       save(k,'cancelled');
       return {status:'cancelled'};
     }
     const fresh=(await request(path)).book;
-    const letter=replyTo && current.find(n=>n.id===replyTo);
+    const letter=replyTo && current.notes.find(n=>n.id===replyTo);
     if (fresh?.id!==bookId || !fresh.chapters[chapter-1]?.paragraphs[paragraph-1] ||
         digest(context(fresh,chapter,paragraph,letter))!==draft.context) {
       save(k,'cancelled');

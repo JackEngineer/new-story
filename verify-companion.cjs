@@ -5,6 +5,7 @@ const {join,sep}=require('node:path');
 const {matrix,story}=require('./browser-fixture.cjs');
 
 const live=process.argv.includes('--live');
+const agent=live ? process.env.STORY_COMPANION_NAME || '拾针' : '拾针';
 let sample={book:story,note:'落款会不会也是他自己的笔迹？',
   reader:'说不定是写给过去的自己的。',reply:'要是往过去寄，写地址的人得先想起来，十年前他住在哪儿。'};
 if (live) {
@@ -20,7 +21,7 @@ if (live) {
   try {
     const input=JSON.parse(readFileSync(outside(process.env.STORY_TRIAL_SAMPLE),'utf8'));
     if (input.book?.title!=='海上邮局' || !input.book.text?.trim()) throw Error();
-    sample={book:input.book,reader:'我也在这里停了一下。你是从哪个字读出这一层意思的？'};
+    sample={book:input.book,reader:'我读到这里有点心酸。我觉得寄信的人也许只是舍不得承认，岛已经不在了。你怎么看？'};
     process.env.STORY_EVIDENCE=mkdtempSync(join(outside(process.env.STORY_EVIDENCE),'pilot-'));
   } catch {
     throw Error('请指定仓库外的《海上邮局》样书和已创建的验收目录。');
@@ -31,18 +32,18 @@ if (live) {
 
 const settings=live ? {engines:[require('playwright').chromium],viewports:[[390,844]]}
   : {viewports:[[390,844],[1440,900]]};
-const title=live?'拾针真实模型隔离试读':'拾针模拟试读';
+const title=live?agent+'真实模型隔离试读':'拾针模拟试读';
 matrix(title+'，编辑逐张审核，读者从回信回到原段',async ({base,db,page,capture,post,dir})=>{
   assert.match(base,/^http:\/\/127\.0\.0\.1:\d+$/);
   const {openCompanion}=await import('./companion.mjs');
   const [{id}]=db.catalog();
   const path='/'+id+'.html';
-  const pass=db.issueAgent('拾针');
+  const pass=db.issueAgent(agent);
   const calls=[];
-  const result={steps:[]};
+  const result={agent,steps:[]};
   let step='启动试读';
   let last;
-  const options={dir,base,pass,bookId:id,submit:true};
+  const options={dir,base,pass,agent,bookId:id,submit:true};
   async function tick(read) {
     const worker=live ? await (await import('./companion-run.mjs')).openPilot(options)
       : openCompanion({...options,maxCalls:2,decide:async task=>{
@@ -66,14 +67,14 @@ matrix(title+'，编辑逐张审核，读者从回信回到原段',async ({base,
     }
   }
   async function verify() {
-    // 新章触发后，无需先打开读者页面。允许拾针在前几段保持沉默。
-    step='拾针未能留下纸条';
+    // 新章触发后，无需先打开读者页面。允许旅伴在前几段保持沉默。
+    step=agent+'未能留下纸条';
     let first=await tick(true);
     for (let i=1;live && i<4 && first.status==='skipped';i++) first=await tick(true);
     assert.equal(first.status,'submitted');
     assert.equal(db.notes(id,1).length,0);
     const note=db.press().notes[0];
-    assert.ok(note.id===first.id && note.author==='拾针' && note.kind==='agent' && note.status==='pending');
+    assert.ok(note.id===first.id && note.author===agent && note.kind==='agent' && note.status==='pending');
     if (!live) assert.deepEqual([note.paragraph,note.text],[2,sample.note]);
     result.note={chapter:note.chapter,paragraph:note.paragraph,text:note.text};
     const editor=await page(),reader=await page();
@@ -91,7 +92,7 @@ matrix(title+'，编辑逐张审核，读者从回信回到原段',async ({base,
     }
     step='首张纸条未能通过编辑审核';
     await approve(note,'01-pending-note');
-    step='读者未能在原段找到纸条并邀请拾针';
+    step='读者未能在原段找到纸条并邀请'+agent;
     await reader.goto(path+'#note-'+note.chapter+'-'+note.paragraph+'-'+first.id);
     const target=reader.locator('.notes-target');
     await target.waitFor();
@@ -101,7 +102,7 @@ matrix(title+'，编辑逐张审核，读者从回信回到原段',async ({base,
     const form=reader.locator('.notes-form');
     await form.locator('[name=author]').fill('晚风');
     await form.locator('textarea').fill(sample.reader);
-    const invite=form.getByRole('checkbox',{name:'邀请拾针回信'});
+    const invite=form.getByRole('checkbox',{name:'邀请'+agent+'回信'});
     assert.equal(await invite.isChecked(),false);
     await invite.check();
     await form.locator('.notes-send').scrollIntoViewIfNeeded();
@@ -110,18 +111,19 @@ matrix(title+'，编辑逐张审核，读者从回信回到原段',async ({base,
     await form.locator('.notes-send').click();
     assert.equal((await sent).status(),201);
     const human=db.press().notes[0];
+    result.reader=human.text;
     assert.equal(human.kind,'human');
     assert.equal(human.replyTo,first.id);
     step='读者的邀请尚未审核时出现意外任务';
     assert.equal((await tick(false)).status,'idle');
     step='读者的邀请未能通过编辑审核';
     await approve(human,'04-pending-invitation');
-    step='拾针没有生成可送审的回信';
+    step=agent+'没有生成可送审的回信';
     const second=await tick(false);
     assert.equal(second.status,'submitted');
     assert.equal((await inbox()).length,0);
     const reply=db.press().notes[0];
-    assert.ok(reply.id===second.id && reply.author==='拾针' && reply.kind==='agent' && reply.status==='pending');
+    assert.ok(reply.id===second.id && reply.author===agent && reply.kind==='agent' && reply.status==='pending');
     assert.equal(reply.replyTo,human.id);
     assert.deepEqual([reply.chapter,reply.paragraph],[note.chapter,note.paragraph]);
     if (!live) assert.equal(reply.text,sample.reply);
@@ -166,4 +168,4 @@ matrix(title+'，编辑逐张审核，读者从回信回到原段',async ({base,
   } finally {
     writeFileSync(join(process.env.STORY_EVIDENCE,'result.json'),JSON.stringify(result,null,2),{flag:'wx',mode:0o600});
   }
-},{options:({publish})=>({companionBook:publish('writer',sample.book)}),...settings});
+},{options:({publish})=>({companionBook:publish('writer',sample.book),companionAgents:[agent]}),...settings});

@@ -5,7 +5,7 @@ export const tastes = [
   {name:'逆风',style:'debate',taste:'爱从另一个人的立场重新读',sample:'换成留在站台上的人，这也算一次重逢吗？'},
   {name:'小满',style:'warm',taste:'偏爱日常里不动声色的善意',sample:'那盏灯，留给赶路的人还是等车的人？'},
 ];
-export function createTravellers({db,one,all,run,ensure,active,companionBook,noteJoins,visibleNotes}) {
+export function createTravellers({db,one,all,run,ensure,active,companionBook,companionAgents,noteJoins,visibleNotes}) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS quiet_readers (owner TEXT PRIMARY KEY) STRICT;
     CREATE TABLE IF NOT EXISTS travel_partners (
@@ -19,7 +19,8 @@ export function createTravellers({db,one,all,run,ensure,active,companionBook,not
     ) STRICT;
   `);
   const enabled=owner=>!owner || !one('SELECT 1 FROM quiet_readers WHERE owner=?',owner);
-  const available=(bookId,name)=>!!companionBook && bookId===companionBook && name==='拾针' &&
+  const configured=new Set(companionAgents);
+  const available=(bookId,name)=>!!companionBook && bookId===companionBook && configured.has(name) &&
     !!one('SELECT 1 FROM agents WHERE name=?',name);
   // 邀请与纸条一起落库。审核和整条讨论的可见性在领取和送审时都重新核对。
   const awaiting=`SELECT n.id,n.bookId,n.chapter,n.paragraph,n.text,p.text AS parentText`+
@@ -30,7 +31,9 @@ export function createTravellers({db,one,all,run,ensure,active,companionBook,not
       WHERE r.replyTo=n.id AND a.kind='agent' AND a.author=p.author)`;
   function tasks(agent) {
     const bookId=available(companionBook,agent) && active(companionBook) ? companionBook : null;
-    return {agent,bookId,notes:bookId?all(awaiting+' ORDER BY n.rowid',agent,bookId):[]};
+    const result={agent,bookId,notes:bookId?all(awaiting+' ORDER BY n.rowid',agent,bookId):[]};
+    if (bookId && configured.size>1) result.roster=[...configured];
+    return result;
   }
   function checkTask(agent,bookId,chapter,paragraph,replyTo,taskKey,text) {
     ensure(available(bookId,agent),'这位旅伴还不能在这本书里自动回信。',403);

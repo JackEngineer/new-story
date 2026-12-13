@@ -7,7 +7,7 @@ import { within } from './build.mjs';
 import { planScenes } from './cues.mjs';
 import { createMetrics } from './metrics.mjs';
 import { createSharing } from './sharing.mjs';
-import { createTravellers } from './travellers.mjs';
+import { createTravellers, tastes } from './travellers.mjs';
 import { createSelections } from './selections.mjs';
 import { createPasses } from './passes.mjs';
 
@@ -82,7 +82,10 @@ export function openPrivate(dir, fileName='station.sqlite') {
   return new DatabaseSync(file);
 }
 
-export function openStore(dir,{companionBook}={}) {
+export function openStore(dir,{companionBook,companionAgents=['拾针']}={}) {
+  ensure(Array.isArray(companionAgents) && companionAgents.length>0 && companionAgents.length<=tastes.length &&
+    new Set(companionAgents).size===companionAgents.length && [...companionAgents].every(name=>tastes.some(t=>t.name===name)),
+    '请用英文逗号分隔 STORY_COMPANION_AGENTS 中不重复的内置旅伴名。');
   const db = openPrivate(dir);
   db.exec(`
     PRAGMA busy_timeout = 3000;
@@ -146,7 +149,7 @@ export function openStore(dir,{companionBook}={}) {
     return paragraphs(row.text);
   }
   const sharing = createSharing({db,one,run,atomic,ensure,field,chapterOf,owns,active,secret,hash});
-  const travellers = createTravellers({db,one,all,run,ensure,active,companionBook,noteJoins,visibleNotes});
+  const travellers = createTravellers({db,one,all,run,ensure,active,companionBook,companionAgents,noteJoins,visibleNotes});
   const filter = owner=>travellers.enabled(owner)?'':quietFilter;
   const selections = createSelections({db,one,all,run,atomic,field,ensure,paragraphs,active});
   function submit(owner, data) {

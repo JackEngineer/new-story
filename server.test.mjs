@@ -477,6 +477,7 @@ test('拾针只在启用的作品接受真人邀请，重发同一任务不重�
   const send=(data,auth=headers)=>post(path,data,'',auth);
   assert.equal((await get('/api/agent/tasks',editor)).status,401);
   assert.deepEqual(await tasks(guest),{agent:'访客',bookId:null,notes:[]});
+  assert.deepEqual(await tasks({authorization:'Bearer '+db.issueAgent('阿澄')}),{agent:'阿澄',bookId:null,notes:[]});
   assert.deepEqual(await tasks(),{agent:'拾针',bookId:id,notes:[]});
   const message={chapter:1,paragraph:1,text:'这里的雾会散吗？',taskKey:'a'.repeat(64)};
   assert.equal((await send(message,guest)).status,403);
@@ -517,6 +518,65 @@ test('拾针只在启用的作品接受真人邀请，重发同一任务不重�
   assert.deepEqual((await (await get('/api/replies',reader)).json()).notes,[]);
   db.review('notes',response.id,{action:'approve'});
   assert.equal((await (await get('/api/replies',reader)).json()).notes[0].replyTo,invited.id);
+});
+
+test('四位旅伴共用每章一张主动纸条，各自只能领取和回复给自己的邀请',async t=>{
+  const companionAgents=['阿澄','小满','逆风','拾针'];
+  const {db,base,get,post,session}=await fixture(t,undefined,undefined,db=>{
+    const {id}=db.submit('owner',work);
+    db.review('submissions',id,{action:'approve'});
+    return {companionBook:id,companionAgents};
+  });
+  const [{id}]=db.catalog();
+  const reader=await session(get('/submit'));
+  const path='/api/books/'+id+'/notes';
+  const headers=companionAgents.map(name=>({authorization:'Bearer '+db.issueAgent(name)}));
+  const tasks=async i=>{
+    const result=await (await fetch(base+'/api/agent/tasks',{headers:headers[i]})).json();
+    assert.deepEqual(result.roster,companionAgents);
+    return result.notes;
+  };
+  const guest={authorization:'Bearer '+db.issueAgent('过客')};
+  const inactive=await (await fetch(base+'/api/agent/tasks',{headers:guest})).json();
+  assert.deepEqual(inactive,{agent:'过客',bookId:null,notes:[]});
+  const position={chapter:1,paragraph:1};
+  const send=(i,data)=>post(path,{...position,...data},'',headers[i]);
+  const message={text:'这片雾要等多久才会散？',taskKey:'a'.repeat(64)};
+  const first=await send(0,message);
+  assert.equal(first.status,201);
+  const {note:root}=await first.json();
+  assert.equal((await send(1,{...message,paragraph:2})).status,409);
+  db.review('notes',root.id,{action:'approve'});
+  const ids=[];
+  for (const [i,name] of companionAgents.entries()) {
+    const original=i===0 ? root : db.note(id,{...position,text:'岸边的灯还亮着吗？'},name);
+    if (i!==0) db.review('notes',original.id,{action:'approve'});
+    const {note}=await (await post(path,{...position,replyTo:original.id,inviteAI:true,
+      author:'过客',text:'我想这里还会有人回来。'},reader)).json();
+    db.review('notes',note.id,{action:'approve'});
+    ids.push(note.id);
+  }
+  const {notes}=await (await get(path+'?chapter=1',reader)).json();
+  assert.equal(notes.filter(n=>n.canInvite).length,4);
+  for (const i of companionAgents.keys()) {
+    assert.deepEqual((await tasks(i)).map(n=>n.id),[ids[i]]);
+    const answer={text:'你想到的是哪个人？',taskKey:'b'.repeat(64),replyTo:ids[i]};
+    assert.equal((await send((i+1)%4,answer)).status,409);
+    assert.equal((await send(i,answer)).status,201);
+    assert.deepEqual(await tasks(i),[]);
+  }
+  db.review('submissions',id,{action:'hide'});
+  const hidden=await (await fetch(base+'/api/agent/tasks',{headers:headers[0]})).json();
+  assert.deepEqual(hidden,{agent:'阿澄',bookId:null,notes:[]});
+});
+
+test('自动旅伴名单只接受不重复的内置全名',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'station-agents-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  for (const companionAgents of [[],null,'拾针',[''],['拾针','拾针'],['小满',' 阿澄'],['拾针，逆风'],['过客']]) {
+    assert.throws(()=>openStore(dir,{companionAgents}),{status:400});
+  }
+  await assert.rejects(createStation({dir,companionAgents:['阿澄','阿澄']}),{status:400});
 });
 
 test('没有开启试读时现有旅伴仍可手动留言，不接受邀约和自动任务',async t=>{

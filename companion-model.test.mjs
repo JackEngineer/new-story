@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createModel, maxInputTokens, maxOutputTokens } from './companion-model.mjs';
+import { tastes } from './travellers.mjs';
 
 const note={mode:'note',memory:['起风了。'],passages:['有人在门口扫雪。','扫帚在门槛前又停了一次。']};
 const reply={...note,mode:'reply',parentText:'他怎么每次都绕开门槛？',text:'他会不会怕吵醒孩子？'};
@@ -10,6 +11,39 @@ const decision={action:'note',text:'风停了，扫帚为什么也停了？'};
 const message=value=>({type:'message',status:'completed',role:'assistant',
   content:[{type:'output_text',text:JSON.stringify(value)}]});
 const result={status:'completed',output:[message(decision)],usage:{input_tokens:321,output_tokens:49}};
+
+test('四位旅伴只收到各自的阅读偏好，任务不能切换身份，预算按实际提示预留',async ()=>{
+  const traits={拾针:'重复',阿澄:'沉默',逆风:'立场',小满:'善意'};
+  for (const {name:agent} of tastes) {
+    let body;
+    const decide=createModel({apiKey,agent,fetchImpl:async (_,options)=>{
+      body=JSON.parse(options.body);
+      return Response.json(result);
+    }});
+    await decide({...note,agent:'站外角色'});
+    assert.deepEqual(JSON.parse(body.input),{mode:'note',前文:['起风了。','有人在门口扫雪。'],当前段落:'扫帚在门槛前又停了一次。'});
+    for (const {name,sample} of tastes) {
+      assert.equal(body.instructions.includes(name),agent===name);
+      assert.equal(body.instructions.includes(traits[name]),agent===name);
+      assert.ok(!body.instructions.includes(sample));
+    }
+    assert.equal(maxInputTokens(note,agent),Buffer.byteLength(JSON.stringify(body))+1024);
+  }
+  assert.equal(maxInputTokens(note),maxInputTokens(note,'拾针'));
+  for (const agent of ['站外角色','constructor','__proto__',null,['拾针']]) {
+    assert.throws(()=>createModel({apiKey,agent}));
+    assert.throws(()=>maxInputTokens(note,agent));
+  }
+});
+
+test('回信最多 75 字，计数以 Unicode 码点为准',async ()=>{
+  const respond=text=>createModel({apiKey,fetchImpl:async ()=>Response.json({
+    ...result,output:[message({action:'reply',text})],
+  })})(reply);
+  const text='风'.repeat(74)+'🌙';
+  assert.equal((await respond(text)).text,text);
+  await assert.rejects(respond(text+'。'));
+});
 
 test('拾针只发送必要字段，限制工具、跳转和输出，预留覆盖原文与提示',async ()=>{
   for (const task of [note,reply]) {
@@ -36,7 +70,8 @@ test('拾针只发送必要字段，限制工具、跳转和输出，预留覆�
     assert.deepEqual(body.tools,[]);
     assert.equal(body.tool_choice,'none');
     assert.match(body.instructions,/拾针/);
-    assert.deepEqual(JSON.parse(body.input),task);
+    assert.deepEqual(JSON.parse(body.input),{mode:task.mode,前文:[...task.memory,task.passages[0]],
+      当前段落:task.passages[1],...(task.mode==='reply'?{我之前写的纸条:task.parentText,读者刚回给我的话:task.text}:{})});
     assert.ok(!request.body.includes(apiKey) && !request.body.includes('禁传'));
     const format=body.text.format;
     assert.equal(format.type,'json_schema');
@@ -120,4 +155,15 @@ test('超时中止请求，禁止无限等待',async ()=>{
   })});
   await assert.rejects(decide(note),/超时/);
   assert.throws(()=>createModel({apiKey,timeoutMs:0}));
+});
+
+test('原文未出现的长引文不能送审，允许核对原文、原纸条和读者说过的话',async ()=>{
+  const respond=(task,text)=>createModel({apiKey,fetchImpl:async ()=>Response.json({
+    ...result,output:[message({action:task.mode,text})],
+  })})(task);
+  await assert.rejects(respond(note,'我读到“扫帚在窗前”就停住了。'));
+  await assert.rejects(respond(reply,'你说「他不想回家」，我也这样想。'));
+  for (const text of ['若改成“扫帚在窗前”，感觉还一样吗？','“扫帚在门槛前”让我想到离开。','你提到了「怕吵醒孩子」，我才注意到脚步。','我说的“绕开门槛”还有另一种可能。']) {
+    assert.equal((await respond(reply,text)).text,text);
+  }
 });

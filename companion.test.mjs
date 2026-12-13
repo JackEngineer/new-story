@@ -235,3 +235,59 @@ test('读者回信送达但响应丢失时，重启后不会再生成或发送�
   assert.equal(notes().length,3);
   assert.deepEqual(calls.map(c=>c.mode),['note','reply']);
 });
+
+test('同站四人共用额度，各有通行证，每章只有一人试写，读者邀请由本人回复',async t=>{
+  const agents=['拾针','阿澄','逆风','小满'];
+  const dir=await mkdtemp(join(tmpdir(),'station-friends-'));
+  const db=openStore(dir);
+  const {id}=db.submit('author',sample);
+  db.review('submissions',id,{action:'approve'});
+  for (const name of agents.slice(1)) {
+    const part=db.submit('author',{bookId:id,consent:true,chapterTitle:'另一面'+name,text:sample.text});
+    db.review('submissions',part.id,{action:'approve'});
+  }
+  const server=await createStation({dir,companionBook:id,companionAgents:agents});
+  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  const base='http://127.0.0.1:'+server.address().port;
+  const site=openStore(dir,{companionBook:id,companionAgents:agents});
+  const workers=[];
+  t.after(async()=>{
+    workers.forEach(w=>w.close());
+    db.close();
+    site.close();
+    await new Promise(done=>server.close(done));
+    await rm(dir,{recursive:true,force:true});
+  });
+  for (const agent of agents) {
+    const pass=db.issueAgent(agent);
+    const worker=openCompanion({base,dir,pass,agent,bookId:id,maxCalls:5,submit:true,
+      decide:async({mode})=>({action:mode,text:mode==='reply'?answer:remark})});
+    workers.push(worker);
+    assert.equal((await worker.tick()).status,'submitted');
+    assert.equal((await worker.tick()).status,'idle');
+  }
+  const notes=db.press().notes;
+  assert.deepEqual(notes.map(n=>n.chapter).sort(),[1,2,3,4]);
+  assert.deepEqual(notes.map(n=>n.author).sort(),agents.slice().sort());
+  const root=notes.find(n=>n.author==='小满');
+  db.review('notes',root.id,{action:'approve'});
+  const human=site.note(id,{author:'晚风',chapter:root.chapter,paragraph:root.paragraph,text:'我猜也是。',
+    replyTo:root.id,inviteAI:true},null,'reader');
+  db.review('notes',human.id,{action:'approve'});
+  for (const w of workers.slice(0,-1)) assert.equal((await w.tick()).status,'idle');
+  assert.equal((await workers.at(-1).tick()).status,'submitted');
+  assert.equal(db.press().notes[0].author,'小满');
+  assert.equal(workers[0].usage().calls,5);
+});
+
+test('被拒绝的输出扣除实际用量，不反复请求同一段，也不发布',async t=>{
+  const {start,notes,calls}=await setup(t);
+  const worker=start({maxCost:80,reserveCost:()=>60,actualCost:()=>20,decide:async()=>{
+    throw Object.assign(Error('无效引文'),{usage:{input:12,output:8},permanent:true});
+  }});
+  assert.equal((await worker.tick()).status,'rejected');
+  assert.equal(worker.usage().spent,20);
+  assert.equal((await start().tick()).status,'idle');
+  assert.equal(calls.length,0);
+  assert.deepEqual(notes(),[]);
+});

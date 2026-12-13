@@ -75,7 +75,8 @@ function setCookie(res,name,value,seconds,secure) {
   res.setHeader('Set-Cookie',name+'='+value+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+seconds+(secure ? '; Secure' : ''));
 }
 
-export async function createStation({dir=defaultData,shelf,origin,icp,companionBook,clock=()=>new Date(),experiment='B',readingRule={normal:60000,short:12000}}={}) {
+export async function createStation({dir=defaultData,shelf,origin,icp,companionBook,companionAgents,
+  clock=()=>new Date(),experiment='B',readingRule={normal:60000,short:12000}}={}) {
   if (!['A','B','ab'].includes(experiment)) throw new Problem(400,'请检查 STORY_EXPERIMENT。');
   if (![readingRule?.normal,readingRule?.short].every(n=>Number.isSafeInteger(n)&&n>0)) throw new Problem(400,'请检查阅读时长。');
   const group=owner=>experiment==='ab'?(parseInt(owner[0],16)<8?'A':'B'):experiment;
@@ -92,7 +93,7 @@ export async function createStation({dir=defaultData,shelf,origin,icp,companionB
   const measure=await asset('measure.js');
   const liveReader = {...assets, reader:assets.reader+'\n'+notes+'\n'+measure,style:assets.style+'\n'+style};
   const withCovers = page => page.replace('/*COVERS*/',()=>covers);
-  const db = openStore(dir,{companionBook});
+  const db = openStore(dir,{companionBook,companionAgents});
   const server = createServer({requestTimeout:30000,headersTimeout:10000},async (req,res)=>{
     const send = (code,mime,data) => {
       res.writeHead(code,{
@@ -339,7 +340,7 @@ if (resolve(process.argv[1] || '')===fileURLToPath(import.meta.url)) {
     const port = Number(process.env.STORY_PORT || defaultPort);
     const station = await createStation({dir:process.env.STORY_DATA,shelf:process.env.STORY_SHELF,
       origin:process.env.STORY_ORIGIN,icp:process.env.STORY_ICP,experiment:process.env.STORY_EXPERIMENT,
-      companionBook:process.env.STORY_COMPANION_BOOK});
+      companionBook:process.env.STORY_COMPANION_BOOK,companionAgents:process.env.STORY_COMPANION_AGENTS?.split(',')});
     station.on('error',e=>{console.error('车站未启动，请检查端口。',e.code);process.exitCode=1;});
     station.listen(port,host,()=>console.log('新故事已开站  '+(process.env.STORY_ORIGIN || 'http://'+host+':'+station.address().port)+'/'));
     for (const signal of ['SIGTERM','SIGINT']) process.once(signal,()=>station.close());
