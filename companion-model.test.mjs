@@ -262,7 +262,7 @@ test('独立复核重新读原文和来信，隔离写稿请求和初稿中的�
     const body=JSON.parse(options.body);
     calls.push(body);
     const value=calls.length===1?{action:'reply',text:draft}:
-      {gain:'off_topic',valueQuote:'为什么偏偏是又一次',verdict:'rewrite',fault:'attribution',fragment:draft,issue:'读者没说绕开门槛',anchor:1,readerCue:1,text:revised};
+      {gain:'off_topic',valueQuote:'为什么偏偏是又一次',verdict:'rewrite',fault:'attribution',fragment:draft,issue:'读者没说绕开门槛',anchor:'又停了一次',readerCue:'怕吵醒孩子',text:revised};
     return Response.json({...result,output:[{...message(decision),content:[{type:'output_text',text:JSON.stringify(value)}]}]});
   };
   const write=createDraft({apiKey,fetchImpl,model:'gpt-5.4'});
@@ -286,7 +286,7 @@ test('独立复核重新读原文和来信，隔离写稿请求和初稿中的�
   assert.ok(!b.previous_response_id && !b.instructions.includes(draft));
   const {本段摘词,来信摘词,...fields}=JSON.parse(b.input);
   assert.deepEqual(fields,{...JSON.parse(a.input),待复核初稿:draft,初稿字数:[...draft].length,引文有误:1});
-  for (const [excerpts,source] of [[Object.values(本段摘词),reply.passages.at(-1)],[Object.values(来信摘词),reply.text]]) {
+  for (const [excerpts,source] of [[本段摘词,reply.passages.at(-1)],[来信摘词,reply.text]]) {
     assert.ok(excerpts.length>0 && excerpts.length<=16);
     assert.ok(excerpts.every(s=>source.includes(s) && [...s].length>=2 && [...s].length<=8));
   }
@@ -300,16 +300,16 @@ test('独立复核重新读原文和来信，隔离写稿请求和初稿中的�
 test('复核只允许保留、改写或略过，终稿仍需逐字核对出处，出错不得降级为初稿',async()=>{
   const {createReviewer}=await import('./companion-model.mjs');
   const draft='扫帚停下来，是不是有人还在睡？';
-  const noteKeep={verdict:'keep',fault:'none',fragment:'',issue:'',anchor:1,readerCue:1,text:''};
+  const noteKeep={verdict:'keep',fault:'none',fragment:'',issue:'',anchor:'门槛前',readerCue:'怕吵醒',text:''};
   const keep={...noteKeep,gain:'insight',valueQuote:'是不是有人还在睡'};
   const check=(value,task=reply,original=draft)=>createReviewer({apiKey,fetchImpl:async()=>Response.json({
     ...result,output:[{...message(decision),content:[{type:'output_text',text:JSON.stringify(value)}]}],
   })})(task,original);
   assert.deepEqual(await check(keep),{action:'reply',text:draft,usage});
   assert.deepEqual(await check({...noteKeep,readerCue:''},note),{action:'note',text:draft,usage});
-  const skip={gain:'echo',valueQuote:'',verdict:'skip',fault:'echo',fragment:'',issue:'没有新发现',text:'',anchor:0,readerCue:0};
+  const skip={gain:'echo',valueQuote:'',verdict:'skip',fault:'echo',fragment:'',issue:'没有新发现',text:'',anchor:'',readerCue:''};
   assert.deepEqual(await check(skip),{action:'skip',text:'',usage});
-  for (const patch of [{anchor:0},{readerCue:0},{readerCue:999},{anchor:'1'},{text:'偷偷更换'},{fault:'fact'},{issue:'想润色'},{fragment:'扫帚'},{anchor:'起风了'},{readerCue:'门槛前'},
+  for (const patch of [{text:'偷偷更换'},{fault:'fact'},{issue:'想润色'},{fragment:'扫帚'},{anchor:'起风了'},{readerCue:'门槛前'},
     {verdict:'rewrite',fault:'quote',fragment:draft,issue:'引文不符',text:'我倒想起一件事。'},
     {...skip,fault:'format',issue:'超过字数'}, {...skip,fault:'quote',issue:'引文不符'},
     {verdict:'pass'},{...skip,text:'越权发言'},{verdict:'skip'},{role:'reader'},{issue:null}]) {
@@ -328,7 +328,7 @@ test('只修正初稿里能定位的问题，保留其余文字，拼接后重�
   const {createReviewer}=await import('./companion-model.mjs');
   const draft='我猜是怕吵醒人。孩子已经睡了。可怎么又停了一次？';
   const fix={gain:'insight',valueQuote:'可怎么又停了一次',verdict:'rewrite',fault:'fact',fragment:'孩子已经睡了。',issue:'孩子睡着只是来信里的猜想',
-    anchor:1,readerCue:1,text:'说不定真有人在睡。'};
+    anchor:'又停了一次',readerCue:'怕吵醒',text:'说不定真有人在睡。'};
   const apply=(patch={},source=draft,task=reply)=>createReviewer({apiKey,fetchImpl:async()=>Response.json({
     ...result,output:[{...message(decision),content:[{type:'output_text',text:JSON.stringify({...fix,...patch})}]}],
   })})(task,source);
@@ -354,7 +354,7 @@ test('回信复核须在终稿中指出新读法，照抄来信、纸条或小�
   const draft='可能吧。他会不会怕吵醒孩子？';
   const phrase='要是怕吵，怎么不等孩子醒了再扫呢？';
   const edit={gain:'echo',fault:'echo',verdict:'rewrite',fragment:'他会不会怕吵醒孩子？',
-    anchor:1,readerCue:1,issue:'只重复了读者的问题',text:phrase,valueQuote:'怎么不等孩子醒了再扫'};
+    anchor:'又停了一次',readerCue:'怕吵醒',issue:'只重复了读者的问题',text:phrase,valueQuote:'怎么不等孩子醒了再扫'};
   const apply=(patch={},source=draft)=>createReviewer({apiKey,fetchImpl:async()=>Response.json({
     ...result,output:[{...message(decision),content:[{type:'output_text',text:JSON.stringify({...edit,...patch})}]}],
   })})(reply,source);
@@ -413,7 +413,7 @@ test('只有阿澄和小满受邀回信时一次写三稿，选稿依据不进�
     assert.deepEqual(await stages.review(reply,initial.options),{action:'reply',text:options[1],usage});
     assert.equal(calls.length,3);
     assert.deepEqual(calls[1].text.format.schema.required,['action','options']);
-    assert.deepEqual(JSON.parse(calls[2].input).待复核初稿,{A:options[0],B:options[1],C:options[2]});
+    assert.deepEqual(JSON.parse(calls[2].input).待复核初稿,options);
     const {本段摘词,来信摘词}=JSON.parse(calls[2].input);
     assert.ok(Object.values(本段摘词).every(s=>reply.passages.at(-1).includes(s)));
     assert.ok(Object.values(来信摘词).every(s=>reply.text.includes(s)));
