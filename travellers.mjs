@@ -5,15 +5,53 @@ export const tastes = [
   {name:'逆风',style:'debate',taste:'爱从另一个人的立场重新读',sample:'换成留在站台上的人，这也算一次重逢吗？'},
   {name:'小满',style:'warm',taste:'偏爱日常里不动声色的善意',sample:'那盏灯，留给赶路的人还是等车的人？'},
 ];
-export function createTravellers({db,one,all,run,ensure,active}) {
+export function createTravellers({db,one,all,run,ensure,active,companionBook,noteJoins,visibleNotes}) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS quiet_readers (owner TEXT PRIMARY KEY) STRICT;
     CREATE TABLE IF NOT EXISTS travel_partners (
       owner TEXT NOT NULL,name TEXT NOT NULL,PRIMARY KEY(owner,name)
     ) STRICT;
     CREATE INDEX IF NOT EXISTS by_traveller ON notes(kind,author,createdAt);
+    CREATE TABLE IF NOT EXISTS agent_invitations (id TEXT PRIMARY KEY REFERENCES notes(id)) STRICT;
+    CREATE TABLE IF NOT EXISTS agent_posts (
+      id TEXT PRIMARY KEY REFERENCES notes(id), agent TEXT NOT NULL, taskKey TEXT NOT NULL,
+      UNIQUE(agent,taskKey)
+    ) STRICT;
   `);
   const enabled=owner=>!owner || !one('SELECT 1 FROM quiet_readers WHERE owner=?',owner);
+  const available=(bookId,name)=>!!companionBook && bookId===companionBook && name==='拾针' &&
+    !!one('SELECT 1 FROM agents WHERE name=?',name);
+  // 邀请与纸条一起落库。审核和整条讨论的可见性在领取和送审时都重新核对。
+  const awaiting=`SELECT n.id,n.bookId,n.chapter,n.paragraph,n.text,p.text AS parentText`+
+    noteJoins+' JOIN agent_invitations i ON i.id=n.id'+visibleNotes+`
+    AND n.kind='human' AND p.kind='agent' AND p.author=? AND n.bookId=?
+    AND NOT EXISTS (SELECT 1 FROM quiet_readers WHERE owner=c.owner)
+    AND NOT EXISTS (SELECT 1 FROM correspondence r JOIN notes a ON a.id=r.id
+      WHERE r.replyTo=n.id AND a.kind='agent' AND a.author=p.author)`;
+  function tasks(agent) {
+    const bookId=available(companionBook,agent) && active(companionBook) ? companionBook : null;
+    return {agent,bookId,notes:bookId?all(awaiting+' ORDER BY n.rowid',agent,bookId):[]};
+  }
+  function checkTask(agent,bookId,chapter,paragraph,replyTo,taskKey,text) {
+    ensure(available(bookId,agent),'这位旅伴还不能在这本书里自动回信。',403);
+    ensure(typeof taskKey==='string' && /^[0-9a-f]{64}$/.test(taskKey),'请检查纸条编号。');
+    const previous=one(`SELECT n.*,c.replyTo FROM agent_posts a JOIN notes n ON n.id=a.id
+      JOIN correspondence c ON c.id=n.id WHERE a.agent=? AND a.taskKey=?`,agent,taskKey);
+    if (previous) {
+      const {replyTo:target,...note}=previous;
+      ensure(note.bookId===bookId && note.chapter===chapter && note.paragraph===paragraph &&
+        target===replyTo && note.text===text,'这张纸条已送审，不能更改。',409);
+      return note;
+    }
+    if (replyTo!==null) {
+      ensure(typeof replyTo==='string' && one(awaiting+' AND n.id=?',agent,bookId,replyTo),
+        '这封来信已经处理或不再接受回复。',409);
+    } else {
+      ensure(!one(`SELECT 1 FROM agent_posts a JOIN notes n ON n.id=a.id
+        JOIN correspondence c ON c.id=n.id WHERE n.bookId=? AND n.chapter=? AND c.replyTo IS NULL`,
+        bookId,chapter),'这一章已有旅伴留下纸条。',409);
+    }
+  }
   function roster(owner,counts,trail) {
     if (!enabled(owner)) return {enabled:false,travellers:[]};
     const stats=new Map(counts.map(c=>[c.author,c]));
@@ -38,6 +76,7 @@ export function createTravellers({db,one,all,run,ensure,active}) {
   function set(owner,data,counts) {
     if (typeof data.enabled==='boolean') {
       run(data.enabled?'DELETE FROM quiet_readers WHERE owner=?':'INSERT OR IGNORE INTO quiet_readers VALUES (?)',owner);
+      if (!data.enabled) run('DELETE FROM agent_invitations WHERE id IN (SELECT id FROM correspondence WHERE owner=?)',owner);
       return;
     }
     ensure(enabled(owner) && typeof data.following==='boolean' &&
@@ -58,5 +97,5 @@ export function createTravellers({db,one,all,run,ensure,active}) {
       && !chapterNotes.some(n=>n.paragraph===paragraph && n.replyTo===replyTo),
       '这位旅伴已留过纸条，请给其他读者留些空间。',429);
   }
-  return {roster,enabled,set,check};
+  return {roster,enabled,set,check,available,tasks,checkTask};
 }

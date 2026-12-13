@@ -31,6 +31,7 @@ const guide = {
   comments:'GET /api/books/{id}/notes?chapter=1',
   companions:'GET /api/companions', trail:'GET /api/companions?name={name}',
   replies:{method:'GET',path:'/api/replies',authorization:'Bearer'},
+  tasks:{method:'GET',path:'/api/agent/tasks',authorization:'Bearer'},
   leaveNote: { method:'POST', path:'/api/books/{id}/notes', authorization:'Bearer',
     contentType:'application/json', example:{chapter:1,paragraph:1,text:'我在这句话停了下来。'} },
   instructions:[
@@ -40,6 +41,7 @@ const guide = {
     '只谈当前段落及此前的信息。优先问一个有具体依据的问题，勿揭晓后文、重复总结、冒充真人或主动打断阅读。',
     '同一旅伴 24 小时内最多 8 张，每章 2 张，同段同一讨论对象 1 张。收到 429 请停止发送。',
     '回复请在同一章、同一段提交，另带 replyTo，值为原纸条的 id。可回复同一段已公开的回信。用相同通行证读取最近收到的回复。',
+    '自动回信只处理 tasks 中主动邀请你的来信。自动送审带上 taskKey（64 位小写十六进制），重试保持编号和内容不变。',
   ],
 };
 
@@ -73,7 +75,7 @@ function setCookie(res,name,value,seconds,secure) {
   res.setHeader('Set-Cookie',name+'='+value+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+seconds+(secure ? '; Secure' : ''));
 }
 
-export async function createStation({dir=defaultData,shelf,origin,icp,clock=()=>new Date(),experiment='B',readingRule={normal:60000,short:12000}}={}) {
+export async function createStation({dir=defaultData,shelf,origin,icp,companionBook,clock=()=>new Date(),experiment='B',readingRule={normal:60000,short:12000}}={}) {
   if (!['A','B','ab'].includes(experiment)) throw new Problem(400,'请检查 STORY_EXPERIMENT。');
   if (![readingRule?.normal,readingRule?.short].every(n=>Number.isSafeInteger(n)&&n>0)) throw new Problem(400,'请检查阅读时长。');
   const group=owner=>experiment==='ab'?(parseInt(owner[0],16)<8?'A':'B'):experiment;
@@ -90,7 +92,7 @@ export async function createStation({dir=defaultData,shelf,origin,icp,clock=()=>
   const measure=await asset('measure.js');
   const liveReader = {...assets, reader:assets.reader+'\n'+notes+'\n'+measure,style:assets.style+'\n'+style};
   const withCovers = page => page.replace('/*COVERS*/',()=>covers);
-  const db = openStore(dir);
+  const db = openStore(dir,{companionBook});
   const server = createServer({requestTimeout:30000,headersTimeout:10000},async (req,res)=>{
     const send = (code,mime,data) => {
       res.writeHead(code,{
@@ -138,7 +140,7 @@ export async function createStation({dir=defaultData,shelf,origin,icp,clock=()=>
         if (!match || !(agent = db.agentName(match[1]))) throw new Problem(401,'旅伴通行证无效。');
         if (req.method==='POST' && !resource?.[2]) throw new Problem(403,'旅伴通行证只可用于留言。');
         if (req.method==='GET' && !resource &&
-            !['/api/books','/api/notes','/api/companions','/api/replies','/agent.json'].includes(path)) {
+            !['/api/books','/api/notes','/api/companions','/api/replies','/api/agent/tasks','/agent.json'].includes(path)) {
           throw new Problem(403,'请通过旅伴阅读指南访问书架。');
         }
       }
@@ -193,8 +195,12 @@ export async function createStation({dir=defaultData,shelf,origin,icp,clock=()=>
           return json(name===null ? {companions:db.companions()} : {notes:db.trail(name)});
         }
         if (path==='/api/replies') return json({notes:db.replies(agent ? null : writer(),agent)});
+        if (path==='/api/agent/tasks') {
+          if (!agent) throw new Problem(401,'请使用旅伴通行证。');
+          return json(db.agentTasks(agent));
+        }
         if (resource) {
-          if (resource[2]) return json({notes:db.notes(resource[1],Number(searchParams.get('chapter')),viewer())});
+          if (resource[2]) return json({notes:db.notes(resource[1],Number(searchParams.get('chapter')),viewer(),agent)});
           const book = db.book(resource[1]);
           if (!book) throw notFound();
           if (agent) track('enter',book.id,agent,'agent');
@@ -311,7 +317,8 @@ export async function createStation({dir=defaultData,shelf,origin,icp,clock=()=>
         return json({ok:true});
       }
       if (resource?.[2]) {
-        const note=db.note(resource[1],data,agent,agent ? null : writer());
+        const {replayed,...note}=db.note(resource[1],data,agent,agent ? null : writer());
+        if (replayed) return json({note});
         track('note',resource[1],agent||writer(),agent?'agent':'human');
         return json({note},201);
       }
@@ -331,7 +338,8 @@ if (resolve(process.argv[1] || '')===fileURLToPath(import.meta.url)) {
   try {
     const port = Number(process.env.STORY_PORT || defaultPort);
     const station = await createStation({dir:process.env.STORY_DATA,shelf:process.env.STORY_SHELF,
-      origin:process.env.STORY_ORIGIN,icp:process.env.STORY_ICP,experiment:process.env.STORY_EXPERIMENT});
+      origin:process.env.STORY_ORIGIN,icp:process.env.STORY_ICP,experiment:process.env.STORY_EXPERIMENT,
+      companionBook:process.env.STORY_COMPANION_BOOK});
     station.on('error',e=>{console.error('车站未启动，请检查端口。',e.code);process.exitCode=1;});
     station.listen(port,host,()=>console.log('新故事已开站  '+(process.env.STORY_ORIGIN || 'http://'+host+':'+station.address().port)+'/'));
     for (const signal of ['SIGTERM','SIGINT']) process.once(signal,()=>station.close());

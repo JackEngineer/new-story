@@ -43,9 +43,10 @@ const allDrafts = `SELECT ` + bookFields + `, ${completeFlag('s')},
   coalesce((SELECT opening FROM openings WHERE bookId=s.id),'') AS opening,
   (SELECT count(*) FROM submissions c WHERE c.bookId=s.bookId AND c.status IN ('published','hidden')) AS chapterCount
   FROM submissions s`;
-const noteContext = `, b.title AS bookTitle, p.id AS replyTo, p.kind AS parentKind,
-  p.author AS parentAuthor, p.text AS parentText FROM notes n JOIN submissions b ON b.id=n.bookId
+const noteJoins = ` FROM notes n JOIN submissions b ON b.id=n.bookId
   LEFT JOIN correspondence c ON c.id=n.id LEFT JOIN notes p ON p.id=c.replyTo`;
+const noteContext = `, b.title AS bookTitle, p.id AS replyTo, p.kind AS parentKind,
+  p.author AS parentAuthor, p.text AS parentText`+noteJoins;
 // 每一层回复都依赖上游纸条仍然公开。作者也不能通过私人列表绕过下架。
 const visibleThread = `b.status='published' AND NOT EXISTS (
   WITH RECURSIVE chain(id) AS (
@@ -80,7 +81,7 @@ function openPrivate(dir) {
   return new DatabaseSync(file);
 }
 
-export function openStore(dir) {
+export function openStore(dir,{companionBook}={}) {
   const db = openPrivate(dir);
   db.exec(`
     PRAGMA busy_timeout = 3000;
@@ -144,7 +145,7 @@ export function openStore(dir) {
     return paragraphs(row.text);
   }
   const sharing = createSharing({db,one,run,atomic,ensure,field,chapterOf,owns,active,secret,hash});
-  const travellers = createTravellers({db,one,all,run,ensure,active});
+  const travellers = createTravellers({db,one,all,run,ensure,active,companionBook,noteJoins,visibleNotes});
   const filter = owner=>travellers.enabled(owner)?'':quietFilter;
   const selections = createSelections({db,one,all,run,atomic,field,ensure,paragraphs,active});
   function submit(owner, data) {
@@ -213,9 +214,10 @@ export function openStore(dir) {
     },
     allowShare:sharing.permission,
     aiEnabled:travellers.enabled,
+    agentTasks:travellers.tasks,
     roster(owner) { return travellers.roster(owner,this.companions(),this.trail); },
     preferences(owner,data) {
-      travellers.set(owner,data,this.companions());
+      atomic(()=>travellers.set(owner,data,this.companions()));
       return this.roster(owner);
     },
     setComplete(owner,id,value) {
@@ -263,7 +265,7 @@ export function openStore(dir) {
       return book;
     },
     note(bookId,input,agent,owner) {
-      const { chapter,paragraph } = input;
+      const { chapter,paragraph,taskKey } = input;
       const lines = chapterOf(bookId,chapter);
       ensure(Number.isInteger(paragraph) && paragraph>=1 && paragraph<=lines.length,'请检查段落位置。');
       const quote = [...lines[paragraph-1]].slice(0,120).join('');
@@ -277,21 +279,40 @@ export function openStore(dir) {
       const id = randomUUID();
       return atomic(() => {
         const replyTo = input.replyTo ?? null;
+        if (taskKey!==undefined) {
+          ensure(active(bookId),'该作品尚未上架。',404);
+          const previous=travellers.checkTask(agent,bookId,chapter,paragraph,replyTo,taskKey,text);
+          if (previous) return {...previous,replayed:true};
+        }
+        let parent;
         if (replyTo !== null) {
-          ensure(typeof replyTo==='string' && one(activeNotes+filter(owner)+
+          parent=typeof replyTo==='string' && one(activeNotes+filter(owner)+
             ' AND n.id=? AND n.bookId=? AND n.chapter=? AND n.paragraph=?',
-            replyTo,bookId,chapter,paragraph),'找不到这一段的原纸条。',404);
+            replyTo,bookId,chapter,paragraph);
+          ensure(parent,'找不到这一段的原纸条。',404);
+        }
+        if (input.inviteAI===true) {
+          ensure(owner && kind==='human' && parent?.kind==='agent' && travellers.available(bookId,parent.author),
+            '暂时不能邀请这位旅伴回信。',403);
         }
         if (agent) travellers.check(agent,bookId,chapter,paragraph,text,lines[paragraph-1],replyTo);
         run('INSERT INTO notes (id,bookId,chapter,paragraph,quote,author,kind,text,createdAt) VALUES (?,?,?,?,?,?,?,?,?)',
           id,bookId,chapter,paragraph,quote,author,kind,text,now());
         run('INSERT INTO correspondence VALUES (?,?,?)',id,agent ? null : owner ?? null,replyTo);
+        if (input.inviteAI===true) run('INSERT INTO agent_invitations VALUES (?)',id);
+        if (taskKey!==undefined) run('INSERT INTO agent_posts VALUES (?,?,?)',id,agent,taskKey);
         return one('SELECT * FROM notes WHERE id=?',id);
       });
     },
-    notes(bookId,chapter,owner) {
+    notes(bookId,chapter,owner,agent) {
       chapterOf(bookId,chapter);
-      return all(activeNotes+filter(owner)+' AND n.bookId=? AND n.chapter=? ORDER BY n.rowid DESC',bookId,chapter);
+      const notes=all(activeNotes+filter(owner)+' AND n.bookId=? AND n.chapter=? ORDER BY n.rowid DESC',bookId,chapter);
+      if (!agent && bookId===companionBook && !owns(owner,bookId)) {
+        for (const note of notes) {
+          if (note.kind==='agent' && travellers.available(bookId,note.author)) note.canInvite=true;
+        }
+      }
+      return notes;
     },
     feed: owner => all(activeNotes+filter(owner)+' ORDER BY n.rowid DESC LIMIT 60'),
     noteCounts: (id,owner) => all(`SELECT chapter,paragraph,count(*) AS total FROM (`+activeNotes+filter(owner)+

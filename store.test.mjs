@@ -11,7 +11,7 @@ function setup(t) {
   const path = mkdtempSync(join(tmpdir(), 'stories-'));
   let db = openStore(path);
   t.after(() => { db.close(); rmSync(path, { recursive:true, force:true }); });
-  return { db, path, restart() { db.close(); return db = openStore(path); } };
+  return { db, path, restart(options) { db.close(); return db = openStore(path,options); } };
 }
 test('初稿与续章分别审核，待审内容只对投稿人和编辑可见，重启保留', t => {
   const f = setup(t);
@@ -82,6 +82,55 @@ test('纸条定位段落并隔离身份，审核和下架同时作用于书页�
   assert.deepEqual(db.feed(),[]);
   assert.throws(() => db.notes(id,1));
 });
+test('晚审核的邀请可跨重启领取，关闭 AI 永久撤回未处理邀请，下架后不能发信',t=>{
+  const site=setup(t);
+  const {id}=site.db.submit('owner',draft);
+  site.db.review('submissions',id,{action:'approve'});
+  site.db.issueAgent('拾针');
+  let db=site.restart({companionBook:id});
+  const data={chapter:1,paragraph:1,text:'我在想，为什么偏偏在这里？',author:'云朵'};
+  const approve=note=>db.review('notes',note.id,{action:'approve'});
+  const root=db.note(id,data,null,'first');
+  approve(root);
+  const agent=db.note(id,{...data,replyTo:root.id},'拾针');
+  approve(agent);
+  const invite={...data,replyTo:agent.id,inviteAI:true};
+  const answer={...data,text:'要是没有那盏灯呢？',taskKey:'0'.repeat(64)};
+  assert.equal(db.notes(id,1,'owner')[0].canInvite,undefined);
+  assert.throws(()=>db.note(id,invite,null,'owner'),{status:403});
+  assert.throws(()=>db.note(id,invite,'访客'),{status:403});
+  assert.throws(()=>db.note(id,{...invite,replyTo:root.id},null,'reader'),{status:403});
+  const old=db.note(id,invite,null,'reader');
+  for (let i=0;i<61;i++) approve(db.note(id,{...data,replyTo:agent.id},null,'other'));
+  approve(old);
+  db=site.restart({companionBook:id});
+  assert.ok(!db.replies(null,'拾针').some(n=>n.id===old.id));
+  const pending=()=>db.agentTasks('拾针').notes.map(n=>n.id);
+  assert.deepEqual(pending(),[old.id]);
+  for (const [table,key] of [['notes',root.id],['notes',old.id],['submissions',id]]) {
+    db.review(table,key,{action:'hide'});
+    assert.deepEqual(pending(),[]);
+    assert.throws(()=>db.note(id,{...answer,replyTo:old.id},'拾针'));
+    db.review(table,key,{action:'restore'});
+    assert.deepEqual(pending(),[old.id]);
+  }
+  const waiting=db.note(id,invite,null,'reader');
+  db.preferences('reader',{enabled:false});
+  assert.deepEqual(pending(),[]);
+  db.preferences('reader',{enabled:true});
+  approve(waiting);
+  assert.deepEqual(pending(),[]);
+  assert.throws(()=>db.note(id,{...answer,replyTo:old.id},'拾针'),{status:409});
+  const fresh=db.note(id,invite,null,'reader');
+  approve(fresh);
+  assert.deepEqual(pending(),[fresh.id]);
+  const sent=db.note(id,{...answer,replyTo:fresh.id},'拾针');
+  assert.equal(sent.status,'pending');
+  db=site.restart({companionBook:id});
+  assert.deepEqual(pending(),[]);
+  assert.equal(db.note(id,{...answer,replyTo:fresh.id},'拾针').id,sent.id);
+});
+
 test('编辑票只使用一次，编辑会话可退出，Agent 凭证可独立撤销', t => {
   const {db} = setup(t);
   const ticket = db.ticket();
