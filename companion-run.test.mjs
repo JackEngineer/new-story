@@ -53,7 +53,7 @@ test('通过隔离站贯通阅读、结构化输出和送审，严格分离两�
     const draft='钟声唤醒了所有人。';
     if (calls===2) assert.equal(JSON.parse(body.input).待复核初稿,draft);
     const value=calls===1?{action:'note',text:draft}:
-      {verdict:'rewrite',fault:'fact',fragment:draft,issue:'原文没有提到所有人',anchor:'钟声刚落',readerCue:'',text:'脚步也在等那声钟响吗？'};
+      {verdict:'rewrite',fault:'fact',fragment:draft,issue:'原文没有提到所有人',anchor:1,readerCue:'',text:'脚步也在等那声钟响吗？'};
     return Response.json({status:'completed',usage:{input_tokens:100,output_tokens:50},output:[
       {type:'message',role:'assistant',status:'completed',content:[{type:'output_text',
         text:JSON.stringify(value)}]}]});
