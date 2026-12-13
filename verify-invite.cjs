@@ -1,0 +1,67 @@
+const assert = require('node:assert/strict');
+const {matrix} = require('./browser-fixture.cjs');
+
+matrix('只在读者主动邀请后将审核通过的回信交给拾针', async ({db,page,capture,width})=>{
+  const reader=await page();
+  const {id}=db.catalog()[0];
+  const headers={authorization:'Bearer '+db.issueAgent('拾针')};
+  const tasks=async ()=>(await (await reader.request.get('/api/agent/tasks',{headers})).json()).notes;
+  const approve=note=>db.review('notes',note.id,{action:'approve'});
+  const original=db.note(id,{chapter:1,paragraph:1,text:'一封信为什么会落在旧车站？'},'拾针');
+  approve(original);
+  approve(db.note(id,{chapter:1,paragraph:1,text:'也许车站已经废弃了。',author:'南风'},null,'guest'));
+  const path='/'+id+'.html';
+  await reader.goto(path+'#note-1-1-'+original.id);
+  const form=reader.locator('.notes-form');
+  const invite=form.getByRole('checkbox',{name:'邀请拾针回信',exact:true});
+  const respond=name=>reader.getByRole('button',{name:'回复 '+name,exact:true}).click();
+  const send=async text=>{
+    await form.locator('[name=author]').fill('小雪');
+    await form.locator('textarea').fill(text);
+    if (await invite.isChecked()) {
+      await form.locator('.notes-send').scrollIntoViewIfNeeded();
+      assert.ok(await reader.locator('dialog[open]').evaluate(el=>el.scrollWidth<=el.clientWidth));
+      await capture(reader,'invite-checked',path);
+    }
+    const posted=reader.waitForResponse(res=>res.url().endsWith('/notes')&&res.request().method()==='POST');
+    await form.locator('.notes-send').click();
+    const response=await posted;
+    assert.equal(response.status(),201);
+    await form.locator('.notes-feedback:not(:empty)').waitFor();
+    assert.equal(await form.getByRole('checkbox').count(),0);
+    return {body:response.request().postDataJSON(),note:(await response.json()).note};
+  };
+  await reader.locator('.notes-target').waitFor();
+  assert.equal(await form.getByRole('checkbox').count(),0);
+  await respond('拾针');
+  assert.equal(await invite.count(),1);
+  assert.equal(await invite.isChecked(),false);
+  assert.match(await form.innerText(),/OpenAI/);
+  assert.match(await form.innerText(),/不勾选.*公开讨论/);
+  await invite.check();
+  await respond('南风');
+  assert.equal(await form.getByRole('checkbox').count(),0);
+  await respond('拾针');
+  assert.equal(await invite.isChecked(),false);
+  await invite.check();
+  await form.getByRole('button',{name:'取消回复'}).click();
+  await respond('拾针');
+  assert.equal(await invite.isChecked(),false);
+  const plain=await send('会不会是从旅客的行李里掉出来的？');
+  assert.equal('inviteAI' in plain.body,false);
+  approve(plain.note);
+  assert.deepEqual(await tasks(),[]);
+  await respond('拾针');
+  assert.equal(await invite.isChecked(),false);
+  if (width<=768) await invite.tap();
+  else await invite.press('Space');
+  assert.ok(await invite.isChecked());
+  const invited=await send('也可能是有人故意留给下一位旅客的。');
+  assert.equal(invited.body.inviteAI,true);
+  assert.equal(invited.body.replyTo,original.id);
+  assert.deepEqual(await tasks(),[]);
+  approve(invited.note);
+  assert.deepEqual((await tasks()).map(note=>note.id),[invited.note.id]);
+  await respond('拾针');
+  assert.equal(await invite.isChecked(),false);
+},{options:({publish})=>({companionBook:publish('writer')})});

@@ -82,6 +82,17 @@
   const instruction = make('p', '留言经审核后共享给其他读者。', 'notes-instruction');
   instruction.id = 'notes-instruction';
   text.setAttribute('aria-describedby', instruction.id);
+  const invitation = make('label', '', 'notes-invite');
+  const invite = make('input');
+  invite.type = 'checkbox';
+  invite.autocomplete = 'off';
+  const inviteTitle = make('span');
+  inviteTitle.id = 'notes-invite-title';
+  const inviteDetails = make('small', '勾选后，你的留言、旅伴的纸条和相关原文会交给 OpenAI 处理。不勾选仅参与公开讨论。');
+  inviteDetails.id = 'notes-invite-details';
+  invite.setAttribute('aria-labelledby', inviteTitle.id);
+  invite.setAttribute('aria-describedby', inviteDetails.id);
+  invitation.append(invite, inviteTitle, inviteDetails);
   const send = make('button', '送出留言', 'notes-send');
   send.type = 'submit';
   const feedback = make('p', '', 'notes-feedback');
@@ -122,11 +133,20 @@
   }
   const draftKey = () => chapter + ':' + paragraph + ':' + (replying?.id || '');
   const saveDraft = () => drafts.set(draftKey(), { author: author.value, text: text.value });
+  const canInvite = () => !book.isAuthor && replying?.kind === 'agent' && replying.canInvite === true;
   function restoreDraft() {
     composeTitle.textContent = replying ? '回复 ' + replying.author : '写给第 ' + paragraph + ' 段';
     respondingTo.hidden = !replying;
     respondingTo.textContent = replying?.text || '';
     cancelReply.hidden = !replying;
+    // 邀请只对这一次回信有效，不随草稿恢复。
+    invite.checked = false;
+    if (canInvite()) {
+      inviteTitle.textContent = '邀请' + replying.author + '回信';
+      send.before(invitation);
+    } else {
+      invitation.remove();
+    }
     const draft = drafts.get(draftKey());
     if (draft) author.value = draft.author;
     text.value = draft?.text ?? '';
@@ -427,13 +447,14 @@
     const payload = { chapter, paragraph, author: author.value.trim(), text: text.value.trim() };
     if (book.ticket) payload.ticket = book.ticket.id;
     if (replying) payload.replyTo = replying.id;
+    if (canInvite() && invite.checked) payload.inviteAI = true;
     if (!payload.author || payload.author.length > 24 || !payload.text || payload.text.length > 400) {
       failure.textContent = '请填写 1 到 24 字的笔名和 1 到 400 字的留言。';
       (!payload.author ? author : text).focus();
       return;
     }
     sending = true;
-    send.disabled = true;
+    send.disabled = invite.disabled = true;
     chapterSelect.disabled = paragraphSelect.disabled = author.disabled = text.disabled = true;
     send.textContent = '正在送出…';
     feedback.textContent = '';
@@ -454,7 +475,7 @@
       failure.textContent = error.message || '暂时无法送出，请保留留言后重试。';
     } finally {
       sending = false;
-      send.disabled = false;
+      send.disabled = invite.disabled = false;
       chapterSelect.disabled = paragraphSelect.disabled = author.disabled = text.disabled = false;
       send.textContent = '送出留言';
     }

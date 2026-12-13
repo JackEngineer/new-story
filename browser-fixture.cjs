@@ -23,8 +23,9 @@ function matrix(title, run, { viewports=sizes, engines=[chromium,webkit], option
       for (const [width,height] of viewports) {
         await t.test(width+'×'+height, async t=>{
           const dir = await mkdtemp(join(tmpdir(),'new-story-browser-'));
-          const server = await createStation({...options,dir});
           const db = openStore(dir);
+          const config = typeof options === 'function' ? options({db,publish}) : options;
+          const server = await createStation({...config,dir});
           const errors = [], contexts = [];
           t.after(async ()=>{
             for (const context of contexts) await context.close();
