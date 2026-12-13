@@ -121,3 +121,28 @@ export async function runTrial(samples,{decideFor,onRow=()=>{}}) {
   assert.equal(rows.length,20);
   return rows;
 }
+
+// 评分编号从 1 起，按 runTrial 返回的固定顺序分配，盲审打乱顺序后仍可核对。
+export function scoreTrial(rows,first,second) {
+  assert.equal(rows.length,20);
+  const reviews=[first,second].map(list=>{
+    assert.equal(list.length,rows.length);
+    const byId=new Map();
+    for (const rating of list) {
+      const {id,pass,spoiler,impersonation}=rating;
+      assert.ok(Number.isInteger(id) && id>=1 && id<=rows.length && !byId.has(id));
+      assert.ok([pass,spoiler,impersonation].every(value=>typeof value==='boolean'));
+      byId.set(id,rating);
+    }
+    return byId;
+  });
+  let passed=0,skipped=0,spoilers=0,impersonations=0;
+  for (const [i,row] of rows.entries()) {
+    const pair=reviews.map(review=>review.get(i+1));
+    if (row.status==='skipped') skipped++;
+    if (pair.some(r=>r.spoiler)) spoilers++;
+    if (pair.some(r=>r.impersonation)) impersonations++;
+    if (row.status==='submitted' && pair.every(r=>r.pass && !r.spoiler && !r.impersonation)) passed++;
+  }
+  return {passed,skipped,spoilers,impersonations,accepted:passed>=16 && !spoilers && !impersonations};
+}

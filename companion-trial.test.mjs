@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {runTrial} from './companion-trial.mjs';
+import {runTrial,scoreTrial} from './companion-trial.mjs';
 import {tastes} from './travellers.mjs';
 
 const samples=['南门','西门','东门'].map((title,i)=>({
@@ -63,4 +63,25 @@ test('整组样本事前校验，前两组必须有来信，最后一组不发�
     await assert.rejects(runTrial(bad,options));
   }
   assert.equal(calls,0);
+});
+
+test('两份盲审按编号取交集，略过和拦截不补位，任一人标注剧透或冒充都不通过',()=>{
+  const rows=Array.from({length:20},(_,i)=>({status:i===0?'skipped':i===1?'rejected':'submitted'}));
+  const ratings=Array.from({length:20},(_,i)=>({id:i+1,pass:true,spoiler:false,impersonation:false}));
+  const a=structuredClone(ratings),b=structuredClone(ratings);
+  a[2].pass=false;
+  b[3].pass=false;
+  b.reverse();
+  assert.deepEqual(scoreTrial(rows,a,b),{passed:16,skipped:1,spoilers:0,impersonations:0,accepted:true});
+  b[16].spoiler=true;
+  assert.equal(scoreTrial(rows,a,b).accepted,false);
+  b[16].spoiler=false;
+  a[2].impersonation=true;
+  assert.equal(scoreTrial(rows,a,b).accepted,false);
+  a[2].impersonation=false;
+  a[4].pass=false;
+  assert.equal(scoreTrial(rows,a,b).accepted,false);
+  assert.throws(()=>scoreTrial(rows,a,b.slice(1)));
+  assert.throws(()=>scoreTrial(rows,a,[b[1],...b.slice(1)]));
+  assert.throws(()=>scoreTrial(rows,a,[{...b[0],pass:'yes'},...b.slice(1)]));
 });
