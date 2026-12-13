@@ -262,7 +262,12 @@ test('独立复核重新读原文和来信，隔离写稿请求和初稿中的�
   assert.deepEqual(b.tools,[]);
   assert.equal(b.tool_choice,'none');
   assert.ok(!b.previous_response_id && !b.instructions.includes(draft));
-  assert.deepEqual(JSON.parse(b.input),{...JSON.parse(a.input),待复核初稿:draft,初稿字数:[...draft].length,引文有误:1});
+  const {本段摘录,来信摘录,...materials}=JSON.parse(b.input);
+  assert.deepEqual(materials,{...JSON.parse(a.input),待复核初稿:draft,初稿字数:[...draft].length,引文有误:1});
+  for (const [phrases,source] of [[本段摘录,reply.passages.at(-1)],[来信摘录,reply.text]]) {
+    assert.ok(phrases.length);
+    assert.ok(phrases.every(p=>source.includes(p) && [...p].length>=2 && [...p].length<=8));
+  }
   assert.ok(!JSON.stringify(calls).includes('禁发'));
   assert.equal(Buffer.byteLength(JSON.stringify(b))+1024,maxReviewTokens(task,draft,'拾针','gpt-5.4'));
   assert.throws(()=>maxReviewTokens(task,''));
@@ -317,4 +322,21 @@ test('只修正初稿里能定位的问题，保留其余文字，拼接后重�
   await assert.rejects(apply({fault:'attribution',readerCue:''},draft,note),{permanent:true});
   await assert.rejects(apply({fragment:'又停了一次',text:'有点奇怪'},'你说“孩子睡着了”。怎么又停了一次？'),{permanent:true});
   await assert.rejects(apply({fragment:draft,text:reply.parentText}),{permanent:true});
+});
+
+test('复核的备选摘录只来自当前段，控制数量且不把正文写入格式定义',async()=>{
+  const {createReviewer}=await import('./companion-model.mjs');
+  const source='赶车的雨停了。'+('站台🌷树下两只箱子，站牌底下有张纸。'.repeat(60))+'远处钟响了。';
+  const value={verdict:'keep',fault:'none',fragment:'',issue:'',anchor:'远处钟响',readerCue:'',text:''};
+  let payload;
+  await createReviewer({apiKey,fetchImpl:async(_,options)=>{
+    payload=JSON.parse(options.body);
+    return Response.json({...result,output:[{...message(decision),content:[{type:'output_text',text:JSON.stringify(value)}]}]});
+  }})({...note,passages:['前文暗号',source]},'那钟是在给谁报时？');
+  const input=JSON.parse(payload.input),choices=input.本段摘录;
+  assert.ok(choices.length>0 && choices.length<=32);
+  assert.ok(choices.every(s=>source.includes(s) && s.isWellFormed() && [...s].length>=2 && [...s].length<=8));
+  assert.ok(choices.includes('远处钟响了'));
+  assert.equal(input.来信摘录,undefined);
+  assert.doesNotMatch(JSON.stringify(payload.text),/前文暗号|远处钟响/);
 });
