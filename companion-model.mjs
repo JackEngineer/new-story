@@ -61,7 +61,7 @@ function voiceFor(agent) {
 }
 
 const labels=['A','B','C'];
-const chooseReply=(agent,mode)=>mode==='reply' && (agent==='阿澄' || agent==='小满');
+export const chooseReply=(agent,mode)=>mode==='reply' && (agent==='阿澄' || agent==='小满');
 export function reviewOutputLimit(task,agent,model) {
   const limit=outputLimit(model);
   return chooseReply(agent,task.mode)?Math.max(600,limit):limit;

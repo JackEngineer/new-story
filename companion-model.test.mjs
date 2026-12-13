@@ -522,3 +522,30 @@ test('默认档为三稿逐封复核预留足够输出，写稿和单稿额度�
   assert.equal(stages.reserveReviewCost(reply,options),estimate({input:maxReviewTokens(reply,options,'阿澄'),output:600}));
   assert.ok(stages.reviewLimit(reply)>=stages.reserveReviewCost(reply,options));
 });
+
+test('单独配置选稿型号只影响阿澄和小满的三稿复核，预扣与结算跟随任务',async()=>{
+  const {readingStages,estimate}=await import('./companion-run.mjs');
+  const {maxReviewTokens}=await import('./companion-model.mjs');
+  const options=['一封信','两封信','三封信'];
+  for (const agent of ['阿澄','小满','拾针','逆风']) {
+    const requests=[];
+    const stages=readingStages({agent,model:'gpt-5.4-mini',selectionModel:'gpt-5.4'},apiKey,async(_,req)=>{
+      requests.push(JSON.parse(req.body));
+      return new Response(null,{status:503});
+    });
+    const multi=['阿澄','小满'].includes(agent);
+    await assert.rejects(stages.decide(reply));
+    for (const [task,draft,model] of [[reply,multi?options:options[0],multi?'gpt-5.4':'gpt-5.4-mini'],
+      [note,options[0],'gpt-5.4-mini']]) {
+      await assert.rejects(stages.review(task,draft));
+      const req=requests.at(-1);
+      assert.equal(req.model,model);
+      const expected=estimate({input:maxReviewTokens(task,draft,agent,model),output:req.max_output_tokens},model);
+      assert.equal(stages.reserveReviewCost(task,draft),expected);
+      assert.ok(stages.reviewLimit(task)>=expected);
+      assert.equal(stages.actualReviewCost(usage,task),estimate(usage,model));
+    }
+    assert.equal(requests[0].model,'gpt-5.4-mini');
+  }
+  assert.throws(()=>readingStages({agent:'小满',selectionModel:'unknown'},apiKey),/预算配置/);
+});

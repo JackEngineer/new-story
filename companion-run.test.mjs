@@ -76,6 +76,53 @@ test('通过隔离站贯通阅读、结构化输出和送审，严格分离两�
   assert.deepEqual([note.author,note.chapter,note.paragraph],['拾针',1,2]);
 });
 
+test('同一旅伴的纸条和回信按各自复核型号计费，拒稿也按实际用量结算',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'station-selection-'));
+  let db=openStore(dir);
+  const {id}=db.submit('writer',{title:'雨声',author:'青山',cover:'harbor',consent:true,
+    chapterTitle:'入夜',text:'屋外下雨了。\n\n门外的脚步声停了。'});
+  db.review('submissions',id,{action:'approve'});
+  const pass=db.issueAgent('小满');
+  const config={dir,companionBook:id,companionAgents:['小满']};
+  db.close();
+  db=openStore(dir,config);
+  const server=await createStation(config);
+  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  const env={STORY_MODEL_ENABLED:'yes',OPENAI_API_KEY:'fictional-model-key',STORY_COMPANION_PASS:pass,
+    STORY_COMPANION_SITE:'http://127.0.0.1:'+server.address().port,STORY_COMPANION_BOOK:id,STORY_COMPANION_DIR:dir,
+    STORY_COMPANION_NAME:'小满',STORY_COMPANION_CALLS:'4',STORY_COMPANION_MICRO_USD:'80000',
+    STORY_COMPANION_MODEL:'gpt-5.4-mini',STORY_COMPANION_SELECTION_MODEL:'gpt-5.4',STORY_COMPANION_SUBMIT:'yes'};
+  const requests=[];
+  const replies=[
+    {action:'note',text:'会不会怕门口的水弄脏地板？'},
+    {verdict:'keep',fault:'none',issue:'',fragment:'',text:'',anchor:'脚步声',readerCue:''},
+    {action:'reply',options:['我会先替他开门。','兴许在擦鞋底。','换我就递条毛巾。']},
+    {choice:'A'}, // 缺少逐封判断，必须拦下
+  ];
+  const worker=openService(env,async(_,req)=>{
+    requests.push(JSON.parse(req.body).model);
+    return Response.json({status:'completed',usage:{input_tokens:100,output_tokens:50},output:[
+      {type:'message',role:'assistant',status:'completed',content:[{type:'output_text',text:JSON.stringify(replies.shift())}]}]});
+  });
+  t.after(async()=>{
+    worker.close();
+    db.close();
+    await new Promise(done=>server.close(done));
+    await rm(dir,{recursive:true,force:true});
+  });
+  assert.equal((await worker.tick()).status,'submitted');
+  assert.equal(worker.usage().spent,600);
+  const [root]=db.press().notes;
+  db.review('notes',root.id,{action:'approve'});
+  const letter=db.note(id,{chapter:1,paragraph:2,author:'乘客',text:'他是不是想进来？',
+    replyTo:root.id,inviteAI:true},null,'reader');
+  db.review('notes',letter.id,{action:'approve'});
+  assert.equal((await worker.tick()).status,'rejected');
+  assert.deepEqual(requests,['gpt-5.4-mini','gpt-5.4-mini','gpt-5.4-mini','gpt-5.4']);
+  assert.deepEqual({...worker.usage()},{calls:4,spent:1900});
+  assert.equal(db.replies('reader').length,0);
+});
+
 test('阅读档按实际型号计价，拒绝没有费率的型号',()=>{
   assert.equal(estimate({input:100,output:50},'gpt-5.4-mini'),300);
   assert.equal(estimate({input:100,output:50},'gpt-5.4'),1000);

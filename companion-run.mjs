@@ -1,22 +1,30 @@
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {openCompanion,watchCompanion} from './companion.mjs';
-import {createDraft,createReviewer,maxDraftTokens,maxReviewTokens,reviewInputLimit,reviewOutputLimit,outputLimit,estimate} from './companion-model.mjs';
+import {chooseReply,createDraft,createReviewer,maxDraftTokens,maxReviewTokens,reviewInputLimit,reviewOutputLimit,outputLimit,estimate} from './companion-model.mjs';
 
 export {estimate};
 const positive=s=>/^[1-9]\d*$/.test(s) && Number.isSafeInteger(Number(s));
-export function readingStages({agent,model,reviewModel=model},apiKey,fetchImpl) {
-  const reserveReviewCost=(task,draft)=>estimate({
-    input:maxReviewTokens(task,draft,agent,reviewModel),output:reviewOutputLimit(task,agent,reviewModel),
-  },reviewModel);
+export function readingStages({agent,model,reviewModel=model,selectionModel=reviewModel},apiKey,fetchImpl) {
+  const reviewer=variant=>({
+    model:variant,review:createReviewer({agent,model:variant,apiKey,fetchImpl}),
+  });
+  const single=reviewer(reviewModel);
+  const selection=selectionModel===reviewModel?single:reviewer(selectionModel);
+  const editor=task=>chooseReply(agent,task.mode)?selection:single;
+  function reserve(task,draft) {
+    const variant=editor(task).model;
+    const input=draft===undefined?reviewInputLimit(task,agent,variant):maxReviewTokens(task,draft,agent,variant);
+    return estimate({input,output:reviewOutputLimit(task,agent,variant)},variant);
+  }
   return {
     decide:createDraft({agent,model,apiKey,fetchImpl}),
-    review:createReviewer({agent,model:reviewModel,apiKey,fetchImpl}),
+    review:(task,draft)=>editor(task).review(task,draft),
     reserveCost:task=>estimate({input:maxDraftTokens(task,agent,model),output:outputLimit(model)},model),
     actualCost:usage=>estimate(usage,model),
-    reserveReviewCost,
-    reviewLimit:task=>estimate({input:reviewInputLimit(task,agent,reviewModel),output:reviewOutputLimit(task,agent,reviewModel)},reviewModel),
-    actualReviewCost:usage=>estimate(usage,reviewModel),
+    reserveReviewCost:reserve,
+    reviewLimit:task=>reserve(task),
+    actualReviewCost:(usage,task)=>estimate(usage,editor(task).model),
   };
 }
 
@@ -30,7 +38,8 @@ export function openService(env,modelFetch) {
   if (env.STORY_MODEL_ENABLED!=='yes' || !dir || !base || !pass || !bookId || !positive(calls) || !positive(cost))
     throw Error('请检查站点、旅伴和预算设置。');
   return open({base,dir,bookId,pass,agent:env.STORY_COMPANION_NAME,model:env.STORY_COMPANION_MODEL,
-    reviewModel:env.STORY_COMPANION_REVIEW_MODEL,maxCalls:Number(calls),maxCost:Number(cost),
+    reviewModel:env.STORY_COMPANION_REVIEW_MODEL,selectionModel:env.STORY_COMPANION_SELECTION_MODEL,
+    maxCalls:Number(calls),maxCost:Number(cost),
     submit:env.STORY_COMPANION_SUBMIT==='yes'},env.OPENAI_API_KEY,modelFetch);
 }
 
@@ -40,7 +49,8 @@ export function openPilot({base,bookId,pass,agent,submit=false}) {
   if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(base) || !dir || process.env.STORY_PILOT_LIVE!=='yes')
     throw Error('请检查隔离站点和试读额度目录。');
   return open({base,dir,bookId,pass,agent,model:process.env.STORY_COMPANION_MODEL,
-    reviewModel:process.env.STORY_COMPANION_REVIEW_MODEL,submit,trial:true,maxCalls:20,maxCost:200000},process.env.OPENAI_API_KEY);
+    reviewModel:process.env.STORY_COMPANION_REVIEW_MODEL,selectionModel:process.env.STORY_COMPANION_SELECTION_MODEL,
+    submit,trial:true,maxCalls:20,maxCost:200000},process.env.OPENAI_API_KEY);
 }
 
 async function main(mode) {

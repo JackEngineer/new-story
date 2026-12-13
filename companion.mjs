@@ -178,7 +178,7 @@ export function openCompanion({dir,base,bookId,pass,agent='拾针',decide,review
       const initial=review && draftForReview(attempt.result,task);
       if (initial) {
         if (!await permitted(job,expected)) return {status:'cancelled'};
-        attempt=await call(holder,()=>review(task,initial),reserveReviewCost(task,initial),actualReviewCost);
+        attempt=await call(holder,()=>review(task,initial),reserveReviewCost(task,initial),usage=>actualReviewCost(usage,task));
       }
       if (attempt.status) return attempt;
       const {result}=attempt;
