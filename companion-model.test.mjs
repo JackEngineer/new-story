@@ -200,7 +200,7 @@ test('可选阅读模型的推理和输出预算一致，预留包含完整提�
       const body=JSON.parse(opts.body);
       assert.equal(body.model,model);
       assert.equal(body.max_output_tokens,outputLimit(model));
-      assert.equal(body.max_output_tokens,model==='gpt-5.4'?500:1100);
+      assert.equal(body.max_output_tokens,model==='gpt-5.4'?800:1100);
       assert.equal(body.reasoning.effort,model==='gpt-5.4'?'none':'low');
       assert.equal(Buffer.byteLength(opts.body)+1024,maxInputTokens(note,'拾针',model));
       return Response.json(result);
@@ -252,6 +252,8 @@ test('独立复核重新读原文和来信，隔离写稿请求和初稿中的�
   assert.match(b.instructions,/不要署名/);
   assert.ok(b.instructions.includes('两双也可能都是自己用的吧？'));
   assert.equal(b.model,'gpt-5.4');
+  assert.equal(b.reasoning.effort,'low');
+  assert.deepEqual(b.text.format.schema.required,['anchor','readerCue','issue','verdict','text']);
   assert.equal(b.store,false);
   assert.deepEqual(b.tools,[]);
   assert.equal(b.tool_choice,'none');
