@@ -50,7 +50,7 @@ test('通过隔离站贯通阅读、结构化输出和送审，严格分离两�
     calls++;
     return Response.json({status:'completed',usage:{input_tokens:100,output_tokens:50},output:[
       {type:'message',role:'assistant',status:'completed',content:[{type:'output_text',
-        text:JSON.stringify({action:'note',text:'脚步也在等那声钟响吗？'})}]}]});
+        text:JSON.stringify({action:'note',anchor:'钟声刚落',readerCue:'',text:'脚步也在等那声钟响吗？'})}]}]});
   };
   worker=openService({...env,STORY_COMPANION_MICRO_USD:'100'},modelFetch);
   assert.equal((await worker.tick()).status,'budget');
@@ -64,4 +64,11 @@ test('通过隔离站贯通阅读、结构化输出和送审，严格分离两�
   const [note]=db.press().notes;
   assert.equal(note.status,'pending');
   assert.deepEqual([note.author,note.chapter,note.paragraph],['拾针',1,2]);
+});
+
+test('阅读档按实际型号计价，拒绝没有费率的型号',()=>{
+  assert.equal(estimate({input:100,output:50},'gpt-5.4-mini'),300);
+  assert.equal(estimate({input:100,output:50},'gpt-5.4'),1000);
+  assert.equal(estimate({input:100,output:50},'gpt-5.5'),2000);
+  assert.throws(()=>estimate({input:100,output:50},'unknown'));
 });

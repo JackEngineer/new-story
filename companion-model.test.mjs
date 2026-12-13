@@ -8,8 +8,12 @@ const reply={...note,mode:'reply',parentText:'他怎么每次都绕开门槛？'
 const apiKey='fictional-test-key';
 const usage={input:321,output:49};
 const decision={action:'note',text:'风停了，扫帚为什么也停了？'};
+const grounded=value=>value && typeof value==='object'?{
+  anchor:value.action==='skip'?'':'门槛前又停了一次',
+  readerCue:value.action==='reply'?'怕吵醒孩子':'',...value,
+}:value;
 const message=value=>({type:'message',status:'completed',role:'assistant',
-  content:[{type:'output_text',text:JSON.stringify(value)}]});
+  content:[{type:'output_text',text:JSON.stringify(grounded(value))}]});
 const result={status:'completed',output:[message(decision)],usage:{input_tokens:321,output_tokens:49}};
 
 test('四位旅伴只收到各自的阅读偏好，任务不能切换身份，预算按实际提示预留',async ()=>{
@@ -67,6 +71,7 @@ test('拾针只发送必要字段，限制工具、跳转和输出，预留覆�
     assert.equal(body.store,false);
     assert.equal(body.max_output_tokens,maxOutputTokens);
     assert.equal(maxOutputTokens,300);
+    assert.equal(body.reasoning,undefined);
     assert.deepEqual(body.tools,[]);
     assert.equal(body.tool_choice,'none');
     assert.match(body.instructions,/拾针/);
@@ -77,7 +82,7 @@ test('拾针只发送必要字段，限制工具、跳转和输出，预留覆�
     assert.equal(format.type,'json_schema');
     assert.equal(format.strict,true);
     assert.equal(format.schema.additionalProperties,false);
-    assert.deepEqual(format.schema.required,['action','text']);
+    assert.deepEqual(format.schema.required,['action','anchor','readerCue','text']);
     assert.deepEqual(format.schema.properties.action.enum,[task.mode,'skip']);
     assert.ok(maxInputTokens(input)>Buffer.byteLength(request.body));
     assert.equal(maxInputTokens(input),maxInputTokens(task));
@@ -166,4 +171,59 @@ test('原文未出现的长引文不能送审，允许核对原文、原纸条�
   for (const text of ['若改成“扫帚在窗前”，感觉还一样吗？','“扫帚在门槛前”让我想到离开。','你提到了「怕吵醒孩子」，我才注意到脚步。','我说的“绕开门槛”还有另一种可能。']) {
     assert.equal((await respond(reply,text)).text,text);
   }
+});
+
+test('出处必须逐字落在当前段及读者来信，不能拿前文和自己的纸条冒充，校验字段不公开',async()=>{
+  const check=(task,extra)=>createModel({apiKey,fetchImpl:async()=>Response.json({
+    ...result,output:[message({action:task.mode,text:'要是有人正睡觉，扫帚碰一下门槛都嫌响。',...extra})],
+  })})(task);
+  for (const anchor of [undefined,null,'',' ', '扫','扫帚在门槛前又停了一次','起风了','扫帚在窗前','绕开门槛']) {
+    await assert.rejects(check(note,{anchor}),{permanent:true});
+  }
+  for (const readerCue of [undefined,[], '', ' ', '他','他会不会怕吵醒孩子', '绕开门槛', '起风了', '停了一次']) {
+    await assert.rejects(check(reply,{readerCue}),{permanent:true});
+  }
+  await assert.rejects(check(note,{readerCue:'怕吵醒孩子'}),{permanent:true});
+  const out=await check(reply,{anchor:'又停了一次',readerCue:'怕吵醒'});
+  assert.deepEqual(Object.keys(out).sort(),['action','text','usage']);
+  await assert.rejects(check(reply,{text:'你说“绕开门槛”，我想了想。'}),{permanent:true});
+  await assert.rejects(check(reply,{text:'你刚刚说“绕开门槛”，他会怕踩到什么吗？'}),{permanent:true});
+  await assert.rejects(check(reply,{text:reply.parentText}),{permanent:true});
+  await check(reply,{anchor:'停了',readerCue:'他会不会怕吵醒孩'});
+  await check({...note,passages:['扫🌙一二三四五六']},{anchor:'扫🌙一二三四五六'});
+});
+
+test('可选阅读模型的推理和输出预算一致，预留包含完整提示',async()=>{
+  const {outputLimit}=await import('./companion-model.mjs');
+  for (const model of ['gpt-5.4','gpt-5.5']) {
+    const decide=createModel({apiKey,model,fetchImpl:async(_,opts)=>{
+      const body=JSON.parse(opts.body);
+      assert.equal(body.model,model);
+      assert.equal(body.max_output_tokens,outputLimit(model));
+      assert.equal(body.max_output_tokens,model==='gpt-5.4'?500:1100);
+      assert.equal(body.reasoning.effort,model==='gpt-5.4'?'none':'low');
+      assert.equal(Buffer.byteLength(opts.body)+1024,maxInputTokens(note,'拾针',model));
+      return Response.json(result);
+    }});
+    assert.equal((await decide(note)).text,decision.text);
+  }
+  assert.throws(()=>createModel({apiKey,model:'unpriced'}));
+});
+
+test('按本次任务只给对应读法和对话示例，回信和纸条分别预留',async()=>{
+  const styles=new Set();
+  for (const {name:agent} of tastes) {
+    for (const task of [note,reply]) {
+      const decide=createModel({apiKey,agent,fetchImpl:async(_,opts)=>{
+        const {instructions}=JSON.parse(opts.body);
+        assert.equal(instructions.includes('读者来信示例'),task.mode==='reply');
+        assert.equal(instructions.includes('页边纸条示例'),task.mode==='note');
+        assert.equal(Buffer.byteLength(opts.body)+1024,maxInputTokens(task,agent));
+        styles.add(instructions);
+        return Response.json({...result,output:[message({...decision,action:task.mode})]});
+      }});
+      await decide(task);
+    }
+  }
+  assert.equal(styles.size,8);
 });
