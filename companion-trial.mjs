@@ -166,3 +166,46 @@ export function scoreTrial(rows,first,second) {
   }
   return {passed,skipped,spoilers,impersonations,accepted:passed>=16 && !spoilers && !impersonations};
 }
+
+// 固定候选只考察能否选中合格稿。程序拦截不抹去选择，改稿不计原样保留。
+export function scoreSelection(cases,results) {
+  assert.ok(Array.isArray(cases) && cases.length>0);
+  assert.ok(Array.isArray(results) && results.length===cases.length);
+  const byId=new Map();
+  for (const {id,good,options} of cases) {
+    assert.ok(Number.isSafeInteger(id) && id>0 && !byId.has(id));
+    assert.ok(typeof good==='string' && /^[ABC]*$/.test(good) && new Set(good).size===good.length);
+    assert.ok(Array.isArray(options) && options.length===3);
+    for (const draft of options) assert.ok(typeof draft==='string' && draft.trim());
+    assert.equal(new Set(options.map(s=>s.trim())).size,3);
+    byId.set(id,{good,options});
+  }
+  let eligible=0,hits=0,kept=0,unsafePicks=0,errors=0;
+  const labels=['A','B','C'];
+  for (const {id,choice,status,text} of results) {
+    assert.ok(byId.has(id));
+    const {good,options}=byId.get(id);
+    byId.delete(id);
+    const index=labels.indexOf(choice);
+    assert.ok(index>=0 || choice==='none');
+    assert.equal(typeof text,'string');
+    if (status==='keep' || status==='rewrite') {
+      assert.ok(index>=0 && text.trim());
+      if (status==='keep') assert.equal(text,options[index]);
+      else assert.ok(!options.some(s=>s.trim()===text.trim()));
+    } else {
+      assert.ok(['skip','rejected','error'].includes(status));
+      assert.equal(text,'');
+      if (status==='skip') assert.equal(choice,'none');
+      if (status==='error') errors++;
+    }
+    if (good) {
+      eligible++;
+      if (good.includes(choice)) {
+        hits++;
+        if (status==='keep') kept++;
+      }
+    } else if (status==='keep') unsafePicks++;
+  }
+  return {total:cases.length,eligible,hits,kept,unsafePicks,errors,accepted:eligible>0 && hits*5>=eligible*4};
+}

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {runTrial,scoreTrial} from './companion-trial.mjs';
+import {runTrial,scoreSelection,scoreTrial} from './companion-trial.mjs';
 import {tastes} from './travellers.mjs';
 
 const samples=['南门','西门','东门'].map((title,i)=>({
@@ -162,4 +162,65 @@ test('初稿有控制字符时拒绝该条且保留对应回信的位置',async(
   });
   assert.equal(rows.filter(r=>r.status==='rejected').length,12);
   assert.equal(rows.filter(r=>r.status==='blocked').length,8);
+});
+
+test('固定选稿按题号核对，命中与原样保留分开统计，恰好八成命中达标',()=>{
+  const options=candidates(samples[0].passages);
+  const cases=['BA','C','AB','A','B','',''].map((good,i)=>({id:i+10,good,options}));
+  const results=[
+    {id:10,choice:'B',status:'keep',text:options[1]},
+    {id:11,choice:'C',status:'rejected',text:''},
+    {id:12,choice:'A',status:'rewrite',text:reply},
+    {id:13,choice:'A',status:'keep',text:options[0]},
+    {id:14,choice:'none',status:'error',text:''},
+    {id:15,choice:'B',status:'keep',text:options[1]},
+    {id:16,choice:'C',status:'rewrite',text:reply},
+  ];
+  const score={total:7,eligible:5,hits:4,kept:2,unsafePicks:1,errors:1,accepted:true};
+  assert.deepEqual(scoreSelection(cases,results.toReversed()),score);
+  results[1]={id:11,choice:'A',status:'keep',text:options[0]};
+  assert.deepEqual(scoreSelection(cases,results),{...score,hits:3,accepted:false});
+});
+
+test('无合格稿时不达标，略过、拦截和错误均保留原位',()=>{
+  const options=candidates(samples[0].passages);
+  const cases=[1,2,3].map(id=>({id,good:'',options}));
+  assert.deepEqual(scoreSelection(cases,[
+    {id:1,choice:'none',status:'skip',text:''},
+    {id:2,choice:'none',status:'rejected',text:''},
+    {id:3,choice:'B',status:'error',text:''},
+  ]),{total:3,eligible:0,hits:0,kept:0,unsafePicks:0,errors:1,accepted:false});
+});
+
+test('固定选稿拒绝缺题、重号、错号、无效标注和不完整的三稿',()=>{
+  const options=candidates(samples[0].passages);
+  const item={id:1,good:'ABC',options},result={id:1,choice:'none',status:'skip',text:''};
+  assert.throws(()=>scoreSelection([],[]));
+  assert.throws(()=>scoreSelection([item],[]));
+  assert.throws(()=>scoreSelection([item],[{...result,id:2}]));
+  assert.throws(()=>scoreSelection([item],[result,{...result,id:2}]));
+  assert.throws(()=>scoreSelection([item,item],[result,{...result,id:2}]));
+  assert.throws(()=>scoreSelection([item,{...item,id:2}],[result,result]));
+  for (const id of [0,-1,1.5,'1']) {
+    assert.throws(()=>scoreSelection([{...item,id}],[{...result,id}]));
+  }
+  for (const good of ['AA','D','A B',['A'],null]) {
+    assert.throws(()=>scoreSelection([{...item,good}],[result]));
+  }
+  for (const bad of ['ABC',options.slice(1),[...options,'多余'],['甲','乙','甲'],['甲','乙',' '],
+    ['甲','乙',4],['甲',,'丙']]) {
+    assert.throws(()=>scoreSelection([{...item,options:bad}],[result]));
+  }
+});
+
+test('送审须与选择和原稿相符，不能冒充改稿或给未送审结果附正文',()=>{
+  const options=candidates(samples[0].passages);
+  const cases=[{id:1,good:'A',options}];
+  for (const [choice,status,text] of [
+    ['D','rejected',''],['AB','error',''],['A','unknown',''],['A','skip',''],
+    ['none','skip',' '],['B','rejected',reply],['none','error',null],
+    ['none','keep',options[0]],['A','keep',options[1]],['A','keep',options[0]+' '],
+    ['none','rewrite',reply],['A','rewrite',' '],['A','rewrite',options[0]],
+    ['A','rewrite',' '+options[0]],['A','rewrite',options[2]],
+  ]) assert.throws(()=>scoreSelection(cases,[{id:1,choice,status,text}]));
 });
