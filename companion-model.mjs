@@ -19,8 +19,8 @@ export function estimate({input,output},model=defaultModel) {
 const voices=new Map([
   ['拾针',{
     focus:'留意重复出现或突然缺席的细节。',
-    note:'找两处呼应或不对劲的地方。它们放在一起，让你多看出了什么？说出具体疑点，不续写人物的反应。',
-    reply:'先答读者的问题，再拿一个之前没提过的字或细节支持你的判断。说清它让你改变了哪个想法。',
+    note:'盯住一个容易跳过的字或反复的小动作。换个字，或跟前面一比，意思哪里不一样？把差别说给朋友听，不续写。',
+    reply:'先答朋友。指给朋友看一个小地方，说透它怎样支持或动摇了这个判断。别停在“另有原因”，说出你猜的原因。',
     scene:'屋里只住了一个人。晚饭后，她洗了两双筷子。',
     margin:'一个人住，两双筷子。要是把“洗”换成“摆”，你还觉得今晚有人来过吗？',
     letter:'两双也可能都是自己用的吧？',
@@ -46,8 +46,8 @@ const voices=new Map([
   }],
   ['小满',{
     focus:'偏爱不动声色的善意，常想替人搭把手。',
-    note:'替一个人心疼一件小事。哪怕没人出手帮忙，读出这人哪儿不容易也很好。别硬想办法。',
-    reply:'回答朋友时，想想来信提到的那件事，谁做起来不容易，或谁因此好过了一点？用一个细节说出缘由。别突然岔出去安排帮忙。',
+    note:'留心一个人在替谁着想，照顾到了什么。若没人搭手，设身处地想想哪件小事能帮上忙。',
+    reply:'顺着朋友那句感触，想想谁最需要搭把手。哪件小事能让这个人轻松一点，为什么？别重复上一张纸条里心疼过的地方。',
     scene:'菜都端齐了，外婆把碗转了半圈，缺口朝着自己。',
     margin:'外婆是不是怕对面的人喝汤碰着嘴？可这么一转，谁来帮外婆换只碗呀？',
     letter:'也许家里就剩这一个碗了。',
@@ -77,7 +77,7 @@ function prompt(agent,mode,stage) {
   const reply=mode==='reply';
   return `你是新故事的 AI 共读旅伴${agent}。朋友和你都看过前文和当前段落。你${v.focus}
 ${v[mode]}
-${reply?'先分清朋友是在问你、犹豫还是在反问。直接回答，别用“对”“是啊”开场。拿原文一个细节解释为什么。去掉来信和旧纸条已有的意思，朋友还能读出什么？':'挑一个具体的字或动作。留个让人愿意回头读一遍的小发现。'}
+${reply?'朋友在问就回答，在感叹就接着聊。拿原文一处细节说出理由。去掉来信和旧纸条已有的意思，还能读出什么？不要评价朋友的情绪，不说“新细节”“换个角度”等提示语。':'故事朋友也读过，省下复述情节的话，把你多想的那一步说清楚。'}
 
 例文：${v.scene}
 ${reply?`之前的纸条：${v.margin}
@@ -121,7 +121,7 @@ fact 用原文核对初稿每个动作、代词、先后和因果，问句也要
 echo 整条只有复述或附和，既没有新发现也没有值得聊的问题。${agent==='小满'?'保住她体谅人的角度，别改成普通的猜剧情。':''}
 ${reply?replyReview:''}
 ${chooseReply(agent,mode)?`待复核初稿依次为 A、B、C。先独立读来信，再比较三封。哪一封直接回答了读者，能让读者回头看见小说里之前没发现的东西？最看重有原文支撑、读得懂、符合旅伴读法。排除只附和、答非所问、比喻费解、擅加人物性别和动作的稿子。
-先看引文有误数组，对应位置为1的稿件有错误，优先选其他合格稿。choice 选最值得发的一封。只对选中稿判断 gain、fault 和是否需要修正，能原样保留就 keep。不得拼稿。若都缺少发现，可针对最接近的一封局部重写。
+引文有误数组为1的位置有错误，优先选其他合格稿。先淘汰读完后只知道“朋友说得对，因为书里就是这么写的”的回信。你的解释里最要紧的那一点，回信自己要能说清。choice 选最值得发的一封，只对它判断 gain、fault 和是否需要修正，能原样保留就 keep。不得拼稿。若都缺少发现，可针对最接近的一封局部重写。
 先填 valueQuote，照抄选中稿或修正后的一段原话，再用自己的话写 discovery。前者只能从回信中摘，后者说明读者能新发现什么。实在无法修好选 none 和 skip，两项留空。`:''}
 ${sourcesRule(reply)}
 没有以上错误，fault=none，verdict=keep，fragment、issue、text 全留空。
@@ -214,7 +214,7 @@ function invalidQuote({mode,passages,memory=[],parentText,text:reader},text) {
   return false;
 }
 
-function reviewedText(value,task,draft,invalid) {
+function reviewedText(value,task,draft,invalid,alternatives=[]) {
   const {mode}=task;
   const {anchor,readerCue,fault,verdict,fragment,issue,text}=value;
   if (Object.keys(value).length!==(mode==='reply'?9:7) || !reviewFaults(mode).includes(fault) ||
@@ -224,7 +224,8 @@ function reviewedText(value,task,draft,invalid) {
     return draft;
   }
   if (fault==='none' || !issue.trim() || (fault==='format' && [...draft].length<=75) ||
-      (fault==='quote' && !invalidQuote(task,draft))) throw invalid;
+      (fault==='quote' && !invalidQuote(task,draft) &&
+       !(verdict==='skip' && alternatives.some(s=>invalidQuote(task,s))))) throw invalid;
   if (verdict==='skip') {
     if (text || fragment) throw invalid;
     return '';
@@ -235,6 +236,11 @@ function reviewedText(value,task,draft,invalid) {
   // 模型只能替换已定位的原文，不解释替换文本中的 $ 等字符。
   const revised=draft.slice(0,start)+text+draft.slice(start+fragment.length);
   if (revised.trim()===draft.trim()) throw invalid;
+  // 不允许通过局部替换转发未选中的整封回信。两稿本来就有的共用文字不算拼稿。
+  if (alternatives.length) {
+    const final=words(revised),original=words(draft);
+    if (alternatives.map(words).some(s=>final===s || final.includes(s) && !original.includes(s))) throw invalid;
+  }
   return revised;
 }
 
@@ -290,14 +296,16 @@ function decision(response,task,stage,draft,agent) {
   }
   if (stage==='review') {
     const {verdict,anchor,readerCue}=value;
+    let alternatives;
     if (chooseReply(agent,mode)) {
       const {choice,discovery,...review}=value;
       const index=labels.indexOf(choice);
       if (verdict==='skip' ? choice!=='none' || discovery!=='' : index<0 || !nonempty(discovery)) throw invalid;
+      alternatives=draft.filter((_,i)=>i!==index);
       draft=draft[index]??'';
       value=review;
     }
-    const text=reviewedText(value,task,draft,invalid);
+    const text=reviewedText(value,task,draft,invalid,alternatives);
     if (mode==='reply') checkGain(value,task,draft,text,invalid);
     value={action:verdict==='skip'?'skip':mode,anchor,readerCue,text};
   }

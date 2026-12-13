@@ -392,8 +392,17 @@ test('只有阿澄和小满受邀回信时一次写三稿，选稿依据不进�
     value={...choice,verdict:'rewrite',fault:'fact',issue:'风力未知',fragment:'等风大些',text:'等阵风来'};
     value.valueQuote='等阵风来再扫';
     assert.equal((await stages.review(reply,options)).text,options[1].replace('等风大些','等阵风来'));
+    // 复核可以修正所选稿，不可借替换片段改发另一份候选。
+    for (const fragment of [options[1],options[1].slice(4)]) {
+      value={...choice,verdict:'rewrite',fault:'fact',issue:'风力未知',fragment,
+        text:options[0].replace('，',''),valueQuote:'在听屋里有没有动静'};
+      await assert.rejects(stages.review(reply,options),{permanent:true,usage});
+    }
     value={...choice,choice:'none',gain:'echo',fault:'echo',issue:'都是复述',verdict:'skip',anchor:'',readerCue:'',discovery:'',valueQuote:''};
     assert.deepEqual(await stages.review(reply,options),{action:'skip',text:'',usage});
+    value={...value,gain:'insight',fault:'quote',issue:'三封都引用了不存在的原文'};
+    assert.deepEqual(await stages.review(reply,options.map(s=>s+'“白雪纷飞”')),{action:'skip',text:'',usage});
+    await assert.rejects(stages.review(reply,options),{permanent:true,usage});
     for (const patch of [{choice:'A'},{choice:'none'},{choice:'D'},{choice:0},{discovery:''},{discovery:'   '},
       {valueQuote:choice.discovery},{valueQuote:'在听屋里有没有动静'},
       {choice:undefined},{verdict:'rewrite',fault:'fact',fragment:'屋里',issue:'错位',text:'门外'}]) {
