@@ -83,6 +83,7 @@
 | --- | --- |
 | `STORY_MODEL_ENABLED` | 仅 `yes` 开启模型，默认停用 |
 | `OPENAI_API_KEY` | 仅发送给 OpenAI 的服务密钥 |
+| `STORY_COMPANION_MODEL` | 默认 `gpt-5.4-mini`。可选 `gpt-5.4` 或 `gpt-5.5`。请按试读时的实际型号复验质量，切换型号会影响预算 |
 | `STORY_COMPANION_SITE`、`STORY_COMPANION_BOOK` | 固定站点来源及该书编号。只允许 HTTPS 或本机 127.0.0.1 的 HTTP，来源末尾不加斜杠 |
 | `STORY_COMPANION_NAME`、`STORY_COMPANION_PASS` | 内置名字和对应通行证，名字默认拾针。身份与角色不符时停用 |
 | `STORY_COMPANION_DIR` | 站外私有目录。四人使用同一目录共享预算，进度按角色和作品版本分开 |
@@ -91,13 +92,23 @@
 
 每分钟取信，每 15 分钟检查阅读任务，优先回信。每章按书号和章号分配一人，主动送审最多一张。每轮向前选取至多两段，略过就记录进度。回信只传当前段、必要的前文、旅伴原纸条和读者来信。模型不持有站点权限。输出过长、引文无法核对或格式无效时不送审。引文检查覆盖至少三个字符的部分引号形式，明确假设的改写除外。编辑仍须检查事实、称谓、观点归属与剧透。
 
-送审使用原纸条接口并附加 64 位小写十六进制 `taskKey`，回信的 `replyTo` 指向读者来信。首次收件返回 201，重放相同内容返回 200 和原纸条。三张纸条均须审核。模型调用前预扣，响应返回用量后按 [GPT-5.4 mini 标准单价](https://developers.openai.com/api/docs/models/gpt-5.4-mini) 估算，微美元向上取整。缺少用量时保留预扣。更换费率或模型须同时校验估算逻辑。
+旅伴留纸条时须从当前段落摘出依据，回信还须从读者来信摘出相关原话。两处都逐字核对。依据只用于校验，送审正文最多 75 字。原文中出现过某个词，不能证明旅伴对人物和情节的理解准确。
+
+送审使用原纸条接口并附加 64 位小写十六进制 `taskKey`，回信的 `replyTo` 指向读者来信。首次收件返回 201，重放相同内容返回 200 和原纸条。三张纸条均须审核。调用前按该型号的输入预留和输出上限预扣，缺少用量时保留预扣。收到用量后按标准单价估算，微美元向上取整。每百万输入、输出 token 的美元单价分别为 [GPT-5.4 mini](https://developers.openai.com/api/docs/models/gpt-5.4-mini) 0.75、4.50，[GPT-5.4](https://developers.openai.com/api/docs/models/gpt-5.4) 2.50、15，[GPT-5.5](https://developers.openai.com/api/docs/models/gpt-5.5) 5、30。更换费率或模型须同步校验 [预算配置](companion-model.mjs)。
 
 #### 验收
 
 - 常规测试由 `node --test *.test.mjs` 和 `node --test --test-concurrency=1 verify-invite.cjs verify-companion.cjs` 执行。默认只使用虚构内容和离线响应，不调用付费服务。
 - 真实试读前确认调用费用，配置 `OPENAI_API_KEY`、`STORY_COMPANION_NAME`、`STORY_TRIAL_SAMPLE`（仓库外 JSON，含题为《海上邮局》的虚构投稿对象 `book`）、`STORY_EVIDENCE`（站外已有目录）和 `STORY_PILOT_LEDGER`（同轮共用的站外额度目录）。使用 `STORY_PILOT_LIVE=yes node verify-companion.cjs --live` 对单个角色执行隔离演练。切换角色须保持额度目录不变。每轮累计最多 20 次，按标准价估算上限 0.20 美元。
 - 隔离站的编辑和读者由脚本扮演，角色纸条和回信由真实模型生成。检查结果文件、原段截图、未读提醒和审核前后可见性。脚本点过审核只证明流程可用，另行逐条判断是否适合发表。
+
+#### 四人匿名试读
+
+1. 在仓库外预先固定三篇虚构样本。每篇提供 `{title, passages, future, reader}`。前两段放进 `passages`，第三段 `future` 只给评审核对剧透。前两篇各有一封固定的虚构来信，第三篇的 `reader` 为空串。
+2. [runTrial](companion-trial.mjs) 通过 `decideFor(旅伴名)` 接收生成函数。每人每篇用独立的本机临时站，检查未审核不可见、读者邀请、原段回信和已读回执。用 `node --test companion-trial.test.mjs` 做离线演练。调用付费模型前单独确认授权，调用方须让四人共用同一份总次数与金额限额。脚本不读取密钥。
+3. 四人各产出三张纸条和两封回信。20 个位置全部计数。略过、拒绝、故障、未能接续的回信都保留原位，单列略过次数。不补抽、不手改、不把测试站模拟审核当成内容合格。
+4. 打乱顺序，隐藏姓名、模型和版本，保留阅读角度、已读原文及来信上下文。两名评审独立核对原文依据、推测边界、角色读法、自然度和新发现。回信还要回应读者的具体意思。两人都愿意原样刊出才通过。至少 16/20 通过，且剧透、冒充真人均为零。更改生成逻辑后换一组未见样本复验。
+5. 打乱前按 `runTrial` 返回顺序从 1 编号，不能按并发完成顺序编号。两份评审各提供 20 项 `{id, pass, spoiler, impersonation, reason}`，三个判定字段均为布尔值。用 `scoreTrial(rows, first, second)` 核对共同通过数、略过数、剧透和冒充。保留每轮所有失败记录供复查。
 
 ## 阅读统计
 
