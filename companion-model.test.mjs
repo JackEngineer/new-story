@@ -172,6 +172,14 @@ test('流式写稿只采用完整终态，不发送分片，断开或失败不�
   assert.equal(calls,4);
 });
 
+test('流式终态允许只有 data，显式事件名必须和正文一致',async()=>{
+  const data=JSON.stringify({type:'response.completed',response:result});
+  const decide=prefix=>createModel({apiKey,fetchImpl:async()=>new Response(prefix+'data: '+data+'\n\n',
+    {headers:{'content-type':'text/event-stream'}})})(note);
+  assert.deepEqual(await decide(''),{...decision,usage});
+  await assert.rejects(decide('event: response.failed\n'),/无法读取模型响应/);
+});
+
 test('超时中止请求，禁止无限等待',async ()=>{
   const decide=createModel({apiKey,timeoutMs:15,fetchImpl:(_, {signal})=>new Promise((resolve,reject)=>{
     const watchdog=setTimeout(()=>resolve(Response.json(result)),1500);
@@ -429,6 +437,14 @@ test('只有阿澄和小满受邀回信时一次写三稿，选稿依据不进�
     assert.deepEqual((await stages.decide(reply)).options,options);
     value={action:'reply',options:['A座的门还开着。','B超图在这儿。','C区谁去扫雪？']};
     assert.deepEqual((await stages.decide(reply)).options,value.options);
+    value={action:'reply',options:['A 说先别出声。',options[1],options[2]]};
+    assert.deepEqual((await stages.decide(reply)).options,value.options);
+    value={action:'reply',options:['A. '+'字'.repeat(75),'B. 第二封','C. 第三封']};
+    assert.equal((await stages.decide(reply)).options[0],'字'.repeat(75));
+    value.options[0]+='字';
+    await assert.rejects(stages.decide(reply),{permanent:true,usage});
+    value.options[0]='A.\u0001不能在编号里藏控制字符';
+    await assert.rejects(stages.decide(reply),{permanent:true,usage});
     value={action:'reply',options:['A. 都一样','B. 都一样','C. 都一样']};
     await assert.rejects(stages.decide(reply),{permanent:true,usage});
     assert.ok(!calls[2].previous_response_id && !calls[2].store);

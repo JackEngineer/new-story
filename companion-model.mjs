@@ -70,9 +70,9 @@ const angles={
   阿澄:'分别试试这三个角度。从一个动作猜人物没有直说的那句话。想想直说了会让谁为难。从另一处细节看出一个人没说的感受。',
   小满:'分别试试这三个角度。读出一个人没被发现的难处。想想哪处小动作可能照顾了谁。如果你也在场，会怎么替人解围？用假设，不把好意当成事实。',
 };
-function validOptions(options) {
+function validOptions(options,maxLength=75) {
   return Array.isArray(options) && options.length===3 &&
-    options.every(s=>typeof s==='string' && s.isWellFormed() && words(s) && [...s].length<=75 && !/[\x00-\x08\x0b-\x1f\x7f]/u.test(s)) &&
+    options.every(s=>typeof s==='string' && s.isWellFormed() && words(s) && [...s].length<=maxLength && !/[\x00-\x08\x0b-\x1f\x7f]/u.test(s)) &&
     new Set(options.map(words)).size===3;
 }
 
@@ -345,11 +345,12 @@ function decision(response,task,stage,draft,agent) {
       const {action,options}=value;
       if (Object.keys(value).length!==2 || !Array.isArray(options)) throw invalid;
       if (action==='skip' && !options.length) return {action,text:'',usage};
-      if (action!==mode || !validOptions(options)) throw invalid;
-      const cleaned=options.map((s,i)=>{
-        const t=s.trim();
-        return t.startsWith(labels[i])?t.replace(/^[ABC](?:[.、：:)）]\s*|\s+)/u,''):t;
-      });
+      if (action!==mode || !validOptions(options,400)) throw invalid;
+      const texts=options.map(s=>s.trim());
+      // 单独出现的字母可能是人物名。只有整组三稿依次标号时才移除前缀。
+      const prefix=/^[ABC](?:[.、：:)）]\s*|\s+)/u;
+      const hasLabels=texts.every((s,i)=>s.startsWith(labels[i]) && prefix.test(s));
+      const cleaned=hasLabels?texts.map(s=>s.replace(prefix,'')):texts;
       if (!validOptions(cleaned)) throw invalid;
       return {action,options:cleaned,usage};
     }
@@ -416,9 +417,11 @@ export async function readModelResponse(response) {
     const blocks=(pending+chunk).split(/\r?\n\r?\n/);
     pending=blocks.pop();
     for (const block of blocks) {
-      const data=block.split(/\r?\n/).filter(line=>line.startsWith('data:')).map(line=>line.slice(5)).join('\n');
+      const lines=block.split(/\r?\n/);
+      const data=lines.filter(line=>line.startsWith('data:')).map(line=>line.slice(5)).join('\n');
       if (!data.trim()) continue;
       const event=JSON.parse(data);
+      if (lines.some(line=>line.startsWith('event:') && line.slice(6).trim()!==event.type)) throw Error('模型事件不一致。');
       if (event.type==='error') throw Error('模型流中断。');
       if (['response.completed','response.incomplete','response.failed'].includes(event.type)) {
         if (event.type!=='response.'+event.response?.status) throw Error('模型终态不一致。');
