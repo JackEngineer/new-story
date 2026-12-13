@@ -85,3 +85,35 @@ test('两份盲审按编号取交集，略过和拦截不补位，任一人标�
   assert.throws(()=>scoreTrial(rows,a,[b[1],...b.slice(1)]));
   assert.throws(()=>scoreTrial(rows,a,[{...b[0],pass:'yes'},...b.slice(1)]));
 });
+
+test('四人试读逐张独立复核，只投递终稿，回信以复核后的原纸条为准',async()=>{
+  const checks=[];
+  const rows=await runTrial(samples,{
+    decideFor:agent=>async task=>({action:task.mode,text:agent+'的初稿'}),
+    reviewFor:agent=>async(task,draft)=>{
+      checks.push({agent,task,draft});
+      if (agent==='阿澄' && task.mode==='reply') throw Error('复核超时');
+      if (agent==='小满') return {action:'skip',text:''};
+      return {action:task.mode,text:task.mode==='note'?note:reply};
+    },
+  });
+  assert.equal(checks.length,18);
+  for (const {agent,task,draft} of checks) {
+    assert.equal(draft,agent+'的初稿');
+    assert.ok(!JSON.stringify(task).includes('后文暗号'));
+    if (task.mode==='reply') assert.equal(task.parentText,note);
+  }
+  assert.equal(rows.filter(r=>r.status==='error').length,2);
+  assert.equal(rows.filter(r=>r.status==='blocked').length,2);
+  assert.equal(rows.filter(r=>r.status==='skipped').length,3);
+  assert.ok(rows.every(r=>r.text==='' || r.text===note || r.text===reply));
+});
+
+test('初稿有控制字符时拒绝该条且保留对应回信的位置',async()=>{
+  const rows=await runTrial(samples,{
+    decideFor:()=>async task=>({action:task.mode,text:'好奇\r后面'}),
+    reviewFor:()=>assert.fail('无效稿不应复核'),
+  });
+  assert.equal(rows.filter(r=>r.status==='rejected').length,12);
+  assert.equal(rows.filter(r=>r.status==='blocked').length,8);
+});

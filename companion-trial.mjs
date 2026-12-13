@@ -3,7 +3,7 @@ import {once} from 'node:events';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {openCompanion} from './companion.mjs';
+import {openCompanion,validDraft} from './companion.mjs';
 import {createStation} from './server.mjs';
 import {openStore} from './store.mjs';
 import {tastes} from './travellers.mjs';
@@ -21,7 +21,7 @@ function validate(samples) {
 }
 
 // 一篇作品的四种读法各用一座临时车站，不放宽站内同章只发一张纸条的规则。
-async function readSample({title,passages,future,reader},caseIndex,agent,decideFor,onRow) {
+async function readSample({title,passages,future,reader},caseIndex,agent,decideFor,reviewFor,onRow) {
   const dir=await mkdtemp(join(tmpdir(),'story-trial-'));
   const rows=[];
   function record(mode,status,text='') {
@@ -45,19 +45,38 @@ async function readSample({title,passages,future,reader},caseIndex,agent,decideF
     server.listen(0,'127.0.0.1');
     await once(server,'listening');
     const base='http://127.0.0.1:'+server.address().port;
-    let decide,expected,failed;
-    worker=openCompanion({dir,base,bookId,pass,agent,submit:true,maxCalls:2,decide:async task=>{
-      // 向阅读函数交接之前核对所有字段，包含后文或其他信息时直接停止。
-      assert.deepEqual(task,expected);
-      expected=null;
-      try {
-        decide??=await decideFor(agent);
-        return await decide(task);
-      } catch (error) {
-        failed=error?.permanent?'rejected':'error';
-        return null;
-      }
-    }});
+    let decide,review,expected,failed,draftText;
+    function failure(error) {
+      failed=error?.permanent?'rejected':'error';
+      return null;
+    }
+    worker=openCompanion({dir,base,bookId,pass,agent,submit:true,maxCalls:reviewFor?4:2,
+      decide:async task=>{
+        // 生成和复核只能收到截止当前段的原文，不能偷看后文。
+        assert.deepEqual(task,expected);
+        try {
+          decide??=await decideFor(agent);
+          const draft=await decide(task);
+          if (reviewFor && validDraft(draft,task)) draftText=draft.text.trim();
+          else expected=null;
+          return draft;
+        } catch (error) {
+          expected=null;
+          return failure(error);
+        }
+      },
+      review:reviewFor && (async(task,draft)=>{
+        assert.deepEqual(task,expected);
+        assert.equal(draft,draftText);
+        expected=null;
+        try {
+          review??=await reviewFor(agent);
+          return await review(task,draft);
+        } catch (error) {
+          return failure(error);
+        }
+      }),
+    });
 
     async function send(parent,invitation) {
       const mode=parent?'reply':'note';
@@ -107,12 +126,13 @@ async function readSample({title,passages,future,reader},caseIndex,agent,decideF
   }
 }
 
-export async function runTrial(samples,{decideFor,onRow=()=>{}}) {
+export async function runTrial(samples,{decideFor,reviewFor,onRow=()=>{}}) {
   validate(samples);
   assert.equal(typeof decideFor,'function');
+  if (reviewFor!==undefined) assert.equal(typeof reviewFor,'function');
   const rows=[];
   for (const [caseIndex,sample] of samples.entries()) {
-    const group=await Promise.allSettled(tastes.map(({name})=>readSample(sample,caseIndex,name,decideFor,onRow)));
+    const group=await Promise.allSettled(tastes.map(({name})=>readSample(sample,caseIndex,name,decideFor,reviewFor,onRow)));
     for (const result of group) {
       if (result.status==='rejected') throw result.reason;
       rows.push(...result.value);

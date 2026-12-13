@@ -46,14 +46,18 @@ matrix(title+'，编辑逐张审核，读者从回信回到原段',async ({base,
   const options={dir,base,pass,agent,bookId:id,submit:true};
   async function tick(read) {
     const worker=live ? await (await import('./companion-run.mjs')).openPilot(options)
-      : openCompanion({...options,maxCalls:2,decide:async task=>{
+      : openCompanion({...options,maxCalls:4,decide:async task=>{
         assert.deepEqual(task.passages,sample.book.text.trim().split(/\n\s*\n/).slice(0,2));
         assert.deepEqual(task.memory,[]);
         if (task.mode==='reply') {
           assert.equal(task.text,sample.reader);
           assert.equal(task.parentText,sample.note);
         }
-        calls.push(task.mode);
+        calls.push('draft:'+task.mode);
+        return {action:task.mode,text:'未复核的'+task.mode+'初稿'};
+      },review:async (task,draft)=>{
+        assert.equal(draft,'未复核的'+task.mode+'初稿');
+        calls.push('review:'+task.mode);
         return {action:task.mode,text:sample[task.mode]};
       }});
     try {
@@ -151,7 +155,7 @@ matrix(title+'，编辑逐张审核，读者从回信回到原段',async ({base,
     assert.equal(await target.getAttribute('data-paragraph'),String(note.paragraph));
     assert.ok(await target.locator('.notes-body').textContent()===reply.text);
     assert.equal((await inbox())[0].unread,false);
-    if (!live) assert.deepEqual(calls,['note','reply']);
+    if (!live) assert.deepEqual(calls,['draft:note','review:note','draft:reply','review:reply']);
     assert.equal(db.press().notes.length,3);
     await capture(reader,'07-at-source',path);
   }
