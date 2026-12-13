@@ -420,6 +420,11 @@ test('只有阿澄和小满受邀回信时一次写三稿，选稿依据不进�
     value=choice;
     assert.deepEqual(await stages.review(reply,initial.options),{action:'reply',text:options[1],usage});
     assert.equal(calls.length,3);
+    const editor=calls[2].instructions;
+    assert.match(editor,/来信有两种解释/);
+    assert.match(editor,/不能替候选补上/);
+    assert.match(editor,agent==='小满'?/若是抱怨.*若是疑问.*谁在照顾谁/:/言外之意/);
+    assert.ok(!editor.includes(reply.text) && !editor.includes(reply.parentText));
     assert.deepEqual(calls[1].text.format.schema.required,['action','options']);
     assert.deepEqual(JSON.parse(calls[2].input).待复核初稿,options);
     const {本段摘词,来信摘词}=JSON.parse(calls[2].input);
