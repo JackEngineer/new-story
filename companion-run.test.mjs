@@ -34,7 +34,7 @@ test('通过隔离站贯通阅读、结构化输出和送审，严格分离两�
   const base='http://127.0.0.1:'+server.address().port;
   const env={STORY_MODEL_ENABLED:'yes',OPENAI_API_KEY:'fictional-model-key',STORY_COMPANION_PASS:pass,
     STORY_COMPANION_SITE:base,STORY_COMPANION_BOOK:id,STORY_COMPANION_DIR:dir,
-    STORY_COMPANION_CALLS:'3',STORY_COMPANION_MICRO_USD:'20000',STORY_COMPANION_SUBMIT:'yes'};
+    STORY_COMPANION_CALLS:'3',STORY_COMPANION_REVIEW_MODEL:'gpt-5.4',STORY_COMPANION_MICRO_USD:'50000',STORY_COMPANION_SUBMIT:'yes'};
   let calls=0,worker;
   t.after(async()=>{
     worker?.close();
@@ -48,21 +48,31 @@ test('通过隔离站贯通阅读、结构化输出和送审，严格分离两�
     assert.ok(!options.body.includes(pass));
     assert.doesNotMatch(options.body,/暗号紫铃铛|青山|fictional-model-key/);
     calls++;
+    const body=JSON.parse(options.body);
+    assert.equal(body.model,calls===1?'gpt-5.4-mini':'gpt-5.4');
+    const draft='钟声唤醒了所有人。';
+    if (calls===2) assert.equal(JSON.parse(body.input).待复核初稿,draft);
+    const value=calls===1?{action:'note',text:draft}:
+      {verdict:'rewrite',issue:'原文没有提到所有人',anchor:'钟声刚落',readerCue:'',text:'脚步也在等那声钟响吗？'};
     return Response.json({status:'completed',usage:{input_tokens:100,output_tokens:50},output:[
       {type:'message',role:'assistant',status:'completed',content:[{type:'output_text',
-        text:JSON.stringify({action:'note',anchor:'钟声刚落',readerCue:'',text:'脚步也在等那声钟响吗？'})}]}]});
+        text:JSON.stringify(value)}]}]});
   };
-  worker=openService({...env,STORY_COMPANION_MICRO_USD:'100'},modelFetch);
-  assert.equal((await worker.tick()).status,'budget');
-  assert.equal(calls,0);
-  worker.close();
+  for (const budget of ['100','12000','12000']) {
+    worker=openService({...env,STORY_COMPANION_MICRO_USD:budget},modelFetch);
+    assert.equal((await worker.tick()).status,'budget');
+    assert.equal((await worker.tick()).status,'budget');
+    assert.equal(calls,0,'余额仅够写初稿时，轮询和重启都不应重复收费');
+    worker.close();
+  }
   worker=openService(env,modelFetch);
   assert.equal((await worker.tick()).status,'submitted');
-  assert.equal(worker.usage().spent,300);
+  assert.deepEqual({...worker.usage()},{calls:2,spent:1300});
   assert.equal((await worker.tick()).status,'idle');
-  assert.equal(calls,1);
+  assert.equal(calls,2);
   const [note]=db.press().notes;
   assert.equal(note.status,'pending');
+  assert.equal(note.text,'脚步也在等那声钟响吗？');
   assert.deepEqual([note.author,note.chapter,note.paragraph],['拾针',1,2]);
 });
 

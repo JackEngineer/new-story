@@ -17,13 +17,13 @@ function context(book,chapter,paragraph,letter) {
     : {mode:'note',memory,passages};
 }
 
-function hasText(result,task) {
+export function validDraft(result,task) {
   return result?.action===task.mode && typeof result.text==='string' && !!result.text.trim() &&
     [...result.text].length<=400 && !/[\x00-\x08\x0b-\x1f\x7f]/.test(result.text);
 }
 
 function acceptable(result,task) {
-  if (!hasText(result,task)) return false;
+  if (!validDraft(result,task)) return false;
   const text=flat(result.text);
   return text.length>0 && ![...task.passages,...task.memory,task.text,task.parentText].filter(Boolean)
     .some(p=>text.length>=5 && flat(p).includes(text) || flat(p).length>=8 && text.includes(flat(p)));
@@ -32,7 +32,7 @@ function acceptable(result,task) {
 // 注入 review 时，decide 只写初稿。初稿只在本轮内存里交给复核函数。
 export function openCompanion({dir,base,bookId,pass,agent='拾针',decide,review,submit=false,maxCalls=0,
   clock=Date.now,fetchImpl=fetch,trial=false,maxCost=0,reserveCost=()=>0,actualCost=()=>0,
-  reserveReviewCost=reserveCost,actualReviewCost=actualCost}) {
+  reserveReviewCost=reserveCost,actualReviewCost=actualCost,reviewLimit=()=>0}) {
   const url=new URL(base);
   if (!tastes.some(t=>t.name===agent) || url.origin!==base || !(url.protocol==='https:' || url.hostname==='127.0.0.1' && url.protocol==='http:') ||
       typeof submit!=='boolean' || !/^ns-[a-z0-9-]+$/.test(bookId) || !/^[\w-]{43}$/.test(pass) ||
@@ -130,13 +130,16 @@ export function openCompanion({dir,base,bookId,pass,agent='拾针',decide,review
 
   // 每次模型请求独立续锁、预扣和结算。超时或进程退出时保留没有用量的预扣。
   const renew=holder=>run('UPDATE running SET untilMs=? WHERE holder=?',clock()+180000,holder).changes;
-  async function call(holder,invoke,reserve,actual,needed=1) {
-    if (!Number.isSafeInteger(reserve)||reserve<0) throw Error('请核对预留额度。');
+  async function call(holder,invoke,reserve,actual,next) {
+    const needed=next===undefined?1:2;
+    const total=reserve+(next??0);
+    if (![reserve,total].every(n=>Number.isSafeInteger(n)&&n>=0) || total<reserve) throw Error('请核对预留额度。');
     if (!renew(holder)) return {status:'busy'};
     const day=period();
-    if (maxCalls<needed || maxCost<reserve || !run(`INSERT INTO usage VALUES (?,1,?)
+    // 开始前确认两次请求都可负担，只扣本次。后续按实际初稿复算。
+    if (maxCalls<needed || maxCost<total || !run(`INSERT INTO usage VALUES (?,1,?)
       ON CONFLICT(day) DO UPDATE SET calls=calls+1,spent=spent+excluded.spent
-      WHERE calls<=? AND spent<=?`,day,reserve,maxCalls-needed,maxCost-reserve).changes) return {status:'budget'};
+      WHERE calls<=? AND spent<=?`,day,reserve,maxCalls-needed,maxCost-total).changes) return {status:'budget'};
     function settle(usage) {
       if (!usage) return;
       const cost=actual(usage);
@@ -161,8 +164,8 @@ export function openCompanion({dir,base,bookId,pass,agent='拾针',decide,review
     if (!draft) {
       const expected=digest(task);
       if (!await permitted(job,expected,job.book)) return {status:'cancelled'};
-      let attempt=await call(holder,()=>decide(task),reserveCost(task),actualCost,review?2:1);
-      if (review && hasText(attempt.result,task)) {
+      let attempt=await call(holder,()=>decide(task),reserveCost(task),actualCost,review?reviewLimit(task):undefined);
+      if (review && validDraft(attempt.result,task)) {
         if (!await permitted(job,expected)) return {status:'cancelled'};
         const initial=attempt.result.text.trim();
         attempt=await call(holder,()=>review(task,initial),reserveReviewCost(task,initial),actualReviewCost);

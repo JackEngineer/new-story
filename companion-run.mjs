@@ -1,15 +1,28 @@
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {openCompanion,watchCompanion} from './companion.mjs';
-import {createModel,maxInputTokens,outputLimit,estimate} from './companion-model.mjs';
+import {createDraft,createReviewer,maxDraftTokens,maxReviewTokens,outputLimit,estimate} from './companion-model.mjs';
 
 export {estimate};
 const positive=s=>/^[1-9]\d*$/.test(s) && Number.isSafeInteger(Number(s));
+export function readingStages({agent,model,reviewModel=model},apiKey,fetchImpl) {
+  const reserveReviewCost=(task,draft)=>estimate({
+    input:maxReviewTokens(task,draft,agent,reviewModel),output:outputLimit(reviewModel),
+  },reviewModel);
+  return {
+    decide:createDraft({agent,model,apiKey,fetchImpl}),
+    review:createReviewer({agent,model:reviewModel,apiKey,fetchImpl}),
+    reserveCost:task=>estimate({input:maxDraftTokens(task,agent,model),output:outputLimit(model)},model),
+    actualCost:usage=>estimate(usage,model),
+    reserveReviewCost,
+    // 初稿最长 400 码点。每个码点经过两层 JSON 转义后最多 7 字节，仅用于计价。
+    reviewLimit:task=>reserveReviewCost(task,'\u0001'.repeat(400)),
+    actualReviewCost:usage=>estimate(usage,reviewModel),
+  };
+}
+
 function open(options,apiKey,modelFetch) {
-  const {agent,model}=options;
-  const reserveCost=task=>estimate({input:maxInputTokens(task,agent,model),output:outputLimit(model)},model);
-  return openCompanion({...options,reserveCost,actualCost:usage=>estimate(usage,model),
-    decide:createModel({agent,model,apiKey,fetchImpl:modelFetch})});
+  return openCompanion({...options,...readingStages(options,apiKey,modelFetch)});
 }
 
 export function openService(env,modelFetch) {
@@ -17,7 +30,8 @@ export function openService(env,modelFetch) {
     STORY_COMPANION_DIR:dir,STORY_COMPANION_CALLS:calls,STORY_COMPANION_MICRO_USD:cost}=env;
   if (env.STORY_MODEL_ENABLED!=='yes' || !dir || !base || !pass || !bookId || !positive(calls) || !positive(cost))
     throw Error('请检查站点、旅伴和预算设置。');
-  return open({base,dir,bookId,pass,agent:env.STORY_COMPANION_NAME,model:env.STORY_COMPANION_MODEL,maxCalls:Number(calls),maxCost:Number(cost),
+  return open({base,dir,bookId,pass,agent:env.STORY_COMPANION_NAME,model:env.STORY_COMPANION_MODEL,
+    reviewModel:env.STORY_COMPANION_REVIEW_MODEL,maxCalls:Number(calls),maxCost:Number(cost),
     submit:env.STORY_COMPANION_SUBMIT==='yes'},env.OPENAI_API_KEY,modelFetch);
 }
 
@@ -26,7 +40,8 @@ export function openPilot({base,bookId,pass,agent,submit=false}) {
   const dir=process.env.STORY_PILOT_LEDGER;
   if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(base) || !dir || process.env.STORY_PILOT_LIVE!=='yes')
     throw Error('请检查隔离站点和试读额度目录。');
-  return open({base,dir,bookId,pass,agent,model:process.env.STORY_COMPANION_MODEL,submit,trial:true,maxCalls:20,maxCost:200000},process.env.OPENAI_API_KEY);
+  return open({base,dir,bookId,pass,agent,model:process.env.STORY_COMPANION_MODEL,
+    reviewModel:process.env.STORY_COMPANION_REVIEW_MODEL,submit,trial:true,maxCalls:20,maxCost:200000},process.env.OPENAI_API_KEY);
 }
 
 async function main(mode) {
