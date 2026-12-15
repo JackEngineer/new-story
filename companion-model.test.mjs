@@ -150,6 +150,13 @@ test('模型服务错误不泄漏密钥或源文本，不自动重试',async ()=
   }
 });
 
+test('收到响应头前的连接重置可恢复，错误不携带请求内容',async()=>{
+  for (const reason of [{code:'ECONNRESET'},{cause:{code:'UND_ERR_SOCKET'}}]) {
+    const decide=createModel({apiKey,fetchImpl:async()=>{throw Object.assign(Error(apiKey),reason)}});
+    await assert.rejects(decide(note),{message:'无法连接模型服务。',interrupted:true});
+  }
+});
+
 test('流式写稿只采用完整终态，不发送分片，断开或失败不自动补抽',async()=>{
   const delta={type:'response.output_text.delta',delta:JSON.stringify(decision)};
   const terminal={type:'response.completed',response:result};

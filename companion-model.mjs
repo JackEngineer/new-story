@@ -440,6 +440,12 @@ export async function readModelResponse(response) {
   throw Object.assign(Error('模型流未完成。'),{interrupted:true});
 }
 
+function transportError(error,signal,message) {
+  const interrupted=error?.interrupted===true || signal.aborted ||
+    ['ECONNRESET','UND_ERR_SOCKET'].includes(error?.cause?.code??error?.code);
+  return Object.assign(Error(signal.aborted?'模型请求超时。':message),{interrupted});
+}
+
 function createStage(stage,{apiKey,agent='拾针',model=defaultModel,fetchImpl=fetch,timeoutMs=30000}={}) {
   if (!nonempty(apiKey) || !/^[!-~]+$/.test(apiKey)) throw new Error('请检查模型密钥。');
   if (!nonempty(model) || !Number.isSafeInteger(timeoutMs) || timeoutMs<1 || timeoutMs>120000) {
@@ -456,8 +462,8 @@ function createStage(stage,{apiKey,agent='拾针',model=defaultModel,fetchImpl=f
         method:'POST',redirect:'error',signal,body,
         headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},
       });
-    } catch {
-      throw new Error(signal.aborted?'模型请求超时。':'无法连接模型服务。');
+    } catch (error) {
+      throw transportError(error,signal,'无法连接模型服务。');
     }
     if (!response.ok) {
       await response.body?.cancel().catch(()=>{});
@@ -466,9 +472,7 @@ function createStage(stage,{apiKey,agent='拾针',model=defaultModel,fetchImpl=f
     let result;
     try { result=await readModelResponse(response); }
     catch (error) {
-      const interrupted=error?.interrupted===true || signal.aborted ||
-        ['ECONNRESET','UND_ERR_SOCKET'].includes(error?.cause?.code);
-      throw Object.assign(Error(signal.aborted?'模型请求超时。':'无法读取模型响应。'),{interrupted});
+      throw transportError(error,signal,'无法读取模型响应。');
     }
     return decision(result,task,stage,draft,agent);
   };
