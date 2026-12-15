@@ -456,3 +456,77 @@ test('慢速生成和复核期间持有共享锁，其他进程无法重复领�
   assert.deepEqual(concurrent,{status:'busy'});
   assert.equal(worker.usage().calls,2);
 });
+
+test('回信选稿断流只重试选稿，保留三封原稿与首轮预扣，只送审一次',async t=>{
+  const {start,notes,approve,invite}=await setup(t);
+  await start().tick();
+  const [root]=notes();
+  approve(root);
+  approve(invite(root));
+  const options=[answer,'他会不会在等船？','雾里还有谁在看表？'];
+  let task,initial,reviews=0,posts=0;
+  const worker=start({retryInterrupted:true,maxCost:100,reserveCost:()=>20,actualCost:()=>10,
+    reserveReviewCost:()=>40,actualReviewCost:()=>15,reviewLimit:()=>40,
+    decide:job=>{
+      assert.equal(task,undefined);
+      task=job;
+      return {action:'reply',options,usage:{input:10}};
+    },
+    review:(job,drafts)=>{
+      assert.equal(job,task);
+      assert.deepEqual(drafts,options);
+      if (++reviews===1) {
+        initial=drafts;
+        throw Object.assign(Error('断流'),{interrupted:true});
+      }
+      assert.equal(drafts,initial);
+      assert.deepEqual({...worker.usage()},{calls:4,spent:90});
+      return {action:'reply',text:drafts[0],usage:{input:15}};
+    },
+    fetchImpl:(url,opts)=>{
+      if (opts.method==='POST') posts++;
+      return fetch(url,opts);
+    }});
+  assert.equal((await worker.tick()).status,'submitted');
+  assert.deepEqual({...worker.usage()},{calls:4,spent:65});
+  assert.equal(reviews,2);
+  assert.equal(posts,1);
+});
+
+test('写稿断流至多补一次，默认关闭，有用量、永久错误或未标明断流时不补',async t=>{
+  const {start}=await setup(t);
+  let failure;
+  const decide=()=>{throw Object.assign(Error('失败'),failure)};
+  failure={interrupted:true};
+  await assert.rejects(start({decide}).tick(),/失败/);
+  const worker=start({decide,retryInterrupted:true});
+  assert.equal(worker.usage().calls,1);
+  await assert.rejects(worker.tick(),/失败/);
+  assert.equal(worker.usage().calls,3);
+  failure={interrupted:true,usage:{input:10}};
+  await assert.rejects(worker.tick(),/失败/);
+  failure={};
+  await assert.rejects(worker.tick(),/失败/);
+  failure={interrupted:true,permanent:true};
+  assert.equal((await worker.tick()).status,'rejected');
+  assert.equal(worker.usage().calls,6);
+});
+
+test('写稿断流后仍须预留复核额度，授权撤回后停止补写',async t=>{
+  const {start,notes,approve,invite,db}=await setup(t);
+  const config={retryInterrupted:true,maxCalls:2,review:()=>assert.fail('不应复核'),
+    decide:()=>{throw Object.assign(Error('断流'),{interrupted:true})}};
+  const first=start(config);
+  assert.equal((await first.tick()).status,'budget');
+  assert.equal(first.usage().calls,1);
+  await start().tick();
+  const [root]=notes();
+  approve(root);
+  approve(invite(root));
+  const worker=start({...config,maxCalls:8,decide:()=>{
+    db.preferences('reader',{enabled:false});
+    return config.decide();
+  }});
+  assert.equal((await worker.tick()).status,'cancelled');
+  assert.equal(worker.usage().calls,3);
+});

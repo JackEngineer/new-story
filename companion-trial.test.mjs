@@ -264,3 +264,21 @@ test('送审须与选择和原稿相符，不能冒充改稿或给未送审结�
     ['A','rewrite',' '+options[0]],['A','rewrite',options[2]],
   ]) assert.throws(()=>scoreSelection(cases,[{id:1,choice,status,text}]));
 });
+
+test('开启断流恢复时只重试中断的阶段，复核失败不重新写稿',async()=>{
+  let writes=0,reviews=0;
+  const lost=()=>{throw Object.assign(Error('连接中断'),{interrupted:true})};
+  const rows=await runTrial(samples,{retryInterrupted:true,
+    decideFor:()=>async task=>{
+      if (++writes===1) lost();
+      return {action:task.mode,text:task.mode==='note'?note:reply};
+    },
+    reviewFor:()=>async (task,text)=>{
+      if (++reviews===1) lost();
+      return {action:task.mode,text};
+    },
+  });
+  assert.equal(rows.filter(x=>x.status==='submitted').length,20);
+  assert.equal(writes,21);
+  assert.equal(reviews,21);
+});

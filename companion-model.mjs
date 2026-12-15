@@ -437,7 +437,7 @@ export async function readModelResponse(response) {
       }
     }
   }
-  throw Error('模型流未完成。');
+  throw Object.assign(Error('模型流未完成。'),{interrupted:true});
 }
 
 function createStage(stage,{apiKey,agent='拾针',model=defaultModel,fetchImpl=fetch,timeoutMs=30000}={}) {
@@ -465,7 +465,11 @@ function createStage(stage,{apiKey,agent='拾针',model=defaultModel,fetchImpl=f
     }
     let result;
     try { result=await readModelResponse(response); }
-    catch { throw new Error(signal.aborted?'模型请求超时。':'无法读取模型响应。'); }
+    catch (error) {
+      const interrupted=error?.interrupted===true || signal.aborted ||
+        ['ECONNRESET','UND_ERR_SOCKET'].includes(error?.cause?.code);
+      throw Object.assign(Error(signal.aborted?'模型请求超时。':'无法读取模型响应。'),{interrupted});
+    }
     return decision(result,task,stage,draft,agent);
   };
 }

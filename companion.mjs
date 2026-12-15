@@ -41,11 +41,11 @@ function acceptable(result,task) {
 
 // 注入 review 时，decide 只写初稿。初稿只在本轮内存里交给复核函数。
 export function openCompanion({dir,base,bookId,pass,agent='拾针',decide,review,submit=false,maxCalls=0,
-  clock=Date.now,fetchImpl=fetch,trial=false,maxCost=0,reserveCost=()=>0,actualCost=()=>0,
+  clock=Date.now,fetchImpl=fetch,trial=false,retryInterrupted=false,maxCost=0,reserveCost=()=>0,actualCost=()=>0,
   reserveReviewCost=reserveCost,actualReviewCost=actualCost,reviewLimit=()=>0}) {
   const url=new URL(base);
   if (!tastes.some(t=>t.name===agent) || url.origin!==base || !(url.protocol==='https:' || url.hostname==='127.0.0.1' && url.protocol==='http:') ||
-      typeof submit!=='boolean' || !/^ns-[a-z0-9-]+$/.test(bookId) || !/^[\w-]{43}$/.test(pass) ||
+      typeof submit!=='boolean' || typeof retryInterrupted!=='boolean' || !/^ns-[a-z0-9-]+$/.test(bookId) || !/^[\w-]{43}$/.test(pass) ||
       review!==undefined && typeof review!=='function' ||
       ![maxCalls,maxCost].every(n=>Number.isSafeInteger(n)&&n>=0)) throw Error('请检查车站地址、旅伴和额度。');
   const db=openPrivate(dir,'companion.sqlite');
@@ -140,7 +140,7 @@ export function openCompanion({dir,base,bookId,pass,agent='拾针',decide,review
 
   // 每次模型请求独立续锁、预扣和结算。超时或进程退出时保留没有用量的预扣。
   const renew=holder=>run('UPDATE running SET untilMs=? WHERE holder=?',clock()+180000,holder).changes;
-  async function call(holder,invoke,reserve,actual,next) {
+  async function call(holder,invoke,reserve,actual,next,recheck) {
     const needed=next===undefined?1:2;
     const total=reserve+(next??0);
     if (![reserve,total].every(n=>Number.isSafeInteger(n)&&n>=0) || total<reserve) throw Error('请核对预留额度。');
@@ -158,6 +158,10 @@ export function openCompanion({dir,base,bookId,pass,agent='拾针',decide,review
     let result;
     try { result=await invoke(); }
     catch (error) {
+      if (retryInterrupted && recheck && error?.interrupted===true && !error.permanent && error.usage==null) {
+        if (!await recheck()) return {status:'cancelled'};
+        return call(holder,invoke,reserve,actual,next);
+      }
       settle(error?.usage);
       if (!error?.permanent) throw error;
     }
@@ -174,11 +178,14 @@ export function openCompanion({dir,base,bookId,pass,agent='拾针',decide,review
     if (!draft) {
       const expected=digest(task);
       if (!await permitted(job,expected,job.book)) return {status:'cancelled'};
-      let attempt=await call(holder,()=>decide(task),reserveCost(task),actualCost,review?reviewLimit(task):undefined);
+      const recheck=()=>permitted(job,expected);
+      let attempt=await call(holder,()=>decide(task),reserveCost(task),actualCost,
+        review?reviewLimit(task):undefined,recheck);
       const initial=review && draftForReview(attempt.result,task);
       if (initial) {
-        if (!await permitted(job,expected)) return {status:'cancelled'};
-        attempt=await call(holder,()=>review(task,initial),reserveReviewCost(task,initial),usage=>actualReviewCost(usage,task));
+        if (!await recheck()) return {status:'cancelled'};
+        attempt=await call(holder,()=>review(task,initial),reserveReviewCost(task,initial),
+          usage=>actualReviewCost(usage,task),undefined,recheck);
       }
       if (attempt.status) return attempt;
       const {result}=attempt;

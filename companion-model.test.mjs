@@ -165,7 +165,11 @@ test('流式写稿只采用完整终态，不发送分片，断开或失败不�
   }});
   assert.deepEqual(await decide(note),{...decision,usage});
   for (events of [[delta],[{type:'error',message:apiKey},terminal]]) {
-    await assert.rejects(decide(note),/无法读取模型响应/);
+    await assert.rejects(decide(note),e=>{
+      assert.match(e.message,/无法读取模型响应/);
+      assert.equal(e.interrupted===true,events.length===1);
+      return true;
+    });
   }
   events=[{type:'response.incomplete',response:{...result,status:'incomplete'}}];
   await assert.rejects(decide(note),{permanent:true,usage});
