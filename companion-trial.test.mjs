@@ -17,6 +17,8 @@ test('三段入库，四位旅伴只看到前两段，二十个结果均来自�
     return {action:task.mode,text:task.mode==='note'?'  '+note+'  ':reply};
   }});
   assert.equal(rows.length,20);
+  const ratings=rows.map((_,i)=>({id:i+1,pass:true,spoiler:false,impersonation:false}));
+  assert.equal(scoreTrial(rows,ratings,ratings.toReversed()).accepted,true);
   assert.equal(events.length,20);
   assert.equal(seen.length,20);
   assert.doesNotMatch(JSON.stringify(seen),/后文暗号/);
@@ -66,19 +68,32 @@ test('整组样本事前校验，前两组必须有来信，最后一组不发�
 });
 
 test('两份盲审按编号取交集，略过和拦截不补位，任一人标注剧透或冒充都不通过',()=>{
-  const rows=Array.from({length:20},(_,i)=>({status:i===0?'skipped':i===1?'rejected':'submitted'}));
+  const rows=Array.from({length:20},(_,i)=>({
+    mode:i<16 && i%2?'reply':'note',status:i===16?'skipped':i===17?'rejected':'submitted',
+  }));
   const ratings=Array.from({length:20},(_,i)=>({id:i+1,pass:true,spoiler:false,impersonation:false}));
   const a=structuredClone(ratings),b=structuredClone(ratings);
-  a[2].pass=false;
+  a[1].pass=false;
   b[3].pass=false;
   b.reverse();
-  assert.deepEqual(scoreTrial(rows,a,b),{passed:16,skipped:1,spoilers:0,impersonations:0,accepted:true});
+  const score={passed:16,repliesSubmitted:8,repliesPassed:6,skipped:1,spoilers:0,impersonations:0,accepted:true};
+  assert.deepEqual(scoreTrial(rows,a,b),score);
+  rows[1].status='blocked';
+  assert.deepEqual(scoreTrial(rows,a,b),{...score,repliesSubmitted:7,accepted:false});
+  rows[1].status='submitted';
+  rows[17].status='submitted';
+  a[5].pass=false;
+  assert.deepEqual(scoreTrial(rows,a,b),{...score,repliesPassed:5,accepted:false});
+  a[5].pass=true;
+  rows[17].status='rejected';
+  assert.throws(()=>scoreTrial(rows.slice(1),a,b));
+  assert.throws(()=>scoreTrial(rows.toReversed(),a,b));
   b[16].spoiler=true;
   assert.equal(scoreTrial(rows,a,b).accepted,false);
   b[16].spoiler=false;
-  a[2].impersonation=true;
+  a[1].impersonation=true;
   assert.equal(scoreTrial(rows,a,b).accepted,false);
-  a[2].impersonation=false;
+  a[1].impersonation=false;
   a[4].pass=false;
   assert.equal(scoreTrial(rows,a,b).accepted,false);
   assert.throws(()=>scoreTrial(rows,a,b.slice(1)));
@@ -108,6 +123,8 @@ test('每组仅阿澄和小满的四封回信复核三稿，原段和试读记�
   });
   assert.equal(checks.length,20);
   assert.equal(checks.filter(c=>Array.isArray(c.draft)).length,4);
+  const ratings=rows.map((_,i)=>({id:i+1,pass:true,spoiler:false,impersonation:false}));
+  assert.equal(scoreTrial(rows,ratings,ratings.toReversed()).accepted,true);
   assert.equal(events.length,20);
   for (const [caseIndex,{passages,reader}] of samples.entries()) {
     for (const {name:agent} of tastes) {
@@ -176,10 +193,19 @@ test('固定选稿按题号核对，命中与原样保留分开统计，恰好�
     {id:15,choice:'B',status:'keep',text:options[1]},
     {id:16,choice:'C',status:'rewrite',text:reply},
   ];
-  const score={total:7,eligible:5,hits:4,kept:2,unsafePicks:1,errors:1,accepted:true};
+  const score={total:7,eligible:5,hits:4,kept:2,unsafePicks:1,errors:1,correctSkips:0,accepted:false};
   assert.deepEqual(scoreSelection(cases,results.toReversed()),score);
+  assert.equal(scoreSelection(cases.slice(0,5),results.slice(0,5)).accepted,false);
+  for (const id of [16,17,18,19]) {
+    if (id>16) cases.push({id,good:'',options});
+    results[id-10]={id,choice:'none',status:'skip',text:''};
+  }
+  const boundary={...score,total:10,correctSkips:4,accepted:true};
+  assert.deepEqual(scoreSelection(cases,results.toReversed()),boundary);
+  const rejected=results.with(9,{id:19,choice:'none',status:'rejected',text:''});
+  assert.deepEqual(scoreSelection(cases,rejected),{...boundary,correctSkips:3,accepted:false});
   results[1]={id:11,choice:'A',status:'keep',text:options[0]};
-  assert.deepEqual(scoreSelection(cases,results),{...score,hits:3,accepted:false});
+  assert.deepEqual(scoreSelection(cases,results),{...boundary,hits:3,accepted:false});
 });
 
 test('无合格稿时不达标，略过、拦截和错误均保留原位',()=>{
@@ -189,7 +215,7 @@ test('无合格稿时不达标，略过、拦截和错误均保留原位',()=>{
     {id:1,choice:'none',status:'skip',text:''},
     {id:2,choice:'none',status:'rejected',text:''},
     {id:3,choice:'B',status:'error',text:''},
-  ]),{total:3,eligible:0,hits:0,kept:0,unsafePicks:0,errors:1,accepted:false});
+  ]),{total:3,eligible:0,correctSkips:1,hits:0,kept:0,unsafePicks:0,errors:1,accepted:false});
 });
 
 test('调用出错留下的选择不计命中，标点变化不能把重复稿变成新稿',()=>{

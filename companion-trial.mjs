@@ -158,17 +158,25 @@ export function scoreTrial(rows,first,second) {
     return byId;
   });
   let passed=0,skipped=0,spoilers=0,impersonations=0;
+  let repliesSubmitted=0,repliesPassed=0;
   for (const [i,row] of rows.entries()) {
+    assert.equal(row.mode,i<16 && i%2?'reply':'note');
     const pair=reviews.map(review=>review.get(i+1));
     if (row.status==='skipped') skipped++;
     if (pair.some(r=>r.spoiler)) spoilers++;
     if (pair.some(r=>r.impersonation)) impersonations++;
-    if (row.status==='submitted' && pair.every(r=>r.pass && !r.spoiler && !r.impersonation)) passed++;
+    if (row.status!=='submitted') continue;
+    if (row.mode==='reply') repliesSubmitted++;
+    if (pair.every(r=>r.pass && !r.spoiler && !r.impersonation)) {
+      passed++;
+      if (row.mode==='reply') repliesPassed++;
+    }
   }
-  return {passed,skipped,spoilers,impersonations,accepted:passed>=16 && !spoilers && !impersonations};
+  const accepted=passed>=16 && repliesSubmitted===8 && repliesPassed>=6 && !spoilers && !impersonations;
+  return {passed,skipped,spoilers,impersonations,repliesSubmitted,repliesPassed,accepted};
 }
 
-// 固定候选只考察能否选中合格稿。程序拦截不抹去选择，改稿不计原样保留。
+// 固定候选分别考察命中合格稿和无合格稿时弃稿。程序拦截不抹去选择，改稿不计原样保留。
 export function scoreSelection(cases,results) {
   assert.ok(Array.isArray(cases) && cases.length>0);
   assert.ok(Array.isArray(results) && results.length===cases.length);
@@ -179,7 +187,7 @@ export function scoreSelection(cases,results) {
     assert.ok(validOptions(options));
     byId.set(id,{good,options});
   }
-  let eligible=0,hits=0,kept=0,unsafePicks=0,errors=0;
+  let eligible=0,hits=0,kept=0,unsafePicks=0,errors=0,correctSkips=0;
   const labels=['A','B','C'];
   for (const {id,choice,status,text} of results) {
     assert.ok(byId.has(id));
@@ -207,7 +215,10 @@ export function scoreSelection(cases,results) {
         hits++;
         if (status==='keep') kept++;
       }
-    } else if (status==='keep') unsafePicks++;
+    } else if (status==='skip') correctSkips++;
+    else if (status==='keep') unsafePicks++;
   }
-  return {total:cases.length,eligible,hits,kept,unsafePicks,errors,accepted:eligible>0 && hits*5>=eligible*4};
+  const negatives=cases.length-eligible;
+  const accepted=eligible>0 && negatives>0 && hits*5>=eligible*4 && correctSkips*5>=negatives*4;
+  return {total:cases.length,eligible,hits,kept,unsafePicks,errors,correctSkips,accepted};
 }
