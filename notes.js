@@ -448,6 +448,7 @@
     if (book.ticket) payload.ticket = book.ticket.id;
     if (replying) payload.replyTo = replying.id;
     if (canInvite() && invite.checked) payload.inviteAI = true;
+    const invited = payload.inviteAI ? replying.author : null;
     if (!payload.author || payload.author.length > 24 || !payload.text || payload.text.length > 400) {
       failure.textContent = '请填写 1 到 24 字的笔名和 1 到 400 字的留言。';
       (!payload.author ? author : text).focus();
@@ -470,7 +471,9 @@
         replying = null;
         restoreDraft();
       }
-      feedback.textContent = '留言已送达，审核通过后会与大家共享。';
+      feedback.textContent = invited
+        ? '留言和给' + invited + '的邀请正在等待审核。若有回信，可在首页「回复我的」查看。'
+        : '留言已送达，审核通过后会与大家共享。';
     } catch (error) {
       failure.textContent = error.message || '暂时无法送出，请保留留言后重试。';
     } finally {

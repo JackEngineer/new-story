@@ -13,6 +13,7 @@ matrix('只在读者主动邀请后将审核通过的回信交给拾针', async 
   const path='/'+id+'.html';
   await reader.goto(path+'#note-1-1-'+original.id);
   const form=reader.locator('.notes-form');
+  const feedback=form.getByRole('status');
   const invite=form.getByRole('checkbox',{name:'邀请拾针回信',exact:true});
   const respond=name=>reader.getByRole('button',{name:'回复 '+name,exact:true}).click();
   const send=async text=>{
@@ -49,6 +50,7 @@ matrix('只在读者主动邀请后将审核通过的回信交给拾针', async 
   assert.equal(await invite.isChecked(),false);
   const plain=await send('会不会是从旅客的行李里掉出来的？');
   assert.equal('inviteAI' in plain.body,false);
+  assert.equal(await feedback.innerText(),'留言已送达，审核通过后会与大家共享。');
   approve(plain.note);
   assert.deepEqual(await tasks(),[]);
   await respond('拾针');
@@ -57,6 +59,7 @@ matrix('只在读者主动邀请后将审核通过的回信交给拾针', async 
   else await invite.press('Space');
   assert.ok(await invite.isChecked());
   const invited=await send('也可能是有人故意留给下一位旅客的。');
+  assert.equal(await feedback.innerText(),'留言和给拾针的邀请正在等待审核。若有回信，可在首页「回复我的」查看。');
   assert.equal(invited.body.inviteAI,true);
   assert.equal(invited.body.replyTo,original.id);
   assert.deepEqual(await tasks(),[]);
