@@ -616,7 +616,13 @@ test('对话试读只写一封，独立复核不改写，四人按单稿计费',
       await assert.rejects(stages.review(reply,bad),{permanent:true,usage});
     }
     const legacy=readingStages({agent},apiKey);
-    assert.equal(stages.reserveCost(note),legacy.reserveCost(note));
+    assert.match(writer.instructions,/不用引号/);
+    value={action:'note',text:'这回停下来的时间是不是长了些？'};
+    await stages.decide(note);
+    const noteBody=JSON.parse(calls.at(-1));
+    assert.match(noteBody.instructions,/叙述者不是读者/);
+    assert.deepEqual(noteBody.text.format.schema.required,['action','text']);
+    assert.equal(stages.reserveCost(note),cost(calls.at(-1)));
     assert.equal(stages.reserveReviewCost(note,draft),legacy.reserveReviewCost(note,draft));
   }
 });
