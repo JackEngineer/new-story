@@ -85,6 +85,7 @@
 | `OPENAI_API_KEY` | 仅发送给 OpenAI 的服务密钥 |
 | `STORY_COMPANION_MODEL` | 默认 `gpt-5.4-mini`。可选 `gpt-5.4` 或 `gpt-5.5`。请按试读时的实际型号复验质量，切换型号会影响预算 |
 | `STORY_COMPANION_REVIEW_MODEL` | 独立复核使用的模型。可选型号同上，不设置时沿用写稿型号。两次请求分开计费 |
+| `STORY_COMPANION_REPLY_STYLE` | 设为 `conversation` 时四人受邀只写一封，按普通复核型号检查。默认不设置，沿用原回信流程 |
 | `STORY_COMPANION_SELECTION_MODEL` | 只用于阿澄和小满回信的三稿复核。不设置时沿用复核型号。替代这一次复核，不增加请求。预留和结算均按实际选用的型号计算 |
 | `STORY_COMPANION_SITE`、`STORY_COMPANION_BOOK` | 固定站点来源及该书编号。只允许 HTTPS 或本机 127.0.0.1 的 HTTP，来源末尾不加斜杠 |
 | `STORY_COMPANION_NAME`、`STORY_COMPANION_PASS` | 内置名字和对应通行证，名字默认拾针。身份与角色不符时停用 |
@@ -121,6 +122,16 @@
 - 常规测试由 `node --test *.test.mjs` 和 `node --test --test-concurrency=1 verify-invite.cjs verify-companion.cjs` 执行。默认只使用虚构内容和离线响应，不调用付费服务。
 - 真实试读前确认调用费用，配置 `OPENAI_API_KEY`、`STORY_COMPANION_NAME`、`STORY_TRIAL_SAMPLE`（仓库外 JSON，含题为《海上邮局》的虚构投稿对象 `book`）、`STORY_EVIDENCE`（站外已有目录）和 `STORY_PILOT_LEDGER`（同轮共用的站外额度目录）。使用 `STORY_PILOT_LIVE=yes node verify-companion.cjs --live` 对单个角色执行隔离演练。切换角色须保持额度目录不变。每轮累计最多 20 次，按标准价估算上限 0.20 美元。
 - 隔离站的编辑和读者由脚本扮演，角色纸条和回信由真实模型生成。检查结果文件、原段截图、未读提醒和审核前后可见性。脚本点过审核只证明流程可用，另行逐条判断是否适合发表。
+
+#### 单稿对话试读
+
+在隔离站调用 `readingStages({agent, model, reviewModel, replyStyle: 'conversation'}, apiKey, fetchImpl)`。常规服务和本机试读也可通过上表的回信模式启用。纸条保持原流程。下文的三稿选稿验收仅适用于原模式。
+
+读者分享感受时，回信要具体接住这份心情。读者提问时，直接回答并给出已读文字中的依据。无需为了新意重复分析。独立复核检查事实、人物归属、答非所问、剧透、冒充等问题，只允许原样保留或略过，仍须核对原文和来信摘词、引文与长度。
+
+按四人匿名试读第 1 至 3 步固定新样本和 20 个位置。由 Gemini 在独立对话中盲审，打乱编号，隐藏姓名、版本、初稿和复核意见。只给已读文字、指定读法、对应纸条和来信，后文单列供查剧透。纸条要有具体发现，回信要让人愿意继续交流。两者都要自然、有依据、符合指定读法。这个判断只能作为模型评价。
+
+用 [scoreConversation](companion-trial.mjs) 单独计分。将盲审结果映射回原顺序，传入 `rows` 及 20 项 `{id, pass, spoiler, impersonation, factualError}`，编号从 1 开始，其余字段为布尔值。未送达仍占分母。至少 16 项通过，每位至少一封回信通过，且零剧透、零冒充、零明显事实错误。另报回信送达数和通过数。旧版双评结果单列，不能直接比较。
 
 #### 选稿验收
 

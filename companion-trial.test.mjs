@@ -282,3 +282,22 @@ test('开启断流恢复时只重试中断的阶段，复核失败不重新写�
   assert.equal(writes,21);
   assert.equal(reviews,21);
 });
+
+test('单稿试读独立计分，空缺不补位，四人都须接住来信，明显事实错误一票否决',async()=>{
+  const {scoreConversation}=await import('./companion-trial.mjs');
+  const rows=tastes.flatMap(({name:agent})=>['note','reply','note','reply','note'].map(mode=>
+    ({agent,mode,status:'submitted',text:mode==='note'?note:reply})));
+  const votes=rows.map((_,i)=>({id:i+1,pass:i%5!==0,spoiler:false,impersonation:false,factualError:false}));
+  const score=scoreConversation(rows,votes.toReversed());
+  assert.deepEqual(score,{passed:16,repliesSubmitted:8,repliesPassed:8,spoilers:0,impersonations:0,factualErrors:0,accepted:true});
+  for (const key of ['spoiler','impersonation','factualError']) {
+    assert.equal(scoreConversation(rows,votes.with(0,{...votes[0],[key]:true})).accepted,false);
+  }
+  const noReply=votes.map(v=>({...v,pass:![2,4].includes(v.id)}));
+  assert.equal(scoreConversation(rows,noReply).accepted,false);
+  assert.equal(scoreConversation(rows.with(1,{...rows[1],status:'blocked',text:''}),votes).passed,15);
+  assert.throws(()=>scoreConversation(rows,votes.with(1,votes[0])));
+  assert.throws(()=>scoreConversation(rows,votes.slice(1)));
+  assert.throws(()=>scoreConversation(rows,votes.with(1,{...votes[1],pass:'true'})));
+  assert.throws(()=>scoreConversation(rows.with(0,rows[5]),votes));
+});

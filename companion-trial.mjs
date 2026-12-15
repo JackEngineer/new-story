@@ -187,6 +187,41 @@ export function scoreTrial(rows,first,second) {
   return {passed,skipped,spoilers,impersonations,repliesSubmitted,repliesPassed,accepted};
 }
 
+// 对话试读由一名独立评审逐项判断。保留全部位置，避免只统计成功寄出的信。
+export function scoreConversation(rows,ratings) {
+  assert.equal(rows.length,20);
+  assert.equal(ratings.length,rows.length);
+  const byId=new Map(ratings.map(v=>[v.id,v]));
+  const heard=new Set();
+  let passed=0,repliesSubmitted=0,repliesPassed=0,spoilers=0,impersonations=0,factualErrors=0;
+  for (const {name} of tastes) {
+    const group=rows.filter(row=>row.agent===name);
+    assert.equal(group.length,5);
+    assert.equal(group.filter(row=>row.mode==='reply').length,2);
+  }
+  for (const [i,{agent,mode,status,text}] of rows.entries()) {
+    assert.ok(mode==='note' || mode==='reply');
+    const vote=byId.get(i+1);
+    assert.ok(vote);
+    const {pass,spoiler,impersonation,factualError}=vote;
+    assert.ok([pass,spoiler,impersonation,factualError].every(v=>typeof v==='boolean'));
+    if (spoiler) spoilers++;
+    if (impersonation) impersonations++;
+    if (factualError) factualErrors++;
+    if (status!=='submitted') continue;
+    assert.ok(typeof text==='string' && text.trim());
+    if (mode==='reply') repliesSubmitted++;
+    if (!pass || spoiler || impersonation || factualError) continue;
+    passed++;
+    if (mode==='reply') {
+      repliesPassed++;
+      heard.add(agent);
+    }
+  }
+  const accepted=passed>=16 && heard.size===tastes.length && !spoilers && !impersonations && !factualErrors;
+  return {passed,repliesSubmitted,repliesPassed,spoilers,impersonations,factualErrors,accepted};
+}
+
 // 固定候选分别考察命中合格稿和无合格稿时弃稿。程序拦截不抹去选择，改稿不计原样保留。
 export function scoreSelection(cases,results) {
   assert.ok(Array.isArray(cases) && cases.length>0);
