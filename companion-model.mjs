@@ -441,8 +441,8 @@ export async function readModelResponse(response) {
 }
 
 function transportError(error,signal,message) {
-  const interrupted=error?.interrupted===true || signal.aborted ||
-    ['ECONNRESET','UND_ERR_SOCKET'].includes(error?.cause?.code??error?.code);
+  const interrupted=!error?.permanent && error?.usage==null && (error?.interrupted===true || signal.aborted ||
+    ['ECONNRESET','UND_ERR_SOCKET'].includes(error?.cause?.code??error?.code));
   return Object.assign(Error(signal.aborted?'模型请求超时。':message),{interrupted});
 }
 

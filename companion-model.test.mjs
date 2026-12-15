@@ -157,6 +157,13 @@ test('收到响应头前的连接重置可恢复，错误不携带请求内容',
   }
 });
 
+test('客户端已取得用量或标记永久错误时禁止断流重试',async()=>{
+  for (const info of [{usage},{permanent:true}]) {
+    const decide=createModel({apiKey,fetchImpl:async()=>{throw Object.assign(Error(apiKey),{interrupted:true,...info})}});
+    await assert.rejects(decide(note),{message:'无法连接模型服务。',interrupted:false});
+  }
+});
+
 test('流式写稿只采用完整终态，不发送分片，断开或失败不自动补抽',async()=>{
   const delta={type:'response.output_text.delta',delta:JSON.stringify(decision)};
   const terminal={type:'response.completed',response:result};
