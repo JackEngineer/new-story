@@ -627,6 +627,18 @@ test('对话试读只写一封，独立复核不改写，四人按单稿计费',
     await stages.decide(note);
     const noteBody=JSON.parse(calls.at(-1));
     assert.match(noteBody.instructions,/叙述者不是读者/);
+    if (agent==='小满') {
+      assert.match(writer.instructions,/先回应读者.*不必.*帮忙/);
+      assert.doesNotMatch(noteBody.instructions,/没人帮忙时/);
+      assert.match(noteBody.instructions,/不替人编造难处/);
+    }
+    if (agent==='逆风') {
+      for (const body of [writer,noteBody]) assert.match(body.instructions,/人物能看到或听到/);
+    }
+    if (agent==='小满' || agent==='逆风') {
+      assert.match(noteBody.instructions,/没有依据.*skip/);
+      for (const body of [writer,noteBody]) assert.match(body.instructions,/语病/);
+    }
     assert.deepEqual(noteBody.text.format.schema.required,['action','text']);
     assert.equal(stages.reserveCost(note),cost(calls.at(-1)));
     assert.ok(stages.reserveReviewCost(note,draft)>legacy.reserveReviewCost(note,draft));
