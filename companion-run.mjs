@@ -6,6 +6,7 @@ import {chooseReply,createDraft,createReviewer,maxDraftTokens,maxReviewTokens,re
 export {estimate};
 const positive=s=>/^[1-9]\d*$/.test(s) && Number.isSafeInteger(Number(s));
 export function readingStages({agent,model,reviewModel=model,selectionModel=reviewModel,replyStyle},apiKey,fetchImpl) {
+  if (replyStyle!==undefined && replyStyle!=='conversation') throw Error('请检查旅伴回信模式。');
   const reviewer=variant=>({
     model:variant,review:createReviewer({agent,model:variant,apiKey,fetchImpl,replyStyle}),
   });
@@ -38,6 +39,7 @@ export function openService(env,modelFetch) {
   if (env.STORY_MODEL_ENABLED!=='yes' || !dir || !base || !pass || !bookId || !positive(calls) || !positive(cost))
     throw Error('请检查站点、旅伴和预算设置。');
   return open({base,dir,bookId,pass,agent:env.STORY_COMPANION_NAME,model:env.STORY_COMPANION_MODEL,
+    replyStyle:env.STORY_COMPANION_REPLY_STYLE,
     reviewModel:env.STORY_COMPANION_REVIEW_MODEL,selectionModel:env.STORY_COMPANION_SELECTION_MODEL,
     maxCalls:Number(calls),maxCost:Number(cost),
     submit:env.STORY_COMPANION_SUBMIT==='yes'},env.OPENAI_API_KEY,modelFetch);
@@ -49,6 +51,7 @@ export function openPilot({base,bookId,pass,agent,submit=false}) {
   if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(base) || !dir || process.env.STORY_PILOT_LIVE!=='yes')
     throw Error('请检查隔离站点和试读额度目录。');
   return open({base,dir,bookId,pass,agent,model:process.env.STORY_COMPANION_MODEL,
+    replyStyle:process.env.STORY_COMPANION_REPLY_STYLE,
     reviewModel:process.env.STORY_COMPANION_REVIEW_MODEL,selectionModel:process.env.STORY_COMPANION_SELECTION_MODEL,
     submit,trial:true,maxCalls:20,maxCost:200000},process.env.OPENAI_API_KEY);
 }

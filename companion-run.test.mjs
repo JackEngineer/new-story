@@ -76,7 +76,7 @@ test('通过隔离站贯通阅读、结构化输出和送审，严格分离两�
   assert.deepEqual([note.author,note.chapter,note.paragraph],['拾针',1,2]);
 });
 
-test('同一旅伴的纸条和回信按各自复核型号计费，拒稿也按实际用量结算',async t=>{
+for (const conversation of [false,true]) test(conversation?'单稿对话服务原样寄出小满的回信并按单稿计费':'同一旅伴的纸条和回信按各自复核型号计费，拒稿也按实际用量结算',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'station-selection-'));
   let db=openStore(dir);
   const {id}=db.submit('writer',{title:'雨声',author:'青山',cover:'harbor',consent:true,
@@ -99,6 +99,11 @@ test('同一旅伴的纸条和回信按各自复核型号计费，拒稿也按�
     {action:'reply',options:['我会先替他开门。','兴许在擦鞋底。','换我就递条毛巾。']},
     {choice:'A'}, // 缺少逐封判断，必须拦下
   ];
+  if (conversation) {
+    env.STORY_COMPANION_REPLY_STYLE='conversation';
+    replies.splice(2,2,{action:'reply',text:'可能想进来，又怕鞋底的水弄湿地板吧。'},
+      {verdict:'keep',anchor:'门外',readerCue:'想进来',reason:'回答了读者的猜测'});
+  }
   const worker=openService(env,async(_,req)=>{
     requests.push(JSON.parse(req.body).model);
     return Response.json({status:'completed',usage:{input_tokens:100,output_tokens:50},output:[
@@ -110,6 +115,7 @@ test('同一旅伴的纸条和回信按各自复核型号计费，拒稿也按�
     await new Promise(done=>server.close(done));
     await rm(dir,{recursive:true,force:true});
   });
+  assert.throws(()=>openService({...env,STORY_COMPANION_REPLY_STYLE:'typo'}),/回信/);
   assert.equal((await worker.tick()).status,'submitted');
   assert.equal(worker.usage().spent,600);
   const [root]=db.press().notes;
@@ -117,6 +123,17 @@ test('同一旅伴的纸条和回信按各自复核型号计费，拒稿也按�
   const letter=db.note(id,{chapter:1,paragraph:2,author:'乘客',text:'他是不是想进来？',
     replyTo:root.id,inviteAI:true},null,'reader');
   db.review('notes',letter.id,{action:'approve'});
+  if (conversation) {
+    assert.equal((await worker.tick()).status,'submitted');
+    assert.deepEqual(requests,Array(4).fill('gpt-5.4-mini'));
+    assert.deepEqual({...worker.usage()},{calls:4,spent:1200});
+    const [pending]=db.press().notes.filter(n=>n.replyTo===letter.id);
+    assert.equal(pending.text,'可能想进来，又怕鞋底的水弄湿地板吧。');
+    assert.equal(db.replies('reader').length,0);
+    db.review('notes',pending.id,{action:'approve'});
+    assert.equal(db.replies('reader')[0].text,pending.text);
+    return;
+  }
   assert.equal((await worker.tick()).status,'rejected');
   assert.deepEqual(requests,['gpt-5.4-mini','gpt-5.4-mini','gpt-5.4-mini','gpt-5.4']);
   assert.deepEqual({...worker.usage()},{calls:4,spent:1900});
