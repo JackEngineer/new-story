@@ -619,12 +619,20 @@ test('对话试读只写一封，独立复核不改写，四人按单稿计费',
     assert.match(writer.instructions,/不用引号/);
     assert.ok(writer.instructions.includes({拾针:'字眼',小满:'搭把手',逆风:'换个位置',阿澄:'没说出口'}[agent]));
     assert.match(writer.instructions,/读者没说过/);
+    for (const body of [writer,editor]) {
+      assert.match(body.instructions,/没写不等于没做/);
+      assert.match(body.instructions,/先后.*同时/);
+    }
     value={action:'note',text:'这回停下来的时间是不是长了些？'};
     await stages.decide(note);
     const noteBody=JSON.parse(calls.at(-1));
     assert.match(noteBody.instructions,/叙述者不是读者/);
     assert.deepEqual(noteBody.text.format.schema.required,['action','text']);
     assert.equal(stages.reserveCost(note),cost(calls.at(-1)));
-    assert.equal(stages.reserveReviewCost(note,draft),legacy.reserveReviewCost(note,draft));
+    assert.ok(stages.reserveReviewCost(note,draft)>legacy.reserveReviewCost(note,draft));
+    value={verdict:'keep',anchor:'门槛',readerCue:'',fault:'none',fragment:'',issue:'',text:''};
+    await stages.review(note,draft);
+    assert.match(JSON.parse(calls.at(-1)).instructions,/没写不等于没做/);
+    assert.equal(stages.reserveReviewCost(note,draft),cost(calls.at(-1)));
   }
 });
