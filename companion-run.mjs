@@ -5,22 +5,22 @@ import {chooseReply,createDraft,createReviewer,maxDraftTokens,maxReviewTokens,re
 
 export {estimate};
 const positive=s=>/^[1-9]\d*$/.test(s) && Number.isSafeInteger(Number(s));
-export function readingStages({agent,model,reviewModel=model,selectionModel=reviewModel},apiKey,fetchImpl) {
+export function readingStages({agent,model,reviewModel=model,selectionModel=reviewModel,replyStyle},apiKey,fetchImpl) {
   const reviewer=variant=>({
-    model:variant,review:createReviewer({agent,model:variant,apiKey,fetchImpl}),
+    model:variant,review:createReviewer({agent,model:variant,apiKey,fetchImpl,replyStyle}),
   });
   const single=reviewer(reviewModel);
   const selection=selectionModel===reviewModel?single:reviewer(selectionModel);
-  const editor=task=>chooseReply(agent,task.mode)?selection:single;
+  const editor=task=>chooseReply(agent,task.mode,replyStyle)?selection:single;
   function reserve(task,draft) {
     const variant=editor(task).model;
-    const input=draft===undefined?reviewInputLimit(task,agent,variant):maxReviewTokens(task,draft,agent,variant);
-    return estimate({input,output:reviewOutputLimit(task,agent,variant)},variant);
+    const input=draft===undefined?reviewInputLimit(task,agent,variant,replyStyle):maxReviewTokens(task,draft,agent,variant,replyStyle);
+    return estimate({input,output:reviewOutputLimit(task,agent,variant,replyStyle)},variant);
   }
   return {
-    decide:createDraft({agent,model,apiKey,fetchImpl}),
+    decide:createDraft({agent,model,apiKey,fetchImpl,replyStyle}),
     review:(task,draft)=>editor(task).review(task,draft),
-    reserveCost:task=>estimate({input:maxDraftTokens(task,agent,model),output:outputLimit(model)},model),
+    reserveCost:task=>estimate({input:maxDraftTokens(task,agent,model,replyStyle),output:outputLimit(model)},model),
     actualCost:usage=>estimate(usage,model),
     reserveReviewCost:reserve,
     reviewLimit:task=>reserve(task),

@@ -579,3 +579,44 @@ test('单独配置选稿型号只影响阿澄和小满的三稿复核，预扣�
   }
   assert.throws(()=>readingStages({agent:'小满',selectionModel:'unknown'},apiKey),/预算配置/);
 });
+
+test('对话试读只写一封，独立复核不改写，四人按单稿计费',async()=>{
+  const {readingStages,estimate}=await import('./companion-run.mjs');
+  const draft='我也怕那一声响，扫帚停下时我跟着松了口气。';
+  const keep={anchor:'扫帚',readerCue:'怕吵醒',verdict:'keep',reason:'接住了担心'};
+  for (const {name:agent} of tastes) {
+    const calls=[];
+    let value={action:'reply',text:draft};
+    const stages=readingStages({agent,replyStyle:'conversation',selectionModel:'gpt-5.4'},apiKey,async(_,req)=>{
+      calls.push(req.body);
+      return Response.json({...result,output:[{...message(value),content:[{type:'output_text',text:JSON.stringify(value)}]}]});
+    });
+    assert.deepEqual(await stages.decide(reply),{...value,usage});
+    value=keep;
+    assert.deepEqual(await stages.review(reply,draft),{action:'reply',text:draft,usage});
+    const [writer,editor]=calls.map(JSON.parse);
+    assert.deepEqual(writer.text.format.schema.required,['action','text']);
+    assert.ok(writer.instructions.includes(agent) && writer.instructions.includes('分享'));
+    assert.deepEqual(editor.text.format.schema.required,['anchor','readerCue','verdict','reason']);
+    assert.equal(editor.model,'gpt-5.4-mini');
+    assert.equal(editor.max_output_tokens,300);
+    const cost=body=>estimate({input:Buffer.byteLength(body)+1024,output:300});
+    assert.equal(stages.reserveCost(reply),cost(calls[0]));
+    assert.equal(stages.reserveReviewCost(reply,draft),cost(calls[1]));
+    assert.ok(stages.reviewLimit(reply)>=cost(calls[1]));
+    assert.equal(stages.actualReviewCost(usage,reply),estimate(usage));
+    value={anchor:'',readerCue:'',verdict:'skip',reason:'答非所问'};
+    assert.deepEqual(await stages.review(reply,draft),{action:'skip',text:'',usage});
+    for (const patch of [{verdict:'rewrite'},{text:'改稿'},{reason:''},{anchor:'家门'},{readerCue:'不是'}]) {
+      value={...keep,...patch};
+      await assert.rejects(stages.review(reply,draft),{permanent:true,usage});
+    }
+    value=keep;
+    for (const bad of ['“白雪纷飞”',reply.parentText,'长'.repeat(76)]) {
+      await assert.rejects(stages.review(reply,bad),{permanent:true,usage});
+    }
+    const legacy=readingStages({agent},apiKey);
+    assert.equal(stages.reserveCost(note),legacy.reserveCost(note));
+    assert.equal(stages.reserveReviewCost(note,draft),legacy.reserveReviewCost(note,draft));
+  }
+});
