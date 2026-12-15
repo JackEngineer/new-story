@@ -617,6 +617,8 @@ test('对话试读只写一封，独立复核不改写，四人按单稿计费',
     }
     const legacy=readingStages({agent},apiKey);
     assert.match(writer.instructions,/不用引号/);
+    assert.ok(writer.instructions.includes({拾针:'字眼',小满:'搭把手',逆风:'换个位置',阿澄:'没说出口'}[agent]));
+    assert.match(writer.instructions,/读者没说过/);
     value={action:'note',text:'这回停下来的时间是不是长了些？'};
     await stages.decide(note);
     const noteBody=JSON.parse(calls.at(-1));

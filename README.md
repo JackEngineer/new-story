@@ -143,7 +143,7 @@
 
 #### 四人匿名试读
 
-隔离试读可分别设置 `STORY_COMPANION_MODEL`、`STORY_COMPANION_REVIEW_MODEL` 和 `STORY_COMPANION_SELECTION_MODEL`。使用 `gpt-5.4` 时，写稿和三稿复核的推理强度为 `none`，单稿复核为 `low`。`gpt-5.5` 统一使用 `low`。记录实际型号、代码版本、请求方式及各次用量。默认进程使用 `fetch`，隔离试读可注入 HTTP/2 客户端。不同样本的分数不能单独证明某种选型更好。
+隔离试读可分别设置 `STORY_COMPANION_MODEL`、`STORY_COMPANION_REVIEW_MODEL` 和 `STORY_COMPANION_SELECTION_MODEL`。使用 `gpt-5.4` 时，原模式写稿和三稿复核的推理强度为 `none`，单稿对话模式写稿和两种模式的单稿复核都用 `low`。`gpt-5.5` 统一使用 `low`。记录实际型号、代码版本、请求方式及各次用量。默认进程使用 `fetch`，隔离试读可注入 HTTP/2 客户端。不同样本的分数不能单独证明某种选型更好。
 
 1. 在仓库外预先固定三篇虚构样本。每篇提供 `{title, passages, future, reader}`。前两段放进 `passages`，第三段 `future` 只给评审核对剧透。前两篇各有一封固定的虚构来信，第三篇的 `reader` 为空串。
 2. 从 [readingStages](companion-run.mjs) 取得每位旅伴的 `decide` 和 `review`，分别通过 `decideFor(旅伴名)` 和 `reviewFor(旅伴名)` 传给 [runTrial](companion-trial.mjs)。每人每篇独立建本机临时站，检查未审核不可见、读者邀请、原段回信和已读回执。用 `node --test companion-trial.test.mjs` 做离线演练。调用付费模型前单独确认授权，调用方须用同一本账限制四人、两个阶段的总次数和金额。脚本不读取密钥。默认一组最多 40 次。在隔离试读中显式设置 `retryInterrupted: true` 可对标明断流且无用量的阶段补试一次，至多 80 次，仍受外部总账限制。补试前重新检查授权和预算，保留首笔预扣。复核只重试原稿。拒稿、主动略过和已收到用量的失败不补。
