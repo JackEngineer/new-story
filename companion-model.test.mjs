@@ -509,7 +509,14 @@ test('只有阿澄和小满受邀回信时一次写三稿，选稿依据不进�
     }
     value={...fix,assessments:[assessments[1],...noPass.slice(1)]};
     await assert.rejects(stages.review(reply,options),{permanent:true,usage});
+    // 即使原文也出现在胜稿里，照抄的部分仍不能充当新发现。
+    value={...choice,valueQuote:'扫帚在门槛前又停了一次'};
+    await assert.rejects(stages.review(reply,options),{permanent:true,usage});
+    await assert.rejects(stages.review(reply,options.with(1,value.valueQuote+'。'+options[1])),{permanent:true,usage});
+    value={...choice,valueQuote:'等风大些'};
+    assert.equal((await stages.review(reply,options)).text,options[1]);
     for (const patch of [{anchor:0},{readerCue:'1'},{anchor:17},{readerCue:-1},{anchor:1.1},
+      {valueQuote:'等风大'},{valueQuote:'等风再扫'},
       {choice:'A'},{choice:'none'},{choice:'D'},{choice:0},{discovery:''},{discovery:'   '},
       {valueQuote:choice.discovery},{valueQuote:'在听屋里有没有动静'},
       {choice:undefined},{verdict:'rewrite',fault:'fact',fragment:'屋里',issue:'错位',text:'门外'}]) {
