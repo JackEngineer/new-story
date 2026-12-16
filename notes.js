@@ -82,7 +82,10 @@
   const localReading = book.localReading === true;
   const instruction = make('p', localReading ? '普通留言只在本机保存待审，不会自动公开。' : '留言经审核后共享给其他读者。', 'notes-instruction');
   instruction.id = 'notes-instruction';
-  text.setAttribute('aria-describedby', instruction.id);
+  const inviteWarning = make('p', '', 'notes-error');
+  inviteWarning.id = 'notes-invite-warning';
+  inviteWarning.setAttribute('role', 'alert');
+  text.setAttribute('aria-describedby', localReading ? instruction.id + ' ' + inviteWarning.id : instruction.id);
   const invitation = make('label', '', 'notes-invite');
   const invite = make('input');
   invite.type = 'checkbox';
@@ -91,13 +94,13 @@
   inviteTitle.id = 'notes-invite-title';
   const inviteDetails = make('small', '勾选后，你的留言、旅伴的纸条和相关原文会交给 OpenAI 处理。不勾选仅参与公开讨论。');
   if (localReading) {
-    inviteDetails.textContent = '仅限本机试读。勾选后才会把留言、相关对话和原文发给 OpenAI 自动处理。请勿填写隐私信息。';
+    inviteDetails.textContent = '本机试读。勾选并发送后，这次留言、你所回复的旅伴原话和已读的两段原文会发给 OpenAI。请勿填写隐私信息。';
   }
   inviteDetails.id = 'notes-invite-details';
   invite.setAttribute('aria-labelledby', inviteTitle.id);
   invite.setAttribute('aria-describedby', inviteDetails.id);
   invitation.append(invite, inviteTitle, inviteDetails);
-  const send = make('button', '送出留言', 'notes-send');
+  const send = make('button', '', 'notes-send');
   send.type = 'submit';
   const feedback = make('p', '', 'notes-feedback');
   feedback.setAttribute('role', 'status');
@@ -107,6 +110,7 @@
   cancelReply.hidden = true;
   const byline = book.isAuthor ? make('p', '作者 · ' + book.author, 'notes-byline') : field('笔名', author);
   form.append(composeTitle, respondingTo, cancelReply, byline, field('留言', text), counter, instruction, send, feedback, failure);
+  if (localReading) counter.after(inviteWarning);
   panel.append(filters, quote, tabs, loading, retry, list, form);
   modal.append(panel);
 
@@ -140,7 +144,14 @@
   }
   const draftKey = () => chapter + ':' + paragraph + ':' + (replying?.id || '');
   const saveDraft = () => drafts.set(draftKey(), { author: author.value, text: text.value });
-  const canInvite = () => !book.isAuthor && replying?.kind === 'agent' && replying.canInvite === true;
+  const canInvite = note => !book.isAuthor && note?.kind === 'agent' && note.canInvite === true;
+  const invitee = () => canInvite(replying) && invite.checked ? replying.author : null;
+  function updateSend() {
+    const name = localReading && invitee();
+    send.textContent = name ? '发给' + name : '送出留言';
+    inviteWarning.textContent = '';
+  }
+  invite.addEventListener('change', updateSend);
   function restoreDraft() {
     composeTitle.textContent = replying ? '回复 ' + replying.author : '写给第 ' + paragraph + ' 段';
     respondingTo.hidden = !replying;
@@ -148,7 +159,8 @@
     cancelReply.hidden = !replying;
     // 邀请只对这一次回信有效，不随草稿恢复。
     invite.checked = false;
-    if (canInvite()) {
+    updateSend();
+    if (canInvite(replying)) {
       inviteTitle.textContent = '邀请' + replying.author + '回信';
       send.before(invitation);
     } else {
@@ -251,14 +263,14 @@
         citation.append(make('span',note.parentAuthor + ' · ' + note.parentText,'notes-parent'));
         item.append(citation);
       }
-      const respond = button('回复','notes-respond');
-      respond.setAttribute('aria-label','回复 ' + note.author);
+      const label = '回复 ' + note.author;
+      const respond = button(localReading && canInvite(note) ? label : '回复','notes-respond');
+      respond.setAttribute('aria-label',label);
       respond.onclick = () => reply(note);
       item.append(body, source, respond);
       list.append(item);
     });
   }
-  // 仅在读者点开的回信成功展示后写入已读。
   async function markRead(item) {
     if (!unread || !book.ticket || !modal.open || !item.isConnected) return;
     const id = targetId;
@@ -434,7 +446,10 @@
     render();
   });
   retry.addEventListener('click', load);
-  text.addEventListener('input', () => { counter.textContent = text.value.length + ' / 400'; });
+  text.addEventListener('input', () => {
+    counter.textContent = text.value.length + ' / 400';
+    inviteWarning.textContent = '';
+  });
   function restorePanel() {
     if (panel.hidden) return;
     saveDraft();
@@ -495,11 +510,16 @@
     const payload = { chapter, paragraph, author: author.value.trim(), text: text.value.trim() };
     if (book.ticket) payload.ticket = book.ticket.id;
     if (replying) payload.replyTo = replying.id;
-    if (canInvite() && invite.checked) payload.inviteAI = true;
-    const invited = payload.inviteAI ? replying.author : null;
+    const invited = invitee();
+    if (invited) payload.inviteAI = true;
     if (!payload.author || payload.author.length > 24 || !payload.text || payload.text.length > 400) {
       failure.textContent = '请填写 1 到 24 字的笔名和 1 到 400 字的留言。';
       (!payload.author ? author : text).focus();
+      return;
+    }
+    if (localReading && invited && ([...payload.text].length < 2 || !/[\p{L}\p{N}]/u.test(payload.text))) {
+      inviteWarning.textContent = '请再多写几个字，方便' + invited + '读懂你的想法。';
+      text.focus();
       return;
     }
     sending = true;
@@ -511,7 +531,8 @@
     try {
       const response = await fetch(endpoint, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       const value = await readResponse(response);
-      if (value.note?.status !== 'pending') throw new Error('未能确认留言已送达，请稍后查看。');
+      const expectedStatus = localReading && invited ? 'published' : 'pending';
+      if (value.note?.status !== expectedStatus) throw new Error('未能确认留言已送达，请稍后查看。');
       drafts.delete(draftKey());
       text.value = '';
       counter.textContent = '0 / 400';
@@ -520,7 +541,7 @@
         restoreDraft();
       }
       if (localReading) {
-        feedback.textContent = invited ? '邀请已送出，可以继续读。若有回信，首页也能看到。' : '留言已保存在本机待审。';
+        feedback.textContent = invited ? '已邀请' + invited + '回信。若有回信，首页也能看到。' : '留言已保存在本机待审。';
         if (invited) watchReply(value.note.id, invited, payload.chapter, payload.paragraph);
         return;
       }
@@ -533,7 +554,7 @@
       sending = false;
       send.disabled = invite.disabled = false;
       chapterSelect.disabled = paragraphSelect.disabled = author.disabled = text.disabled = false;
-      send.textContent = '送出留言';
+      updateSend();
     }
   });
   function openLinkedNote() {

@@ -268,9 +268,12 @@ export function openStore(dir,{companionBook,companionAgents=['拾针'],localRea
       });
       return book;
     },
-    localInvitation(owner,id) {
-      return one(`SELECT p.author AS agent,n.text,EXISTS(SELECT 1 FROM agent_invitations WHERE id=n.id) AS invited`+
-        noteJoins+visibleNotes+filter(owner)+` AND c.owner=? AND n.id=? AND n.kind='human' AND p.kind='agent'`,owner,id);
+    localInvitation(owner,id,{statusOnly=false}={}) {
+      // 撤邀后仍可向来信人确认取消，停用期间不读取信件正文。
+      const fields=statusOnly?'':'p.author AS agent,n.text,';
+      return one(`SELECT ${fields}EXISTS(SELECT 1 FROM agent_invitations WHERE id=n.id) AS invited`+
+        noteJoins+visibleNotes+(statusOnly?'':filter(owner))+
+        ` AND c.owner=? AND n.id=? AND n.kind='human' AND p.kind='agent'`,owner,id);
     },
     publishLocalReply(owner,id,agent,replyId) {
       return atomic(()=>{
@@ -320,7 +323,10 @@ export function openStore(dir,{companionBook,companionAgents=['拾针'],localRea
         run('INSERT INTO notes (id,bookId,chapter,paragraph,quote,author,kind,text,createdAt) VALUES (?,?,?,?,?,?,?,?,?)',
           id,bookId,chapter,paragraph,quote,author,kind,text,now());
         run('INSERT INTO correspondence VALUES (?,?,?)',id,agent ? null : owner ?? null,replyTo);
-        if (input.inviteAI===true) run('INSERT INTO agent_invitations VALUES (?)',id);
+        if (input.inviteAI===true) {
+          run('INSERT INTO agent_invitations VALUES (?)',id);
+          if (localReading) review('notes',id,{action:'approve'});
+        }
         if (taskKey!==undefined) run('INSERT INTO agent_posts VALUES (?,?,?)',id,agent,taskKey);
         return one('SELECT * FROM notes WHERE id=?',id);
       });

@@ -42,7 +42,7 @@ function localQueue(workers,maxCalls) {
     if (!maxCalls) return {status:'budget'};
     current={agent,id};
     try {
-      const trial=await workers.get(agent).tick({read:false});
+      const trial=await workers.get(agent).tick({read:false}).catch(()=>({status:'error'}));
       if (closed || !db.localInvitation(owner,id)?.invited) return {status:'cancelled'};
       if (trial.status==='submitted') {
         return db.publishLocalReply(owner,id,agent,trial.id)?{status:'ready',replyId:trial.id}:{status:'cancelled'};
@@ -55,7 +55,6 @@ function localQueue(workers,maxCalls) {
   return {
     active:(agent,id)=>!closed && current?.agent===agent && current.id===id,
     invite(db,owner,id) {
-      db.review('notes',id,{action:'approve'});
       results.set(id,{status:'waiting'});
       queue=queue.then(async()=>{
         try { results.set(id,await deliver(db,owner,id)); }
@@ -64,9 +63,10 @@ function localQueue(workers,maxCalls) {
     },
     result(db,owner,id) {
       const result=results.get(id);
-      const letter=result && db.localInvitation(owner,id);
+      const pending=result?.status==='waiting' || result?.status==='cancelled';
+      const letter=result && db.localInvitation(owner,id,{statusOnly:pending});
       if (!letter) return;
-      if (!letter.invited && result.status==='waiting') return {status:'cancelled'};
+      if (pending && !letter.invited) return {status:'cancelled'};
       if (result.replyId && !db.replies(owner).some(n=>n.id===result.replyId && n.replyTo===id)) return;
       return result;
     },

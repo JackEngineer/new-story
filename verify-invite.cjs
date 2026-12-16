@@ -33,6 +33,7 @@ matrix('只在读者主动邀请后将审核通过的回信交给拾针', async 
     return {body:response.request().postDataJSON(),note:(await response.json()).note};
   };
   await reader.locator('.notes-target').waitFor();
+  assert.equal(await reader.locator('.notes-target .notes-respond').innerText(),'回复');
   assert.equal(await form.getByRole('checkbox').count(),0);
   await respond('拾针');
   assert.equal(await invite.count(),1);
@@ -58,6 +59,7 @@ matrix('只在读者主动邀请后将审核通过的回信交给拾针', async 
   if (width<=768) await invite.tap();
   else await invite.press('Space');
   assert.ok(await invite.isChecked());
+  assert.equal(await form.locator('.notes-send').innerText(),'送出留言');
   const invited=await send('也可能是有人故意留给下一位旅客的。');
   assert.equal(await feedback.innerText(),'留言和给拾针的邀请正在等待审核。若有回信，可在首页「回复我的」查看。');
   assert.equal(invited.body.inviteAI,true);
@@ -75,13 +77,13 @@ matrix('本机回信等读者点开，再回到原段继续聊', async ({db,page
   const path='/'+id+'.html';
   const approve=note=>db.review('notes',note.id,{action:'approve'});
   db.issueAgent('拾针');
+  db.issueAgent('阿澄');
+  db.issueAgent('小满');
   const original=db.note(id,{chapter:1,paragraph:1,text:'车站里怎么会有一封信？'},'拾针');
   approve(original);
-  await reader.route(path,async route=>{
-    const response=await route.fetch();
-    const body=(await response.text()).replace(/(id="book-data">\{)/,'$1"localReading":true,');
-    await route.fulfill({response,body});
-  });
+  approve(db.note(id,{chapter:1,paragraph:1,text:'写信的人也许守在车站。'},'阿澄'));
+  approve(db.note(id,{chapter:1,paragraph:1,text:'信上会有回信地址吗？'},'小满'));
+  approve(db.note(id,{chapter:1,paragraph:1,text:'他在等车吧。',author:'南风'},null,'guest'));
   const states=new Map();
   const polled=[];
   await reader.route('**/api/local-replies/*',route=>{
@@ -90,34 +92,74 @@ matrix('本机回信等读者点开，再回到原段继续聊', async ({db,page
     return route.fulfill({json:states.get(key) || {status:'waiting'}});
   });
   const receipts=[];
+  let posts=0;
   reader.on('request',req=>{
     if (req.url().endsWith('/api/replies/read')) receipts.push(req.postDataJSON().id);
+    if (req.url().endsWith('/notes') && req.method()==='POST') posts++;
   });
   await reader.goto(path+'#note-1-1-'+original.id);
-  const text=reader.locator('.notes-form textarea');
+  const form=reader.locator('.notes-form');
+  const text=form.locator('textarea');
+  const send=form.locator('.notes-send');
+  const invite=form.getByRole('checkbox');
+  const replyButton=name=>reader.getByRole('button',{name:'回复 '+name,exact:true});
+  assert.equal(await replyButton('拾针').innerText(),'回复 拾针');
+  assert.equal(await replyButton('阿澄').innerText(),'回复 阿澄');
+  assert.equal(await replyButton('小满').innerText(),'回复');
+  assert.equal(await replyButton('南风').innerText(),'回复');
+  await replyButton('阿澄').click();
+  assert.equal(await invite.isChecked(),false);
+  assert.match(await form.locator('.notes-invite').innerText(),/勾选.*这次留言.*旅伴原话.*已读的两段原文.*OpenAI.*隐私/);
+  await form.locator('[name=author]').fill('小雪');
+  await invite.check();
+  assert.equal(await send.innerText(),'发给阿澄');
+  for (const draft of ['嗯','？？','🌧️']) {
+    await text.fill(draft);
+    await send.click();
+    assert.match(await form.getByRole('alert').innerText(),/请再多写几个字/);
+    assert.equal(await text.inputValue(),draft);
+    assert.equal(await invite.isChecked(),true);
+  }
+  assert.equal(posts,0);
+  await capture(reader,'local-invite-short',path);
+  await invite.uncheck();
+  assert.equal(await send.innerText(),'送出留言');
+  assert.equal(await form.getByRole('alert').count(),0);
+  await invite.check();
+  await replyButton('拾针').click();
+  assert.equal(await invite.isChecked(),false);
+  assert.equal(await send.innerText(),'送出留言');
+  await invite.check();
+  assert.equal(await send.innerText(),'发给拾针');
+  await form.getByRole('button',{name:'取消回复'}).click();
+  assert.equal(await send.innerText(),'送出留言');
+  assert.equal(await invite.count(),0);
   const respond=async (message,parent,invited=true)=>{
     await reader.locator('.notes-target .notes-respond').click();
-    const invite=reader.getByRole('checkbox',{name:'邀请拾针回信'});
+    assert.equal(await form.getByRole('checkbox',{name:'邀请拾针回信'}).count(),1);
     assert.equal(await invite.isChecked(),false);
-    assert.match(await reader.locator('.notes-invite').innerText(),/本机试读.*勾选.*OpenAI.*隐私/);
-    await reader.locator('.notes-form [name=author]').fill('小雪');
+    await form.locator('[name=author]').fill('小雪');
     await text.fill(message);
     if (invited) await invite.check();
+    assert.equal(await send.innerText(),invited?'发给拾针':'送出留言');
     const posted=reader.waitForResponse(res=>res.url().endsWith('/notes')&&res.request().method()==='POST');
-    await reader.locator('.notes-send').click();
+    await send.click();
     const response=await posted;
     assert.equal(response.status(),201);
     assert.equal(response.request().postDataJSON().replyTo,parent.id);
     assert.equal(response.request().postDataJSON().inviteAI,invited || undefined);
     const {note}=await response.json();
-    assert.equal(note.status,'pending');
-    await reader.getByText(invited ? '等拾针回信' : '留言已保存在本机待审。').waitFor();
+    assert.equal(note.status,invited?'published':'pending');
+    await form.locator('.notes-feedback:not(:empty)').waitFor();
+    assert.equal(await form.getByRole('status').innerText(),invited?'已邀请拾针回信。若有回信，首页也能看到。':'留言已保存在本机待审。');
+    assert.equal(await send.innerText(),'送出留言');
+    if (invited) await reader.getByText('等拾针回信').waitFor();
     return note;
   };
-  await respond('可能是有人落在这里的。',original,false);
+  await respond('嗯',original,false);
+  assert.equal(posts,1);
   const waiting=reader.waitForResponse(res=>res.url().includes('/api/local-replies/'));
   const first=await respond('会不会是有人留在车站的？',original);
-  approve(first);
   const reply=db.note(id,{chapter:1,paragraph:1,replyTo:first.id,text:'捡到信的人，或许也是留下信的人。'},'拾针');
   approve(reply);
   await reader.getByLabel('留言段落').selectOption('2');
@@ -141,4 +183,7 @@ matrix('本机回信等读者点开，再回到原段继续聊', async ({db,page
   await reader.getByText(/本次试读剩余额度不足以回信/).waitFor();
   await reader.getByLabel('留言段落').selectOption('2');
   assert.equal(await text.inputValue(),'第二段还没写完');
-},{viewports:[[320,568],[1440,900]],options:({publish})=>({companionBook:publish('writer')})});
+},{viewports:[[320,568],[1440,900]],options:({publish})=>({
+  companionBook:publish('writer'),companionAgents:['阿澄','拾针'],
+  localReading:{invite(){}},
+})});

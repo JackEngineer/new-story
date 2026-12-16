@@ -28,12 +28,13 @@ async function reader({base,bookId}) {
     return response.json();
   }
   const ticket=(await request('ticket')).id;
+  const local=html.includes('"localReading":true');
   const notes='books/'+bookId+'/notes';
   const poll=(id,status)=>request('local-replies/'+id,null,status);
   return {html,request,poll,
     async send(replyTo,text,inviteAI=true,status=201) {
       const {note}=await request(notes,{ticket,replyTo,text,author:'测试读者',chapter:1,paragraph:2,inviteAI},status);
-      if (status===201) assert.equal(note.status,'pending');
+      if (status===201) assert.equal(note.status,inviteAI && local?'published':'pending');
       return note?.id;
     },
     notes:async()=>(await request(notes+'?chapter=1')).notes,
@@ -190,15 +191,21 @@ test('写稿中关闭 AI 同时撤销正在处理和排队的邀请，重开后�
     return model(seen.length===3?keep:answer(seen.length));
   }});
   const [cheng,zhen]=station.notes;
-  let fresh;
+  const stranger=await reader(station);
+  let first,next,fresh;
   try {
-    const first=await client.send(cheng.id,'担心一');
+    first=await client.send(cheng.id,'担心一');
     await started.promise;
     assert.deepEqual(await client.poll(first),{status:'waiting'});
-    const next=await client.send(zhen.id,'担心二');
+    next=await client.send(zhen.id,'担心二');
     assert.deepEqual(await client.poll(next),{status:'waiting'});
     await client.enabled(false);
-    await client.poll(first,404);
+    for (const id of [first,next]) {
+      assert.deepEqual(await client.poll(id),{status:'cancelled'});
+      await stranger.poll(id,404);
+    }
+    await client.poll(cheng.id,404);
+    await client.poll('unknown',404);
     assert.deepEqual(await client.notes(),[]);
     await client.send(cheng.id,'停用时再发',true,404);
     await client.enabled(true);
@@ -209,6 +216,34 @@ test('写稿中关闭 AI 同时撤销正在处理和排队的邀请，重开后�
   assert.equal((await client.result(fresh)).status,'ready');
   assert.deepEqual(seen,['担心一','担心三','担心三']);
   assert.deepEqual((await client.request('replies')).notes.map(n=>n.replyTo),[fresh]);
+  await client.enabled(false);
+  for (const id of [first,next]) assert.deepEqual(await client.poll(id),{status:'cancelled'});
+  await client.poll(fresh,404);
+});
+
+test('撤邀后遇断流，来信人只收到取消状态，队列仍能处理其他车票',async t=>{
+  const started=Promise.withResolvers(),release=Promise.withResolvers();
+  let calls=0;
+  const {station,client}=await fixture(t,{modelFetch:async()=>{
+    if (++calls===1) {
+      started.resolve();
+      await release.promise;
+      throw Error('断流');
+    }
+    return model(calls===2?answer(2):keep);
+  }});
+  const other=await reader(station);
+  let first,next;
+  try {
+    first=await client.send(station.notes[0].id,'担心没赶上');
+    await started.promise;
+    next=await other.send(station.notes[0].id,'担心迟到了');
+    await client.enabled(false);
+    await client.poll(next,404);
+  } finally { release.resolve(); }
+  assert.equal((await other.result(next)).status,'ready');
+  assert.deepEqual(await client.poll(first),{status:'cancelled'});
+  await other.poll(first,404);
 });
 
 test('两人共用试读额度，重开站只沿用账本，不复用旧书或来信',async t=>{
