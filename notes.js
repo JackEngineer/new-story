@@ -26,6 +26,28 @@
     node.type = 'button';
     return node;
   };
+  // 共读站独有的阅读偏好，只影响段首图标，章末的讨论入口仍可使用。
+  const marksKey = 'new-story:ticket:' + book.ticket.id + ':paragraph-icons';
+  const markOptions = make('div', '', 'group');
+  markOptions.id = 'paragraphIcons';
+  markOptions.setAttribute('role', 'group');
+  markOptions.setAttribute('aria-label', '段落纸条');
+  markOptions.append(make('span', '段落纸条'));
+  const visible = button('显示'), hidden = button('隐藏');
+  markOptions.append(visible, hidden);
+  prefs.append(markOptions);
+  function showMarks(show) {
+    novel.classList.toggle('hide-note-icons', !show);
+    visible.setAttribute('aria-pressed', show);
+    hidden.setAttribute('aria-pressed', !show);
+  }
+  function saveMarks(show) {
+    showMarks(show);
+    try { localStorage.setItem(marksKey, show ? 'on' : 'off'); } catch {}
+  }
+  visible.onclick = () => saveMarks(true);
+  hidden.onclick = () => saveMarks(false);
+  try { showMarks(localStorage.getItem(marksKey) !== 'off'); } catch { showMarks(true); }
   const field = (label, control) => {
     const node = make('label', '', 'notes-field');
     node.append(make('span', label), control);

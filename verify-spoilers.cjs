@@ -109,6 +109,30 @@ for (const engine of [chromium, webkit]) {
     assert.deepEqual((await profile()).books, before);
   });
 
+  test(engine.name() + ' 隐藏段落图标不改变正文位置，刷新保留选择，章末仍能看讨论', async t => {
+    const {page,id}=await visit(t,engine);
+    await page.goto('/'+id+'.html');
+    const first=page.locator('.text p').first();
+    const y=(await first.boundingBox()).y;
+    const marks=page.locator('.notes-mark:visible');
+    assert.equal(await marks.count(),5);
+    await page.locator('#layout').tap();
+    await page.locator('#paragraphIcons').getByRole('button',{name:'隐藏'}).tap();
+    await page.locator('#close').tap();
+    assert.equal(await marks.count(),0);
+    assert.equal((await first.boundingBox()).y,y);
+    await page.reload();
+    assert.equal(await marks.count(),0);
+    await page.locator('.notes-chapter-end').tap();
+    await loaded(page);
+    await page.locator('#close').tap();
+    await page.keyboard.press('Escape');
+    await page.locator('#layout').tap();
+    await page.locator('#paragraphIcons').getByRole('button',{name:'显示'}).tap();
+    await page.locator('#close').tap();
+    assert.equal(await marks.count(),5);
+  });
+
   test(engine.name() + ' 段落入口不漏后文，章末和书末默认显示全章讨论', async t => {
     const { page, id } = await visit(t, engine);
     await page.goto('/' + id + '.html');

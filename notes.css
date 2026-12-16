@@ -1,4 +1,6 @@
 .text p.notes-paragraph { position: relative }
+#paragraphIcons > span { flex-basis: 5em }
+.hide-note-icons .notes-mark { display: none }
 .notes-mark {
   position: absolute;
   top: 0;
