@@ -123,7 +123,8 @@ function createGallery(books, stories, choose) {
   deck.onpointerup = deck.onpointercancel = deck.onlostpointercapture = release
   deck.addEventListener('wheel',e => {
     if (size === 1 || e.ctrlKey || e.metaKey || drag) return
-    const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY
+    if (!e.shiftKey && Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return
+    const delta = e.deltaX || e.deltaY
     if (Math.abs(delta) < (e.deltaMode ? 1 : 8)) return
     e.preventDefault()
     if (e.timeStamp - lastWheel > 420 || !lastWheel) choose(current + Math.sign(delta))
@@ -211,12 +212,17 @@ function createGallery(books, stories, choose) {
     const start = $('#start'), alt = $('#chapters')
     const mark = item.book?.mark
     const next = item.book && unreadChapter(item.book)
-    $('.kicker').textContent = next ? item.book.author+'　·　有 '+(item.book.count-next+1)+' 章更新' :
-      mark?.chapter && !mark.finished ? item.book.author+'　·　上次读到第 '+mark.chapter+' 章' :
-      item.book ? chapterCount(item.book) :
+    $('.kicker').textContent = item.book ? chapterCount(item.book) :
       '短篇　·　约 ' + Math.max(1,Math.ceil(stories[item.short].text.join('').length / 400)) + ' 分钟'
+    const position = item.book && lastRead(item.book)
+    if (position && (next || !mark.finished)) {
+      const resume = document.createElement('span')
+      resume.className = 'resume'
+      resume.textContent = position
+      $('.kicker').append(resume)
+    }
     start.innerHTML = (item.book ? readLabel(item.book) : '读这篇故事') + icon('right')
-    alt.innerHTML = item.book ? '章节目录' + icon('shelf') : '旅伴纸条' + icon('book')
+    alt.innerHTML = item.book ? icon('shelf') + '章节目录' : '旅伴纸条' + icon('book')
     start.onclick = () => item.book ? openBook(item.book) : read(item.short)
     alt.onclick = () => item.book ? openBook(item.book,true) : read(item.short,true)
     arrange()

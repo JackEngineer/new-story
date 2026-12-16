@@ -23,7 +23,7 @@ function draw(){
   const picking=selecting()
   const narrow=innerWidth<=640 || (picking && stacked())
   h=narrow?450:384
-  w=round(h*innerWidth/innerHeight)
+  w=round(h*canvas.clientWidth/Math.max(1,canvas.clientHeight))
   if(w>1080){h=round(h*1080/w);w=1080}
   canvas.width=glints.width=w
   canvas.height=glints.height=h
@@ -49,9 +49,11 @@ function draw(){
     rect(x-r,y-r,r*2,r*2,light)
   }
   const sea=round(h*(narrow?.745:.635)), rail=round(h*(narrow?(picking?.868:.843):.80))
-  const mx=round(w*(picking?(narrow?.83:.91):(narrow?.718:.758)))
-  const my=round(h*(picking?(narrow?.16:.19):(narrow?.58:.365)))
-  const rad=round(picking?min(w*.076,h*(narrow?.049:.067)):min(w*.112,h*.097))
+  const mx=round(w*(picking?(narrow?.89:.91):(narrow?.718:.758)))
+  const rad=round(picking?min(w*.068,h*(narrow?.041:.067)):min(w*.112,h*.097))
+  const header=document.querySelector('.shell header')
+  const clear=picking && header ? (header.offsetHeight+10)*h/canvas.clientHeight+rad : 0
+  const my=round(max(clear,h*(picking?.19:(narrow?.58:.365))))
   const sky=c.createLinearGradient(0,0,0,sea)
   for(const [pos,col] of [[0,'#061332'],[.32,'#122956'],[.58,'#254a77'],[.76,'#75679a'],[.89,'#e58385'],[1,'#ffc385']])sky.addColorStop(pos,col)
   rect(0,0,w,h,sky)
@@ -422,6 +424,7 @@ function tick(time,dt){
 function point(event){
   if(event.target.closest('button,a,input,textarea,select,dialog,main'))return null
   const bounds=canvas.getBoundingClientRect()
+  if(event.clientY<bounds.top || event.clientY>bounds.bottom)return null
   return {x:(event.clientX-bounds.left)*w/bounds.width,y:(event.clientY-bounds.top)*h/bounds.height}
 }
 document.addEventListener('pointermove',event=>{
@@ -487,10 +490,10 @@ addEventListener('storyturn',()=>{
   }
   if(sparks.length>100)sparks.splice(0,sparks.length-100)
 })
-addEventListener('resize',()=>{
+new ResizeObserver(()=>{
   clearTimeout(resizeTimer)
   resizeTimer=setTimeout(()=>{pointer=null;ripples.length=0;meteors.length=0;draw()},100)
-})
+}).observe(canvas)
 draw()
 window.scenery.animate(tick)
 })()

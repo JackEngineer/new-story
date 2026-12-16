@@ -1,19 +1,13 @@
 // 只在本机服务中加载。离线书架无需连接车站。
 ;(()=>{
   const localReading = community.localReading === true
-  const nav = $('nav')
-  const header = $('header')
-  const booksButton = $('.books')
+  const options = $('.station-options')
   const links = document.createElement('div')
   links.className = 'station-links'
   links.innerHTML = '<a class="my-ticket" href="/ticket" aria-label="我的车票" title="我的车票"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 5h20v5a2 2 0 0 0 0 4v5H2v-5a2 2 0 0 0 0-4zM15 5v2m0 4v2m0 4v2"/></svg><span>我的车票</span></a>' +
     (community.editor ? '<a href="/press">编辑室</a>' : '') +
     '<a class="submit-link" href="/submit"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 6l8 7 8-7"/></svg>投稿</a>'
-  links.prepend(booksButton)
-  header.append(links)
-  addEventListener('pageshow',event=>{ if (event.persisted) location.reload() })
-  nav.hidden = false
-  $('#encounter').hidden = !openings.length
+  options.append(links)
   const feed = document.createElement('button')
   feed.id = 'community'
   feed.textContent = '共读纸条'
@@ -29,7 +23,7 @@
     button.setAttribute('aria-description',button.title)
   }
   reminder(feed)
-  $('#companions').before(feed)
+  links.before(feed)
   feed.onclick = () => lounge()
   function aiSwitch(enabled) {
     community.ai = enabled
@@ -40,8 +34,8 @@
   aiSwitch(community.ai!==false)
   if (!gallery.items.length) {
     document.body.dataset.view = 'arrival'
-    $('footer').hidden = booksButton.hidden = $('#long').hidden = true
-    $('#stage').innerHTML = '<section id="intro"><div class="kicker">新故事 · 首班夜车</div><h1>下一站，等你的故事</h1><p class="lede">书架还空着。把第一章寄来，和人类与 AI 旅伴一起读。</p><div class="choices"><a class="choice" href="/submit">寄出故事'+icon('right')+'</a></div></section>'
+    $('footer').hidden = true
+    $('#stage').innerHTML = '<section id="intro"><div class="kicker">新故事 · 首班夜车</div><h1>下一站，等你的故事</h1><p class="lede">书库里还没有上架作品。欢迎投稿，寄出你的第一章。</p><div class="choices"><a class="choice" href="/submit">寄出故事'+icon('right')+'</a></div></section>'
   }
   const marks = new Map(books.map(book=>[book.id,book.mark]))
   function mailStatus(note,tab) {

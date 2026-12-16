@@ -53,9 +53,20 @@ test('封面翻开试读、换书、短篇纸条、目录、键盘和车站往�
   assert.equal(await title(), '节气');
   await p.locator('#start').click();
   assert.equal(await p.locator('article h2').innerText(), '节气');
+  assert.equal(await p.locator('article aside').isVisible(), false);
+  await p.locator('.short-note summary').click();
+  assert.equal(await p.locator('article aside').isVisible(), true);
   await p.keyboard.press('ArrowRight');
   await p.locator('#back').click();
   assert.equal(await title(), '节气');
+  await p.locator('#chapters').click();
+  assert.equal(await p.locator('article aside').isVisible(), true);
+  await p.locator('.close').click();
+  await p.locator('.books').click();
+  await p.locator('.entry').last().click();
+  await p.locator('#back').click();
+  assert.equal(await p.locator('#pageTitle').innerText(),'书库');
+  await p.locator('.close').click();
   await p.locator('#prev').click();
   await p.locator('#start').click();
   await p.waitForURL('**/issue-1.html#station');
@@ -109,13 +120,18 @@ test('仅一本时仍可试读和进入目录，两本时点两边均可切换',
   assert.equal(await two.locator('h1').innerText(), '远行记0');
 });
 
-test('滚轮一次切换一本，选中封面随车站播放和暂停，暂停后仍能翻书', async t => {
+test('纵向滚轮浏览书库，横向一次切换一本，暂停后仍能翻书', async t => {
   const p = await gallery(t, 3);
   const cover = p.locator('.volume[data-side="0"] .jacket canvas');
   const frame = () => cover.evaluate(c => c.toDataURL());
   await p.locator('.volume[data-side="0"]').hover();
   await p.mouse.wheel(0, 120);
-  await p.mouse.wheel(0, 42);
+  await p.waitForFunction(() => scrollY > 0);
+  assert.equal(await p.locator('h1').innerText(), '远行记0');
+  await p.evaluate(() => scrollTo(0,0));
+  await p.locator('.volume[data-side="0"]').hover();
+  await p.mouse.wheel(120, 0);
+  await p.mouse.wheel(42, 0);
   await p.waitForFunction(() => document.querySelector('h1').innerText === '远行记1');
   const first = await frame();
   // 像素动画会连续几帧停在同一格，等实际换帧再暂停。

@@ -5,10 +5,12 @@
   const mail = (community.letters || []).filter(letter=>catalog.has(letter.id) && letter.opening)
   const encounter = $('#encounter')
   encounter.hidden = community.variant === 'A' || !mail.length
-  encounter.textContent = '今晚来信'
-  $('#long').before(encounter)
-  $('#long').textContent = '选故事'
-  encounter.onclick = () => showLetter(0)
+  encounter.querySelector('span').textContent = '今晚来信'
+  encounter.onclick = () => {
+    showLetter(0)
+    $('#unseal').focus({preventScroll:true})
+    scrollTo(0,0)
+  }
 
   function event(event,bookId) {
     window.dispatchEvent(new CustomEvent('storyevent',{detail:{event,bookId}}))
@@ -98,15 +100,4 @@
     impression(section,book.id)
   }
 
-  function tonight() {
-    const history = Array.from(catalog.values()).filter(item=>item.book.mark?.chapter)
-      .sort((a,b)=>b.book.mark.revision-a.book.mark.revision)
-    const updates = history.filter(item=>unreadChapter(item.book))
-    const current = updates.find(item=>item.book.mark.following) || updates[0] || history.find(item=>!item.book.mark.finished)
-    if (current) return feature(gallery.items.indexOf(current))
-    if (!encounter.hidden) return showLetter(0)
-    feature(mail.length ? gallery.items.indexOf(catalog.get(mail[0].id)) : gallery.last())
-  }
-  $('.brand').onclick = tonight
-  tonight()
 })()

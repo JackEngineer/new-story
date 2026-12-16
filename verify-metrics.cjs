@@ -16,6 +16,8 @@ matrix('拆信与有效阅读，排除自动定位、弹窗、后台和静止页
   const id=publish('writer',{text});
   const p=await page();
   await p.goto('/');
+  assert.equal(totals(db).letter,0);
+  await p.locator('#encounter').click();
   await p.locator('#unseal').click();
   await p.locator('#unseal').click();
   await p.locator('article').first().waitFor();

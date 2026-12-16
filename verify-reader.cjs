@@ -260,6 +260,14 @@ test('书架切换小说和段内场景，更新与回首页都保留续读', as
   books[0].chapters.push('b.md');
   await update();
   await page.reload();
+  assert.match(await page.locator('.kicker').innerText(), /已更新 1 章/);
+  await page.locator('#myShelf').click();
+  const firstBook = page.locator('.shelf .entry').filter({ hasText:'已更新 2 章' });
+  assert.match(await firstBook.innerText(), /上次读到第 1 章/);
+  await firstBook.click();
+  await weather('snow');
+  await page.keyboard.press('Escape');
+  await home.click();
   assert.match(await page.locator('.kicker').innerText(), /2 章/);
   await open();
   await weather('snow');

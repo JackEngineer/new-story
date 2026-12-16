@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0d1830">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
-<title>新故事 · 今晚，读一个你原本不会遇见的故事。</title>
+<title>新故事 · 小说书库</title>
 <style>
 :root{color-scheme:dark;--paper:#fff2d6;--gold:#ffcf89;--edge:clamp(32px,6.3vw,130px);--song:"Songti SC","STSong","Noto Serif CJK SC",serif}
 *{box-sizing:border-box}
@@ -16,16 +16,17 @@ button{cursor:pointer;display:inline-flex;align-items:center;justify-content:cen
 button:active{transform:scale(.97)}
 button:focus-visible,a:focus-visible,textarea:focus-visible{outline:3px solid #ffbf62;outline-offset:4px}
 svg{width:1.3em;height:1.3em;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
-#night,.veil,#glints{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;image-rendering:pixelated}
+#night,.veil,#glints{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;image-rendering:pixelated}
+.platform{position:relative;isolation:isolate}
 .veil{background:linear-gradient(0deg,rgba(3,9,26,.96),transparent 18%,transparent 81%,rgba(2,9,31,.38)),radial-gradient(ellipse 65% 68% at 9% 45%,rgba(6,14,36,.91),rgba(5,14,36,.57) 52%,transparent 94%)}
 .shell{position:relative;display:grid;grid-template-rows:auto 1fr auto;min-height:max(630px,100svh);padding:0 var(--edge)}
 header,footer,.row,.byline{display:flex;align-items:center}
 header,footer{justify-content:space-between}
-header{min-height:clamp(84px,12svh,120px);position:relative}
+header{min-height:84px;position:relative;gap:clamp(26px,5vw,82px);z-index:5}
 .brand{gap:12px;font:bold 27px var(--song);letter-spacing:.13em}
 .brand svg{width:42px;height:42px;color:var(--gold)}
-nav{display:flex;gap:44px;position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap}
-nav button,.books{height:44px;position:relative;font-size:15px;letter-spacing:.11em}
+nav{display:flex;gap:clamp(25px,3vw,50px);white-space:nowrap;margin-right:auto}
+nav button{height:44px;position:relative;font-size:15px;letter-spacing:.08em}
 nav button[aria-pressed=false]{color:#c0cadc}
 nav button[aria-pressed=true]:after{content:"";position:absolute;bottom:0;width:20px;height:2px;border-radius:2px;background:var(--gold)}
 nav button:hover,.books:hover,.guest:hover,.turn:hover{color:var(--gold)}
@@ -71,12 +72,21 @@ dialog::backdrop{background:#051026aa;backdrop-filter:blur(9px)}
 .page{padding:clamp(24px,5vw,60px) clamp(25px,6vw,80px) 54px}
 .page h2{font:bold clamp(30px,4vw,42px)/1.4 var(--song);letter-spacing:.06em;margin:0 0 25px}
 .shelf{display:flex;flex-direction:column;align-items:stretch}
-.entry{justify-content:space-between;border-top:1px solid #70583433;text-align:left;padding:22px 0;gap:20px}
+.shelf-row{display:flex;align-items:center;border-top:1px solid #70583433;gap:12px}
+.entry{flex:1;min-width:0;justify-content:space-between;text-align:left;padding:22px 0;gap:20px}
 .entry:hover{color:#9a4d20}
 .entry b{font:bold 24px/1.6 var(--song);letter-spacing:.05em;display:block}
 .entry small{display:block;font-size:14px;color:#68625a;line-height:1.7}
-.entry em{display:grid;place-content:center;width:48px;height:64px;border-radius:2px;box-shadow:inset 4px 0 #0002,0 2px 5px #0002;flex:none;color:var(--paper);font:18px var(--song)}
-.entry span{flex:1}
+.entry span{flex:1;text-wrap:balance}
+.entry em{font-style:normal;display:block;margin-top:5px;font-size:14px;line-height:1.55;color:#93501c}
+.manage-books{display:inline-flex;align-items:center;gap:6px;margin:-10px 0 18px;font-size:14px;min-height:40px;color:#824118;text-decoration:none}
+.open-directory{flex:none;border:1px solid #9a64475c;padding:0 12px;min-height:44px;border-radius:6px;color:#80441e;font-size:14px}
+.shelf-filters{display:flex;flex-wrap:wrap;gap:2px 22px;margin:-8px 0 10px}
+.shelf-filters button{height:40px;gap:4px;font-size:14px;border-bottom:2px solid transparent;color:#65574b}
+.shelf-filters button[aria-pressed=true]{color:#8c421c;border-color:currentColor}
+.open-directory:hover,.manage-books:hover{color:#963f10;background:#b1702310}
+.short-note summary{font-size:14px;color:#824118;cursor:pointer;min-height:42px;line-height:42px}
+.short-note aside{margin-top:0}
 article p{font:19px/2.05 var(--song);letter-spacing:.065em;margin:20px 0;scroll-margin-top:91px}
 article p[data-annotated]{text-decoration:underline;text-decoration-color:#c27d49b3;text-underline-offset:.38em;text-decoration-thickness:1px}
 aside{background:#efe5d4;padding:21px 24px;border-radius:6px;margin:22px 0;color:#59412d}
@@ -92,7 +102,7 @@ form .row{justify-content:space-between;gap:12px}
 form button{background:#1b3050;color:#fff4d9;padding:12px 18px;border-radius:5px;white-space:nowrap}
 form button:disabled{opacity:.52;cursor:default}
 @media(max-width:810px){
-:root{--edge:5vw}nav{gap:22px}nav button,.books{font-size:14px}
+:root{--edge:5vw}nav{gap:20px}nav button{font-size:14px}
 main{max-width:85vw;margin-left:1vw}h1{font-size:clamp(37px,5.6vw,52px)}.choice{min-height:50px}
 }
 @media(max-width:640px){
@@ -101,9 +111,7 @@ main{max-width:85vw;margin-left:1vw}h1{font-size:clamp(37px,5.6vw,52px)}.choice{
 .shell{min-height:max(548px,100svh)}
 header{min-height:70px;align-items:center}
 .brand{font-size:22px;gap:7px}.brand svg{width:32px;height:32px}
-nav{position:static;transform:none;gap:15px;margin-left:auto;margin-right:18px}
 nav button{font-size:13px;letter-spacing:.03em}
-.books{width:30px}.books span{display:none}.books svg{width:22px;height:22px}
 main{align-self:start;margin:clamp(34px,6.9svh,85px) 0 0;max-width:none}
 .kicker{font-size:12px;gap:10px}.kicker:before{width:22px}
 h1,.note h1{font-size:clamp(24px,8.7vw,46px);line-height:1.48;letter-spacing:.045em;margin:15px 0 12px}
@@ -119,7 +127,7 @@ footer{padding:14px 0 max(22px,env(safe-area-inset-bottom))}
 .bar{padding:11px 18px}.page{padding:26px 22px 34px}dialog{width:100vw;max-height:94svh;border-radius:12px 12px 0 0;margin:auto 0 0}.entry{gap:14px}
 .entry b{font-size:20px}.entry small{font-size:13px}article p{font-size:18px}aside{padding:17px}form small{font-size:12px}
 }
-@media(max-width:360px){.choice{padding:0 11px}.brand{font-size:18px}nav{margin-right:9px;gap:10px}.guest .robot{display:none}.note h1{font-size:23px}}
+@media(max-width:360px){.choice{padding:0 11px}.brand{font-size:18px}.guest .robot{display:none}.note h1{font-size:23px}}
 @media(max-width:640px) and (max-height:740px){
 header{min-height:58px}main{margin-top:3.5svh}
 h1,.note h1{font-size:min(8.6vw,5.25svh);line-height:1.37;margin:8px 0 9px}
@@ -152,33 +160,44 @@ footer[hidden]{display:flex!important;visibility:hidden}
 .full .lede{max-width:30em;overflow-wrap:anywhere}
 .shelf b{overflow-wrap:anywhere}
 @media(max-width:640px){
-.full h1{font-size:9vw}.full .lede{font-size:15px}nav{gap:13px;margin-right:12px}nav button{font-size:13px}
+.full h1{font-size:9vw}.full .lede{font-size:15px}
 .brand{font-size:19px;gap:4px}.brand svg{width:28px}
 }
 @media(max-width:370px){
-nav{gap:9px;margin-right:6px}nav button{font-size:12px}.brand{font-size:16px}.brand svg{width:24px}
+.brand{font-size:16px}.brand svg{width:24px}
 }
 /*GALLERY*/
-.filing{position:absolute;bottom:max(4px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);white-space:nowrap;font:12px/18px sans-serif;color:#a9b5cc;text-decoration:none}
+.filing{display:block;text-align:center;padding-bottom:max(12px,env(safe-area-inset-bottom));font:12px/18px sans-serif;color:#a9b5cc;text-decoration:none}
 .filing:hover{color:var(--paper)}
-body .shell:has(.filing) footer{padding-bottom:max(26px,4.5svh,calc(22px + env(safe-area-inset-bottom)))}
 </style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute;width:0;height:0" aria-hidden="true"><defs>
 <symbol id="book" viewBox="0 0 40 40"><path stroke-width="2" d="M3 11Q13 11 20 20Q27 11 37 11V31Q27 31 20 37Q13 31 3 31Z M20 21V36M8 18Q13 19 16 22M8 24Q13 25 16 28M24 22Q27 19 32 18M24 28Q27 25 32 24"/><path fill="currentColor" stroke="none" d="M20 0C21 6 22 7 28 8C22 9 21 10 20 16C19 10 18 9 12 8C18 7 19 6 20 0Z"/></symbol>
 <symbol id="shelf" viewBox="0 0 24 24"><path d="M3 4h4v16H3zM10 4h3v16h-3zM15 5l3.5-1 4 15-3.5 1z"/></symbol>
+<symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></symbol>
+<symbol id="envelope" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="m3 6 9 7 9-7"/></symbol>
 <symbol id="right" viewBox="0 0 24 24"><path d="M3 12h17m-6-6 6 6-6 6"/></symbol>
 <symbol id="left" viewBox="0 0 24 24"><path d="M21 12H4m6-6-6 6 6 6"/></symbol>
 <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
 <symbol id="bot" viewBox="0 0 24 24"><path d="M11 2h2v2h-2zM12 4h1v3h-1zM5 6h14v2h2v9h-2v2h-3v2H8v-2H5v-2H3V8h2zM0 10h2v5H0zm22 0h2v5h-2z"/><path fill="#1c2541" d="M7 9h10v1h1v6H6v-6h1z"/><path fill="#fff3ce" d="M8 11h2v3H8zM14 11h2v3h-2zM7 7h6v1H7z"/></symbol>
 </defs></svg>
+<div class="platform">
 <canvas id="night" aria-hidden="true"></canvas><canvas id="glints" aria-hidden="true"></canvas><div class="veil"></div>
 <div class="shell">
 <header>
 <button class="brand" aria-label="新故事首页"><!--LOGO-->新故事</button>
-<nav aria-label="找故事"><button id="long" aria-pressed="true">读小说</button><button id="encounter" aria-pressed="true">遇见故事</button><button id="companions" aria-pressed="false">AI 旅伴</button></nav>
-<button class="books" aria-label="全部故事"><svg aria-hidden="true"><use href="#shelf"/></svg><span>全部故事</span></button>
+<nav aria-label="主导航">
+  <button id="long" aria-pressed="true">首页</button>
+  <button class="books" aria-haspopup="dialog">书库</button>
+  <button id="myShelf" aria-haspopup="dialog">我的书架</button>
+  <button id="companions" aria-pressed="false">AI 旅伴</button>
+</nav>
+<div role="search" class="lookup">
+  <svg aria-hidden="true"><use href="#search"/></svg>
+  <input id="searchBooks" type="search" aria-label="搜索书名或作者" placeholder="搜索书名、作者" autocomplete="off" enterkeyhint="search" aria-controls="searchResults">
+  <div id="searchResults" hidden></div>
+</div>
 </header>
 <main id="stage"></main>
 <footer>
@@ -186,12 +205,19 @@ body .shell:has(.filing) footer{padding-bottom:max(26px,4.5svh,calc(22px + env(s
 <div id="route" role="group" aria-label="按书名选书"></div>
 <button class="guest" id="guest"></button>
 </footer>
-<!--FILING-->
 <button id="motion" aria-label="暂停背景"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 9v6m4-6v6"/></svg></button>
 <button data-scene="moon">点亮月旁的星图</button>
 <button data-scene="sky">划过一颗流星</button>
 <button data-scene="lake">轻拨湖水</button>
 <button data-scene="train">让列车出发</button>
+</div>
+</div>
+<div class="library">
+  <div id="browse"></div>
+  <div class="station-options">
+    <button id="encounter" aria-pressed="false"><svg aria-hidden="true"><use href="#envelope"/></svg><span>遇见故事</span></button>
+  </div>
+  <!--FILING-->
 </div>
 <dialog aria-labelledby="pageTitle"><div class="bar"><button id="back"></button><button class="close" aria-label="关闭"><svg aria-hidden="true"><use href="#close"/></svg></button></div><div class="page"></div></dialog>
 <script type="application/json" id="catalog"><!--SHELF--></script>
