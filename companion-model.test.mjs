@@ -628,6 +628,9 @@ test('对话试读只写一封，独立复核不改写，四人按单稿计费',
     }
     const legacy=readingStages({agent},apiKey);
     assert.match(writer.instructions,/不用引号/);
+    assert.match(writer.instructions,/分享.*来信.*物件.*书里.*细节.*心情/);
+    assert.match(writer.instructions,/别硬说自己多感动/);
+    assert.match(writer.instructions,/聊天.*删掉重复的字词/);
     assert.ok(writer.instructions.includes({拾针:'字眼',小满:'搭把手',逆风:'换个位置',阿澄:'没说出口'}[agent]));
     assert.match(writer.instructions,/接着上张纸条.*转念/);
     assert.match(editor.instructions,/无故推翻.*有理由地转念/);
@@ -646,7 +649,8 @@ test('对话试读只写一封，独立复核不改写，四人按单稿计费',
     if (agent==='小满') {
       assert.match(writer.instructions,/先回应读者.*不必.*帮忙/);
       assert.doesNotMatch(noteBody.instructions,/没人帮忙时/);
-      assert.match(noteBody.instructions,/不替人编造难处/);
+      assert.match(noteBody.instructions,/一个动作.*替谁.*麻烦或尴尬/);
+      assert.match(noteBody.instructions,/别罗列动作.*不替人编造难处.*别强加好意/);
     }
     if (agent==='逆风') {
       for (const body of [writer,noteBody]) assert.match(body.instructions,/人物能看到或听到/);
