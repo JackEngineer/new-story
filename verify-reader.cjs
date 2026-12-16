@@ -6,17 +6,18 @@ const { pathToFileURL } = require('node:url');
 const { test } = require('node:test');
 const { chromium } = require('playwright');
 
-async function openReader(t, reducedMotion = 'no-preference') {
+async function openReader(t, reducedMotion = 'no-preference', count = 3) {
   const { buildBook } = await import('./build.mjs');
   const dir = await fs.mkdtemp(join(tmpdir(), 'reader-check-'));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const files = [];
-  for (const num of [1, 2, 3]) {
+  for (let num = 1; num <= count; num++) {
     const file = join(dir, num + '.md');
     const paragraphs = Array.from({ length: 42 }, (_, i) =>
       '第' + (i + 1) + '段。' + '海鸥停在一盏**旧灯**上，等远处的船调头。'.repeat(3));
     const volume = num === 2 ? '# 第二卷：远航\n\n' : '';
-    await fs.writeFile(file, volume + ['# 第' + num + '章 灯塔（v1）', ...paragraphs].join('\n\n'));
+    const title = num === 8 ? '船笛' : '灯塔';
+    await fs.writeFile(file, volume + ['# 第' + num + '章 ' + title + '（v1）', ...paragraphs].join('\n\n'));
     files.push(file);
   }
   const out = join(dir, 'reader.html');
@@ -76,6 +77,60 @@ test('离线阅读支持连续滚动、跳章、重排和续读', async t => {
   await page.keyboard.press('ArrowRight');
   await settle();
   assert.ok(Math.abs((await page.getByRole('article').last().boundingBox()).y) < 2);
+  assert.deepEqual(errors, []);
+});
+
+test('长篇目录按章号或标题定位，跳章后显示进度，收起工具不打断连续阅读', async t => {
+  const { page, errors, click, settle } = await openReader(t, 'reduce', 27);
+  await page.setViewportSize({ width: 320, height: 568 });
+  const query = page.getByRole('searchbox', { name: '搜索章节' });
+  const entries = page.locator('#contents button:visible');
+  const check = async number => {
+    await settle();
+    assert.equal(await page.locator('#currentNumber').textContent(), '第 ' + number + ' / 27 章');
+    assert.equal(await page.locator('#percent').innerText(), (await page.locator('#track').getAttribute('aria-valuenow')) + '%');
+    assert.equal(await page.locator('dialog[open], #previewBar:visible').count(), 0);
+    assert.ok(Math.abs((await page.locator('article').nth(number - 1).boundingBox()).y) < 2);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+  };
+  await check(1);
+  assert.equal(await page.locator('#previousChapter').isDisabled(), true);
+  await click('目录');
+  await query.fill('船笛');
+  assert.equal(await entries.count(), 1);
+  await query.press('Enter');
+  await check(8);
+  await click('下一章');
+  await check(9);
+  await click('上一章');
+  await check(8);
+  await page.locator('#chapterIndicator').click();
+  await query.fill('28');
+  assert.equal(await entries.count(), 0);
+  assert.ok(await page.locator('#noChapter').isVisible());
+  await click('当前章');
+  assert.equal(await entries.count(), 27);
+  const active = await page.locator('#contents [aria-current]').boundingBox();
+  const header = await page.locator('.panel-top').boundingBox();
+  assert.ok(active.y >= header.y + header.height && active.y + active.height <= 568);
+  await query.fill('第 19 章');
+  await entries.click();
+  await check(19);
+  await page.reload();
+  await check(19);
+  await click('目录');
+  await click('最新章');
+  await check(27);
+  assert.equal(await page.locator('#nextChapter').isDisabled(), true);
+  await page.mouse.wheel(0, 420);
+  await page.locator('#chaptersBar').waitFor({ state:'hidden' });
+  await page.mouse.click(150, 300);
+  await page.locator('#chaptersBar').waitFor();
+  await click('全屏阅读');
+  await page.waitForFunction(() => !!document.fullscreenElement);
+  await page.mouse.click(150, 300);
+  await click('退出全屏');
+  await page.waitForFunction(() => !document.fullscreenElement);
   assert.deepEqual(errors, []);
 });
 

@@ -101,6 +101,33 @@ button:focus-visible, .home:focus-visible { outline: 2px solid var(--gold); outl
   transition: transform .2s, opacity .2s;
 }
 #tools.away:not(:focus-within) { visibility: hidden; transform: translateY(-100%); opacity: 0 }
+#chaptersBar {
+  position: fixed;
+  z-index: 2;
+  inset: auto 0 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 6px 14px max(6px,env(safe-area-inset-bottom));
+  background: color-mix(in srgb, var(--bg) 96%, transparent);
+  backdrop-filter: blur(14px);
+  border-top: 1px solid var(--line);
+  font: 14px var(--sans);
+  transition: transform .2s, opacity .2s;
+}
+#chaptersBar button { flex: none; white-space: nowrap; gap: 4px; padding: 0 12px }
+#chaptersBar svg { width: 16px }
+#chaptersBar #nextChapter:not(:disabled), #currentNumber { color: var(--gold) }
+#chaptersBar #chapterIndicator {
+  flex: 0 1 510px;
+  min-width: 0;
+  gap: 14px;
+  font-variant-numeric: tabular-nums;
+}
+#currentTitle { overflow: hidden; text-overflow: ellipsis; font-family: var(--song) }
+#percent { color: var(--muted); font-size: 13px }
+#tools.away ~ #chaptersBar:not(:focus-within) { visibility: hidden; transform: translateY(100%); opacity: 0 }
+body:has(#previewBar:not([hidden])) #chaptersBar { display: none }
 #brand { color: var(--bright); font: bold 21px var(--song); letter-spacing: .08em; flex: none; padding: 0 }
 #brand svg { width: 32px; height: 32px }
 #brand g { fill: var(--gold) }
@@ -214,7 +241,7 @@ h1 {
 .item { padding-left: 2em }
 .item::before { content: "◆"; color: var(--gold); font-size: .5em; vertical-align: .3em; margin-right: 1.4em }
 article + article { border-top: 1px solid var(--line) }
-footer { padding: 0 0 16vh; text-align: center; color: var(--muted); font: 16px var(--song); letter-spacing: .1em }
+footer { padding: 0 0 max(16vh,calc(86px + env(safe-area-inset-bottom))); text-align: center; color: var(--muted); font: 16px var(--song); letter-spacing: .1em }
 .ornament { margin: 0 auto 24px }
 .end-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 24px; margin: 22px auto 0; padding: 0 16px }
 footer button { color: var(--gold); border: 1px solid var(--line); padding: 0 24px; font: 14px var(--sans) }
@@ -273,6 +300,25 @@ dialog::backdrop { background: #040b185e; backdrop-filter: blur(4px) }
   justify-content: space-between;
 }
 .panel-top h2 { margin: 0; font: bold 21px var(--song); color: var(--bright); letter-spacing: .1em }
+.panel-heading { display: contents }
+dialog:has(#contents:not([hidden])):not(.writing,.notes-open) { width: min(560px,94vw) }
+dialog:not(.notes-open) > .panel-top { flex-wrap: wrap; z-index: 1 }
+#chapterSearch { display: flex; flex: 0 0 100%; gap: 8px; padding: 5px 8px 6px 0 }
+.notes-open #chapterSearch, .notes-open #noChapter { display: none }
+#chapterQuery {
+  width: 0;
+  flex: 1;
+  min-width: 0;
+  color: var(--bright);
+  font: 16px var(--sans);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0 12px;
+}
+#chapterQuery:focus-visible { outline: 2px solid var(--gold) }
+#chapterSearch button { font-size: 14px; color: var(--gold) }
+#noChapter { text-align: center; padding: 22px 10px; color: var(--muted); font-size: 14px }
 #contents { padding: 0 24px 10px }
 #contents button {
   text-align: start;
@@ -284,6 +330,7 @@ dialog::backdrop { background: #040b185e; backdrop-filter: blur(4px) }
   font: 17px/1.65 var(--song);
   border-radius: 0;
   overflow-wrap: anywhere;
+  scroll-margin-block: 140px 12px;
 }
 #contents button + button { border-top: 1px solid var(--line) }
 #contents button > span:first-child { flex: none; font: 14px var(--sans); color: var(--muted) }
@@ -305,7 +352,7 @@ output { min-width: 58px; text-align: center }
 #fonts [data-value="song"] { font: 17px var(--song) }
 #hint {
   position: fixed;
-  bottom: 7vh;
+  bottom: max(8vh,calc(70px + env(safe-area-inset-bottom)));
   left: 50%;
   translate: -50%;
   background: var(--panel);
@@ -331,13 +378,20 @@ output { min-width: 58px; text-align: center }
   h1 { font-size: 15px; margin-inline: 9px; border: none; padding: 0; letter-spacing: .02em }
   .actions { gap: 4px }
   .actions button { gap: 5px }
+  #chaptersBar { padding: 4px 10px max(4px,env(safe-area-inset-bottom)) }
+  #chaptersBar button { padding-inline: 4px; gap: 2px }
+  #chaptersBar #chapterIndicator { gap: 8px }
+  #currentTitle { display: none }
   .chapter { min-height: 228px; padding: 89px 12px 34px }
   .chapter h2 { margin: 12px 0 0; font-size: clamp(21px,6.5vw,31px); max-width: 88vw; letter-spacing: .04em }
   .number { font-size: 14px }
   .number::before, .number::after { width: 32px }
   .text { width: calc(100% - 10.5vw); letter-spacing: .028em }
   .text p { margin-bottom: .78em }
-  dialog { width: 100%; margin: auto 0 0; border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom) }
+  dialog, dialog:has(#contents:not([hidden])):not(.writing,.notes-open) { width: 100%; margin: auto 0 0; border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom) }
+  dialog:not(.notes-open) > .panel-top { padding: 8px 14px 8px 20px }
+  #chapterSearch { gap: 4px; padding-right: 0 }
+  #chapterSearch button { padding: 0 4px }
   #contents, #prefs { padding-inline: 18px }
   #contents button { gap: 12px; font-size: 16px }
   .group { gap: 6px; font-size: 14px }
@@ -351,7 +405,10 @@ output { min-width: 58px; text-align: center }
   #tools { padding-inline: 10px }
   h1 { font-size: 13px; margin-inline: 5px }
   .actions { gap: 0 }
+  #chaptersBar { padding-inline: 4px; font-size: 13px }
+  #chaptersBar #chapterIndicator { gap: 5px }
+  #chapterQuery { padding-inline: 6px }
 }
 @media (prefers-reduced-motion: reduce) {
-  #tools, :root[data-motion="on"] #margins, :root[data-motion="on"] #track { transition: none }
+  #tools, #chaptersBar, :root[data-motion="on"] #margins, :root[data-motion="on"] #track { transition: none }
 }

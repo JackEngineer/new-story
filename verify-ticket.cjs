@@ -276,7 +276,7 @@ test('故事来信只选已上架首章，先读一句再揭晓，窄屏、键�
 });
 
 for (const engine of [chromium, webkit]) {
-  test(engine.name() + ' 纸条、原文与章节预览独立于车票和续读位置', async t => {
+  test(engine.name() + ' 目录直接选章续读，纸条与原文预览不改变书签', async t => {
     const { db, page } = await visit(t, engine);
     const p = await page(390);
     const { id } = db.submit('samples', sample);
@@ -298,10 +298,15 @@ for (const engine of [chromium, webkit]) {
     assert.deepEqual((await profile(p)).books, []);
 
     await p.goto(path + '#station-toc');
+    await p.locator('#contents').waitFor();
+    await p.waitForTimeout(550);
+    assert.deepEqual(writes, [], '只翻阅目录不新建书签');
     await p.locator('#contents button').last().click();
-    await p.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    assert.equal(await p.evaluate(() => readingState.preview), false);
+    await marked(p, 0, 2);
+    assert.deepEqual(writes, [2], '选择目录即保存指定章节');
     await p.goto('/ticket');
-    assert.deepEqual(writes, [], '从目录预览也不能写入进度');
+    assert.equal((await profile(p)).books[0].chapter, 2);
 
     publish();
     await p.goto(path + '#station');
@@ -330,9 +335,17 @@ for (const engine of [chromium, webkit]) {
     await p.keyboard.press('Escape');
     await p.locator('#toc').click();
     await p.locator('#contents button').nth(1).click();
-    await p.getByRole('button', { name: '从这里读' }).click();
+    assert.equal(await p.locator('#previewBar').isVisible(), false);
     await marked(p, 0, 3);
     assert.equal((await profile(p)).books[0].chapter, 2);
+    await p.goto(path + '#quote-1-3');
+    await p.locator('#previewBar').waitFor();
+    await p.locator('#toc').click();
+    await p.locator('#contents button').last().click();
+    assert.equal(await p.locator('#previewBar').isVisible(), false);
+    await p.locator('a.home').first().click();
+    await p.waitForURL('**/index.html');
+    assert.equal((await profile(p)).books[0].chapter, 3);
     await visible(p);
   });
 

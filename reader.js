@@ -5,6 +5,12 @@ const tools = get('#tools');
 const menu = get('dialog');
 const contents = get('#contents');
 const progress = get('#track');
+const chaptersBar = get('#chaptersBar');
+const previousChapter = get('#previousChapter');
+const nextChapter = get('#nextChapter');
+const chapterQuery = get('#chapterQuery');
+const chapterIndicator = get('#chapterIndicator');
+const percent = get('#percent');
 
 history.scrollRestoration = 'manual';
 document.title = book.title + ' · 新故事';
@@ -38,7 +44,7 @@ const articles = book.chapters.map((chapter, index) => {
     label.append(element('small', chapter.volume, 'volume'), chapter.title);
     entry.append(label);
   } else entry.append(chapter.title);
-  entry.onclick = () => jump(index, !!ticket);
+  entry.onclick = () => jump(index);
   contents.append(entry);
 
   const article = element('article');
@@ -61,6 +67,7 @@ const articles = book.chapters.map((chapter, index) => {
   return article;
 });
 const blocksByChapter = articles.map(article => [article.firstChild, ...article.lastChild.children]);
+chaptersBar.hidden = articles.length < 2;
 const setWeather = mountLandscape(articles, book);
 
 const defaults = { theme: 'night', font: 'song', spacing: 'normal', size: innerWidth < 600 ? 18 : 20 };
@@ -157,6 +164,7 @@ if (ticket && storage) {
 const initialMark = !ticket ? saved : pending ?? (Number.isInteger(stationMark?.chapter) && stationMark.chapter > 0 && stationMark.chapter <= articles.length
   ? { ...stationMark, chapter: stationMark.chapter - 1 } : null);
 let recordedMark = initialMark;
+let browsingDirectory = location.hash === '#station-toc';
 const previewBar = get('#previewBar');
 const finishBook = get('#finishBook');
 const caughtUp = () => !!recordedMark?.finished && recordedMark.seenCount === articles.length;
@@ -323,9 +331,10 @@ function change(property, value) {
 }
 
 function remember() {
-  if (!storage) return;
+  if (!storage || browsingDirectory) return;
   try {
-    storage.setItem(key, JSON.stringify(ticket ? prefs : { ...prefs, ...position() }));
+    if (!ticket && previewBar.hidden) recordedMark = { ...position(), updatedAt: Date.now() };
+    storage.setItem(key, JSON.stringify(ticket ? prefs : { ...prefs, ...recordedMark }));
   } catch {
     storage = null;
     hint('浏览器无法保存进度，本次仍可阅读');
@@ -335,18 +344,30 @@ function remember() {
 let lastY = 0;
 let saveTimer;
 let readingMark;
+let displayedChapter = -1;
 function update() {
   readingMark = position();
   const max = root.scrollHeight - innerHeight;
   const ratio = max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : ticket && !caughtUp() ? 0 : 1;
   progress.style.transform = 'scaleX(' + ratio + ')';
-  progress.setAttribute('aria-valuenow', Math.round(ratio * 100));
+  const value = ratio >= 1 ? 100 : Math.min(99, Math.round(ratio * 100));
+  if (percent.textContent !== value + '%') {
+    progress.setAttribute('aria-valuenow', value);
+    percent.textContent = value + '%';
+  }
   const chapter = currentChapter();
   const readingLine = scrollY + innerHeight * .4;
   setWeather(chapter, scrollY >= max - 1 ? scrollY + innerHeight : readingLine);
-  for (let i = 0; i < contents.children.length; i++) {
-    if (i === chapter) contents.children[i].setAttribute('aria-current', 'location');
-    else contents.children[i].removeAttribute('aria-current');
+  if (displayedChapter !== chapter) {
+    contents.children[displayedChapter]?.removeAttribute('aria-current');
+    contents.children[chapter].setAttribute('aria-current', 'location');
+    displayedChapter = chapter;
+    previousChapter.disabled = chapter === 0;
+    nextChapter.disabled = chapter === articles.length - 1;
+    const label = '第 ' + (chapter + 1) + ' / ' + articles.length + ' 章';
+    get('#currentNumber').textContent = label;
+    get('#currentTitle').textContent = book.chapters[chapter].title;
+    chapterIndicator.setAttribute('aria-label', label + '，打开章节目录');
   }
   if (!menu.open && Math.abs(scrollY - lastY) > 12) {
     showTools(scrollY < lastY || scrollY < 60 || scrollY >= max - 1);
@@ -357,11 +378,11 @@ function update() {
 }
 
 function showTools(visible) {
-  if (!visible && tools.contains(document.activeElement)) document.activeElement.blur();
+  if (!visible && (tools.contains(document.activeElement) || chaptersBar.contains(document.activeElement))) document.activeElement.blur();
   tools.classList.toggle('away', !visible);
 }
 
-// 目录、纸条与分享只改变视野。显式选择「从这里读」后才更换书签。
+// 纸条和分享只改变视野。主动选章或选择「从这里读」才更换书签。
 window.readerPreview = (node, block = 'center') => {
   const chapter = articles.indexOf(node.closest('article'));
   if (chapter < 0) return;
@@ -391,10 +412,17 @@ function endPreview(here) {
 get('#readHere').onclick = () => endPreview(true);
 get('#backToMark').onclick = () => endPreview(false);
 
-function jump(index, preview = !previewBar.hidden) {
+function jump(index) {
   if (!articles[index]) return;
+  browsingDirectory = false;
   menu.close();
-  if (preview) return window.readerPreview(articles[index], 'start');
+  if (!previewBar.hidden || linkedChapter() >= 0) {
+    get('[data-previewed]')?.removeAttribute('data-previewed');
+    previewBar.hidden = true;
+    history.replaceState(null, '', '#station');
+  }
+  recordedMark = null;
+  renderEnd();
   restore({ chapter: index, block: 0, fraction: 0 });
   showTools(true);
   update();
@@ -402,19 +430,48 @@ function jump(index, preview = !previewBar.hidden) {
   queueProgress();
 }
 
+function filterChapters() {
+  const query = chapterQuery.value.trim().toLowerCase();
+  const number = /^第?\s*(\d+)\s*章?$/.exec(query);
+  let matches = 0;
+  for (const [i, entry] of Array.from(contents.children).entries()) {
+    entry.hidden = number ? i + 1 !== Number(number[1]) : !entry.textContent.toLowerCase().includes(query);
+    if (!entry.hidden) matches++;
+  }
+  get('#noChapter').hidden = matches > 0;
+  menu.scrollTop = 0;
+}
+function locateChapter() {
+  chapterQuery.value = '';
+  filterChapters();
+  get('#contents [aria-current]')?.scrollIntoView({ block: 'center' });
+}
+chapterQuery.oninput = filterChapters;
+chapterQuery.onkeydown = event => {
+  if (event.isComposing || event.key !== 'Enter') return;
+  event.preventDefault();
+  contents.querySelector('button:not([hidden])')?.click();
+};
+get('#locateChapter').onclick = locateChapter;
+get('#latestChapter').onclick = () => jump(articles.length - 1);
+previousChapter.onclick = () => jump(currentChapter() - 1);
+nextChapter.onclick = () => jump(currentChapter() + 1);
+
 function panel(toc) {
   showTools(true);
-  get('#panelName').textContent = toc ? '目录' : '排版';
+  get('#panelName').textContent = toc ? '目录 · ' + articles.length + ' 章' : '阅读设置';
   contents.hidden = !toc;
+  get('#chapterSearch').hidden = !toc || articles.length < 6;
+  get('#noChapter').hidden = true;
   get('#prefs').hidden = toc;
   menu.showModal();
-  if (toc) get('#contents [aria-current]')?.scrollIntoView({ block: 'nearest' });
+  if (toc) locateChapter();
+  else menu.scrollTop = 0;
 }
 
-get('#toc').onclick = get('#lastToc').onclick = () => panel(true);
+chapterIndicator.onclick = get('#toc').onclick = get('#lastToc').onclick = () => panel(true);
 get('#brand').onclick = () => panel(true);
-const fromDirectory = location.hash === '#station-toc';
-if (book.id || location.hash === '#station' || fromDirectory) {
+if (book.id || location.hash === '#station' || browsingDirectory) {
   get('#brand').hidden = true;
   for (const link of document.querySelectorAll('.home')) {
     link.hidden = false;
@@ -423,10 +480,31 @@ if (book.id || location.hash === '#station' || fromDirectory) {
 }
 get('#layout').onclick = () => panel(false);
 get('#close').onclick = () => menu.close();
-get('#focus').onclick = () => {
+const fullscreen = get('#focus');
+function fullscreenLabel() {
+  const label = document.fullscreenElement ? '退出全屏' : document.fullscreenEnabled ? '全屏阅读' : '隐藏工具栏';
+  fullscreen.title = label;
+  fullscreen.setAttribute('aria-label', label);
+}
+fullscreenLabel();
+document.addEventListener('fullscreenchange', () => {
+  fullscreenLabel();
+  showTools(!document.fullscreenElement);
+});
+fullscreen.onclick = async () => {
+  if (document.fullscreenElement) return document.exitFullscreen().catch(() => hint('请用系统按键退出全屏'));
+  if (document.fullscreenEnabled) {
+    try { await root.requestFullscreen(); return; } catch {}
+  }
   showTools(false);
   hint('轻点正文，唤回工具栏');
 };
+menu.addEventListener('close', () => {
+  if (!browsingDirectory) return;
+  browsingDirectory = false;
+  if (!initialMark) queueProgress();
+  remember();
+});
 get('#smaller').onclick = () => change('size', prefs.size - 1);
 get('#larger').onclick = () => change('size', prefs.size + 1);
 menu.addEventListener('click', event => {
@@ -463,8 +541,7 @@ applyPreferences();
 const linked = linkedChapter();
 const viaNote = /^#note-/.test(location.hash);
 const viaQuote = /^#quote-/.test(location.hash);
-const openAtChapter = linked >= 0 && (!ticket || (initialMark?.finished &&
-  (linked === initialMark.seenCount || (linked === 0 && initialMark.seenCount === articles.length))));
+const openAtChapter = linked >= 0;
 if (openAtChapter) {
   history.replaceState(null, '', '#station');
   recordedMark = null;
@@ -473,18 +550,17 @@ renderEnd();
 // 章节末尾的讨论入口由同一脚本中的共读模块添加，等它排版后再恢复位置。
 queueMicrotask(() => {
   if (viaQuote) previewQuote();
-  if (linked >= 0 && !openAtChapter) window.readerPreview(articles[linked], 'start');
   if (!previewBar.hidden || viaNote || viaQuote) return;
   restore(openAtChapter ? { chapter: linked, block: 0, fraction: 0 } : initialMark);
   observedY = scrollY;
   update();
-  if (ticket && !fromDirectory && (openAtChapter || !initialMark)) queueProgress();
-  else if (pending && !fromDirectory) {
+  if (ticket && !browsingDirectory && (openAtChapter || !initialMark)) queueProgress();
+  else if (pending && !browsingDirectory) {
     dirtyProgress = true;
     flushProgress();
   }
   if (readingMark.block > 0) showTools(false);
-  if (fromDirectory) {
+  if (browsingDirectory) {
     history.replaceState(null, '', '#station');
     panel(true);
   }
@@ -502,7 +578,7 @@ addEventListener('scroll', () => {
 }, { passive: true });
 addEventListener('hashchange', () => {
   const index = linkedChapter();
-  if (index >= 0) jump(index, !!ticket);
+  if (index >= 0) jump(index);
   previewQuote();
 });
 addEventListener('pagehide', leaveReader);
