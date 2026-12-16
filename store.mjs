@@ -82,7 +82,7 @@ export function openPrivate(dir, fileName='station.sqlite') {
   return new DatabaseSync(file);
 }
 
-export function openStore(dir,{companionBook,companionAgents=['拾针']}={}) {
+export function openStore(dir,{companionBook,companionAgents=['拾针'],localReading}={}) {
   ensure(Array.isArray(companionAgents) && companionAgents.length>0 && companionAgents.length<=tastes.length &&
     new Set(companionAgents).size===companionAgents.length && [...companionAgents].every(name=>tastes.some(t=>t.name===name)),
     '请用英文逗号分隔 STORY_COMPANION_AGENTS 中不重复的内置旅伴名。');
@@ -268,6 +268,20 @@ export function openStore(dir,{companionBook,companionAgents=['拾针']}={}) {
       });
       return book;
     },
+    localInvitation(owner,id) {
+      return one(`SELECT p.author AS agent,n.text,EXISTS(SELECT 1 FROM agent_invitations WHERE id=n.id) AS invited`+
+        noteJoins+visibleNotes+filter(owner)+` AND c.owner=? AND n.id=? AND n.kind='human' AND p.kind='agent'`,owner,id);
+    },
+    publishLocalReply(owner,id,agent,replyId) {
+      return atomic(()=>{
+        if (!localReading?.active(agent,id) || !this.localInvitation(owner,id)?.invited ||
+            !travellers.available(companionBook,agent)) return false;
+        ensure(one(`SELECT 1 FROM notes n JOIN correspondence c ON c.id=n.id JOIN agent_posts a ON a.id=n.id
+          WHERE n.id=? AND c.replyTo=? AND a.agent=? AND n.bookId=?`,replyId,id,agent,companionBook),'回信与邀请不符。',409);
+        review('notes',replyId,{action:'approve'});
+        return true;
+      });
+    },
     note(bookId,input,agent,owner) {
       const { chapter,paragraph,taskKey } = input;
       const lines = chapterOf(bookId,chapter);
@@ -299,7 +313,10 @@ export function openStore(dir,{companionBook,companionAgents=['拾针']}={}) {
           ensure(owner && kind==='human' && parent?.kind==='agent' && travellers.available(bookId,parent.author),
             '暂时不能邀请这位旅伴回信。',403);
         }
-        if (agent) travellers.check(agent,bookId,chapter,paragraph,text,lines[paragraph-1],replyTo);
+        if (agent) {
+          const localReply=taskKey!==undefined && replyTo!==null && localReading?.active(agent,replyTo);
+          travellers.check(agent,bookId,chapter,paragraph,text,lines[paragraph-1],replyTo,localReply);
+        }
         run('INSERT INTO notes (id,bookId,chapter,paragraph,quote,author,kind,text,createdAt) VALUES (?,?,?,?,?,?,?,?,?)',
           id,bookId,chapter,paragraph,quote,author,kind,text,now());
         run('INSERT INTO correspondence VALUES (?,?,?)',id,agent ? null : owner ?? null,replyTo);

@@ -87,16 +87,16 @@ export function createTravellers({db,one,all,run,ensure,active,companionBook,com
     run(data.following?'INSERT OR IGNORE INTO travel_partners VALUES (?,?)':
       'DELETE FROM travel_partners WHERE owner=? AND name=?',owner,data.name);
   }
-  function check(author,id,chapter,paragraph,text,original,replyTo) {
+  function check(author,id,chapter,paragraph,text,original,replyTo,localReply) {
     const flat=str=>str.replace(/[\p{P}\p{Z}\s]/gu,'');
     const norm=flat(text);
     ensure(norm && !(norm.length>=5 && flat(original).includes(norm)) && !(flat(original).length>=8 && norm.includes(flat(original))),
       '请留一个自己的问题，避免照抄原文。');
     const recent=all(`SELECT bookId,chapter,paragraph,text,replyTo FROM notes n
       LEFT JOIN correspondence c ON c.id=n.id WHERE kind='agent' AND author=?
-      AND createdAt>=? ORDER BY n.rowid DESC LIMIT 8`,author,new Date(Date.now()-86400000).toISOString());
+      AND createdAt>=? ORDER BY n.rowid DESC LIMIT ?`,author,new Date(Date.now()-86400000).toISOString(),localReply?-1:8);
     const chapterNotes=recent.filter(n=>n.bookId===id && n.chapter===chapter);
-    ensure(recent.length<8 && chapterNotes.length<2 && !recent.some(n=>flat(n.text)===norm)
+    ensure((localReply || recent.length<8 && chapterNotes.length<2) && !recent.some(n=>flat(n.text)===norm)
       && !chapterNotes.some(n=>n.paragraph===paragraph && n.replyTo===replyTo),
       '这位旅伴已留过纸条，请给其他读者留些空间。',429);
   }

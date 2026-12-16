@@ -75,11 +75,12 @@ function setCookie(res,name,value,seconds,secure) {
   res.setHeader('Set-Cookie',name+'='+value+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+seconds+(secure ? '; Secure' : ''));
 }
 
-export async function createStation({dir=defaultData,shelf,origin,icp,companionBook,companionAgents,
+export async function createStation({dir=defaultData,shelf,origin,icp,companionBook,companionAgents,localReading,
   clock=()=>new Date(),experiment='B',readingRule={normal:60000,short:12000}}={}) {
   if (!['A','B','ab'].includes(experiment)) throw new Problem(400,'请检查 STORY_EXPERIMENT。');
   if (![readingRule?.normal,readingRule?.short].every(n=>Number.isSafeInteger(n)&&n>0)) throw new Problem(400,'请检查阅读时长。');
   const group=owner=>experiment==='ab'?(parseInt(owner[0],16)<8?'A':'B'):experiment;
+  if (localReading && (origin!==undefined || shelf!==undefined || !companionBook)) throw new Problem(400,'本地试读仅限独立样书。');
   const publicOrigin = stationOrigin(origin,shelf);
   if (icp!==undefined && (typeof icp!=='string' || !/^[\u4e00-\u9fff]ICP备\d{6,12}号(?:-\d+)?$/.test(icp))) {
     throw new Problem(400,'请检查 STORY_ICP 备案号。');
@@ -93,7 +94,7 @@ export async function createStation({dir=defaultData,shelf,origin,icp,companionB
   const measure=await asset('measure.js');
   const liveReader = {...assets, reader:assets.reader+'\n'+notes+'\n'+measure,style:assets.style+'\n'+style};
   const withCovers = page => page.replace('/*COVERS*/',()=>covers);
-  const db = openStore(dir,{companionBook,companionAgents});
+  const db = openStore(dir,{companionBook,companionAgents,localReading});
   const server = createServer({requestTimeout:30000,headersTimeout:10000},async (req,res)=>{
     const send = (code,mime,data) => {
       res.writeHead(code,{
@@ -107,6 +108,7 @@ export async function createStation({dir=defaultData,shelf,origin,icp,companionB
     const html = data => send(200,'text/html',data);
     const json = (data,status=200) => send(status,'application/json',JSON.stringify(data));
     try {
+      if (localReading && (req.socket.localAddress!==host || req.socket.remoteAddress!==host)) throw notFound();
       const today = stationDay(clock());
       const port = server.address().port;
       const origin = publicOrigin || 'http://' + host + ':' + port;
@@ -185,6 +187,12 @@ export async function createStation({dir=defaultData,shelf,origin,icp,companionB
         if (path==='/api/mine') return json({submissions:db.mine(writer()),ticket:identity.id});
         if (path==='/agent.json') return json(guide);
         if (path==='/api/books') return json({books:db.catalog()});
+        const localReply=localReading && /^\/api\/local-replies\/([a-z0-9-]+)$/.exec(path);
+        if (localReply) {
+          const result=raw && localReading.result(db,writer(),localReply[1]);
+          if (!result) throw notFound();
+          return json(result);
+        }
         if (path==='/api/notes/mine') return json({notes:db.written(writer())});
         if (path==='/api/notes/received') return json({notes:db.received(writer())});
         const viewer = () => raw && !agent ? writer():undefined;
@@ -198,7 +206,9 @@ export async function createStation({dir=defaultData,shelf,origin,icp,companionB
         if (path==='/api/replies') return json({notes:db.replies(agent ? null : writer(),agent)});
         if (path==='/api/agent/tasks') {
           if (!agent) throw new Problem(401,'请使用旅伴通行证。');
-          return json(db.agentTasks(agent));
+          const tasks=db.agentTasks(agent);
+          if (localReading) tasks.notes=tasks.notes.filter(n=>localReading.active(agent,n.id));
+          return json(tasks);
         }
         if (resource) {
           if (resource[2]) return json({notes:db.notes(resource[1],Number(searchParams.get('chapter')),viewer(),agent)});
@@ -213,6 +223,7 @@ export async function createStation({dir=defaultData,shelf,origin,icp,companionB
           if (own) return html(renderBook(own,assets));
           const book = db.book(page[1]);
           if (!book) throw notFound();
+          if (localReading && book.id===companionBook) book.localReading=true;
           book.isAuthor = db.owns(writer(),book.id);
           book.noteCounts = db.noteCounts(book.id,writer());
           book.ai=db.aiEnabled(writer());
@@ -318,7 +329,10 @@ export async function createStation({dir=defaultData,shelf,origin,icp,companionB
         return json({ok:true});
       }
       if (resource?.[2]) {
+        const local=localReading && resource[1]===companionBook;
+        if (local && !agent && data.inviteAI===true) checkTicket(data.ticket);
         const {replayed,...note}=db.note(resource[1],data,agent,agent ? null : writer());
+        if (local && note.kind==='human' && data.inviteAI===true) localReading.invite(db,writer(),note.id);
         if (replayed) return json({note});
         track('note',resource[1],agent||writer(),agent?'agent':'human');
         return json({note},201);

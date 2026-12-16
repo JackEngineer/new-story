@@ -75,3 +75,5 @@
 !/companion-run.test.mjs
 !/companion-trial.mjs
 !/companion-trial.test.mjs
+!/companion-local.mjs
+!/companion-local.test.mjs
