@@ -100,3 +100,19 @@ dialog.notes-open::backdrop { -webkit-backdrop-filter: blur(7px); backdrop-filte
   .notes-meta time { margin-left: 0; flex-basis: 100% }
   .notes-mark { left: -12px }
 }
+.notes-replies:empty, .notes-reply:not(:first-child) { display: none }
+.notes-replies { min-width: 0; font: 14px/1.4 var(--sans) }
+.notes-reply { color: var(--gold); padding: 4px 8px }
+.notes-reply:disabled { opacity: 1; color: var(--muted) }
+.notes-open .panel-top:has(.notes-reply) h2 { flex: none; font-size: 17px }
+body > .notes-replies {
+  position: fixed;
+  z-index: 2;
+  right: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  max-width: calc(100% - 24px);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+body:has(#previewBar:not([hidden])) > .notes-replies { bottom: calc(72px + env(safe-area-inset-bottom)) }

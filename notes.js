@@ -79,7 +79,8 @@
   text.rows = 3;
   const counter = make('span', '0 / 400', 'notes-counter');
   counter.setAttribute('aria-hidden', 'true');
-  const instruction = make('p', '留言经审核后共享给其他读者。', 'notes-instruction');
+  const localReading = book.localReading === true;
+  const instruction = make('p', localReading ? '普通留言只在本机保存待审，不会自动公开。' : '留言经审核后共享给其他读者。', 'notes-instruction');
   instruction.id = 'notes-instruction';
   text.setAttribute('aria-describedby', instruction.id);
   const invitation = make('label', '', 'notes-invite');
@@ -89,6 +90,9 @@
   const inviteTitle = make('span');
   inviteTitle.id = 'notes-invite-title';
   const inviteDetails = make('small', '勾选后，你的留言、旅伴的纸条和相关原文会交给 OpenAI 处理。不勾选仅参与公开讨论。');
+  if (localReading) {
+    inviteDetails.textContent = '仅限本机试读。勾选后才会把留言、相关对话和原文发给 OpenAI 自动处理。请勿填写隐私信息。';
+  }
   inviteDetails.id = 'notes-invite-details';
   invite.setAttribute('aria-labelledby', inviteTitle.id);
   invite.setAttribute('aria-describedby', inviteDetails.id);
@@ -105,6 +109,9 @@
   form.append(composeTitle, respondingTo, cancelReply, byline, field('留言', text), counter, instruction, send, feedback, failure);
   panel.append(filters, quote, tabs, loading, retry, list, form);
   modal.append(panel);
+
+  const notices = make('div', '', 'notes-replies');
+  notices.setAttribute('aria-live', 'polite');
 
   let chapter = 1;
   let paragraph = 1;
@@ -251,7 +258,7 @@
       list.append(item);
     });
   }
-  // 仅从收件箱点开的那封信，在前台成功展示后才写入已读。
+  // 仅在读者点开的回信成功展示后写入已读。
   async function markRead(item) {
     if (!unread || !book.ticket || !modal.open || !item.isConnected) return;
     const id = targetId;
@@ -355,6 +362,7 @@
     title.textContent = '共读留言';
     panel.hidden = false;
     modal.classList.add('notes-open');
+    if (localReading) title.after(notices);
     chapterSelect.value = chapter;
     chooseParagraph();
     restoreDraft();
@@ -434,6 +442,7 @@
     ++requestNumber;
     panel.hidden = true;
     modal.classList.remove('notes-open');
+    if (localReading) document.body.append(notices);
     title.textContent = previous.title;
     contents.hidden = previous.contents;
     prefs.hidden = previous.prefs;
@@ -441,6 +450,45 @@
   modal.addEventListener('close', () => {
     if (!modal.open) restorePanel();
   });
+  async function watchReply(id, name, number, block) {
+    const notice = button('等' + name + '回信', 'notes-reply');
+    notice.disabled = true;
+    notices.append(notice);
+    const messages = {
+      skipped: name + '这次没有回信',
+      budget: '本次试读剩余额度不足以回信',
+      cancelled: '这次邀请已取消',
+      error: '回信出错了，请稍后再试',
+      waiting: '还没收到回信，稍后可去首页查看',
+    };
+    let result;
+    const deadline = Date.now() + 120000;
+    try {
+      do {
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        const response = await fetch('/api/local-replies/' + encodeURIComponent(id), {
+          cache: 'no-store', signal: AbortSignal.timeout(10000),
+        });
+        result = await readResponse(response);
+      } while (result.status === 'waiting' && Date.now() < deadline);
+    } catch {
+      result = null;
+    }
+    notices.prepend(notice);
+    notice.disabled = false;
+    if (result?.status === 'ready' && result.replyId) {
+      notice.textContent = '读' + name + '的回信';
+      notice.onclick = () => {
+        if (sending) return;
+        notice.remove();
+        history.replaceState(null, '', '#note-' + number + '-' + block + '-' + result.replyId + '-inbox');
+        openLinkedNote();
+      };
+    } else {
+      notice.textContent = (messages[result?.status] || '暂时查不到回信，请稍后去首页查看') + ' ×';
+      notice.onclick = () => notice.remove();
+    }
+  }
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (sending) return;
@@ -470,6 +518,11 @@
       if (replying) {
         replying = null;
         restoreDraft();
+      }
+      if (localReading) {
+        feedback.textContent = invited ? '邀请已送出，可以继续读。若有回信，首页也能看到。' : '留言已保存在本机待审。';
+        if (invited) watchReply(value.note.id, invited, payload.chapter, payload.paragraph);
+        return;
       }
       feedback.textContent = invited
         ? '留言和给' + invited + '的邀请正在等待审核。若有回信，可在首页「回复我的」查看。'
