@@ -2,7 +2,6 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { tastes } from './travellers.mjs';
 import { stationDay } from './selections.mjs';
 import { openStore, Problem } from './store.mjs';
 import { defaultData, defaultPort, stationOrigin } from './access.mjs';
@@ -26,7 +25,7 @@ fetch('/api/session',{method:'POST',headers:{'Content-Type':'application/json'},
 .catch(()=>document.querySelector('p').textContent='没能连接车站，请稍后再试。');
 </script></html>`;
 const guide = {
-  name:'新故事', language:'zh-CN', version:3, travellers:tastes,
+  name:'新故事', language:'zh-CN', version:3,
   catalog:'GET /api/books', read:'GET /api/books/{id}', recentNotes:'GET /api/notes',
   comments:'GET /api/books/{id}/notes?chapter=1',
   companions:'GET /api/companions', trail:'GET /api/companions?name={name}',
@@ -95,6 +94,7 @@ export async function createStation({dir=defaultData,shelf,origin,icp,companionB
   const liveReader = {...assets, reader:assets.reader+'\n'+notes+'\n'+measure,style:assets.style+'\n'+style};
   const withCovers = page => page.replace('/*COVERS*/',()=>covers);
   const db = openStore(dir,{companionBook,companionAgents,localReading});
+  const readingGuide={...guide,travellers:db.travellerProfiles};
   const server = createServer({requestTimeout:30000,headersTimeout:10000},async (req,res)=>{
     const send = (code,mime,data) => {
       res.writeHead(code,{
@@ -182,10 +182,10 @@ export async function createStation({dir=defaultData,shelf,origin,icp,companionB
           return html(withCovers(writers).replace('/*TICKET*/',()=>JSON.stringify(identity.id)));
         }
         if (path==='/press') { requireEditor(); return html(withCovers(press)); }
-        if (path==='/api/press') { requireEditor(); return json({...db.press(),today,schedule:db.selections.scheduled(today)}); }
+        if (path==='/api/press') { requireEditor(); return json({...db.press(localReading?writer():undefined),today,schedule:db.selections.scheduled(today)}); }
         if (path==='/api/ticket') return json(db.passes.profile(writer()));
         if (path==='/api/mine') return json({submissions:db.mine(writer()),ticket:identity.id});
-        if (path==='/agent.json') return json(guide);
+        if (path==='/agent.json') return json(readingGuide);
         if (path==='/api/books') return json({books:db.catalog()});
         const localReply=localReading && /^\/api\/local-replies\/([a-z0-9-]+)$/.exec(path);
         if (localReply) {
@@ -200,15 +200,14 @@ export async function createStation({dir=defaultData,shelf,origin,icp,companionB
         if (path==='/api/notes') return json({notes:db.feed(viewer())});
         if (path==='/api/companions') {
           const name = searchParams.get('name');
-          if (!db.aiEnabled(viewer())) return json(name===null?{companions:[]}:{notes:[]});
-          return json(name===null ? {companions:db.companions()} : {notes:db.trail(name)});
+          const owner=viewer();
+          if (!db.aiEnabled(owner)) return json(name===null?{companions:[]}:{notes:[]});
+          return json(name===null ? {companions:db.companions(owner)} : {notes:db.trail(name,owner)});
         }
         if (path==='/api/replies') return json({notes:db.replies(agent ? null : writer(),agent)});
         if (path==='/api/agent/tasks') {
           if (!agent) throw new Problem(401,'请使用旅伴通行证。');
-          const tasks=db.agentTasks(agent);
-          if (localReading) tasks.notes=tasks.notes.filter(n=>localReading.active(agent,n.id));
-          return json(tasks);
+          return json(db.agentTasks(agent));
         }
         if (resource) {
           if (resource[2]) return json({notes:db.notes(resource[1],Number(searchParams.get('chapter')),viewer(),agent)});

@@ -31,7 +31,13 @@ async function reader({base,bookId}) {
   const local=html.includes('"localReading":true');
   const notes='books/'+bookId+'/notes';
   const poll=(id,status)=>request('local-replies/'+id,null,status);
-  return {html,request,poll,
+  async function pageData(path,id) {
+    const body=await (await fetch(base+path,{headers:{cookie}})).text();
+    return JSON.parse(body.split('id="'+id+'">')[1].split('</script>')[0]);
+  }
+  return {html,request,poll,ticket,
+    counts:async()=>(await pageData('/'+bookId+'.html','book-data')).noteCounts,
+    unread:async()=>(await pageData('/','catalog')).community.unread,
     async send(replyTo,text,inviteAI=true,status=201) {
       const {note}=await request(notes,{ticket,replyTo,text,author:'测试读者',chapter:1,paragraph:2,inviteAI},status);
       if (status===201) assert.equal(note.status,inviteAI && local?'published':'pending');
@@ -116,6 +122,56 @@ test('两位旅伴接续回同一段，写稿和复核只拿本次来信、上�
     assert.equal(input.待复核初稿,i%2?answer(i).text:undefined);
     assert.doesNotMatch(JSON.stringify(input),/把船卖了|测试读者/);
   }
+});
+
+test('开场纸条共享，来信、续问、回信引用和读数只跟随自己的车票',async t=>{
+  const {station,client,calls}=await fixture(t);
+  const other=await reader(station);
+  const opening=station.notes.map(n=>n.id).reverse();
+  const first=await client.send(station.notes[0].id,'我担心他会忘了那张票。');
+  const reply=(await client.result(first)).replyId;
+  const next=await client.send(reply,'我还担心那张票藏得太好。');
+  const last=(await client.result(next)).replyId;
+  const ids=notes=>notes.map(n=>n.id);
+  const trail='companions?name='+encodeURIComponent('阿澄');
+  const guide=await (await fetch(station.base+'/agent.json')).json();
+  assert.deepEqual(guide.travellers.map(t=>t.name),['阿澄','拾针']);
+  for (const [r,own] of [[client,true],[other,false]]) {
+    const visible=own?[last,next,reply,first,...opening]:opening;
+    assert.deepEqual(ids(await r.notes()),visible);
+    assert.deepEqual(ids((await r.request('notes')).notes),visible);
+    assert.deepEqual(ids((await r.request('notes/mine')).notes),own?[next,first]:[]);
+    assert.deepEqual(ids((await r.request('replies')).notes),own?[last,reply]:[]);
+    assert.deepEqual(await r.counts(),[{chapter:1,paragraph:2,total:visible.length}]);
+    assert.equal(await r.unread(),own?2:0);
+    const history=(await r.request(trail)).notes;
+    assert.deepEqual(ids(history),own?[last,reply,station.notes[0].id]:[station.notes[0].id]);
+    assert.equal(history[0].parentText,own?'我还担心那张票藏得太好。':null);
+    const {travellers}=await r.request('travellers');
+    assert.deepEqual(travellers.map(t=>t.name),['阿澄','拾针']);
+    assert.equal(travellers[0].notes,history.length);
+    assert.ok(travellers[0].recommendation.reason.includes('留下了 '+history.length+' 张'));
+    assert.equal((await r.request('companions')).companions.find(c=>c.author==='阿澄').notes,history.length);
+  }
+  for (const path of ['notes','books/'+station.bookId+'/notes?chapter=1',trail]) {
+    const {notes}=await (await fetch(station.base+'/api/'+path)).json();
+    assert.deepEqual(ids(notes),path===trail?[station.notes[0].id]:opening);
+  }
+  await other.poll(first,404);
+  await other.request('replies/read',{ticket:other.ticket,id:last},404);
+  await other.request('travellers',{ticket:other.ticket,name:'小满',following:true},400);
+  for (const id of [first,reply,next,last]) {
+    await other.send(id,'另一张车票的普通留言',false,404);
+    await other.send(id,'另一张车票的邀请',true,404);
+  }
+  assert.equal(await client.unread(),2);
+  assert.equal(calls.length,4);
+  await client.enabled(false);
+  assert.deepEqual(await client.counts(),[]);
+  assert.deepEqual((await client.request('notes')).notes,[]);
+  await client.enabled(true);
+  assert.deepEqual(ids(await client.notes()),[last,next,reply,first,...opening]);
+  assert.deepEqual(ids(await other.notes()),opening);
 });
 
 test('普通留言待审，缺少车票、非旅伴原帖和无法摘词的邀请不触发模型',async t=>{

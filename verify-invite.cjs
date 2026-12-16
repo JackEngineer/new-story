@@ -106,7 +106,7 @@ matrix('本机回信等读者点开，再回到原段继续聊', async ({db,page
   assert.equal(await replyButton('拾针').innerText(),'回复 拾针');
   assert.equal(await replyButton('阿澄').innerText(),'回复 阿澄');
   assert.equal(await replyButton('小满').innerText(),'回复');
-  assert.equal(await replyButton('南风').innerText(),'回复');
+  assert.equal(await replyButton('南风').count(),0);
   await replyButton('阿澄').click();
   assert.equal(await invite.isChecked(),false);
   assert.match(await form.locator('.notes-invite').innerText(),/勾选.*这次留言.*旅伴原话.*已读的两段原文.*OpenAI.*隐私/);
@@ -185,5 +185,5 @@ matrix('本机回信等读者点开，再回到原段继续聊', async ({db,page
   assert.equal(await text.inputValue(),'第二段还没写完');
 },{viewports:[[320,568],[1440,900]],options:({publish})=>({
   companionBook:publish('writer'),companionAgents:['阿澄','拾针'],
-  localReading:{invite(){}},
+  localReading:{invite(){},target:()=>null},
 })});

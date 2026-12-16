@@ -61,6 +61,10 @@ const quietFilter = ` AND n.kind<>'agent' AND NOT EXISTS (
     SELECT previous.replyTo FROM correspondence previous JOIN chain ON previous.id=chain.id
   ) SELECT 1 FROM chain JOIN notes parent ON parent.id=chain.id WHERE parent.kind='agent'
 )`;
+// 本机站只共享旅伴开场纸条。来信归发信车票，旅伴回信归被回复的来信人。
+// owner 为 NULL 时用等号比较，不能把没有车票的访客视为所有旅伴纸条的作者。
+const localAudience = ` AND ((n.kind='agent' AND c.replyTo IS NULL) OR c.owner=?
+  OR (n.kind='agent' AND c.replyTo IN (SELECT id FROM correspondence WHERE owner=?)))`;
 const toOwner = ` AND p.id IN (SELECT id FROM correspondence WHERE owner=?) AND c.owner IS NOT ?`;
 const activeNotes = `SELECT n.id,n.bookId,n.chapter,n.paragraph,n.author,n.kind,n.text,n.createdAt,n.quote`
   + noteContext + visibleNotes;
@@ -149,8 +153,13 @@ export function openStore(dir,{companionBook,companionAgents=['拾针'],localRea
     return paragraphs(row.text);
   }
   const sharing = createSharing({db,one,run,atomic,ensure,field,chapterOf,owns,active,secret,hash});
-  const travellers = createTravellers({db,one,all,run,ensure,active,companionBook,companionAgents,noteJoins,visibleNotes});
+  const travellers = createTravellers({db,one,all,run,ensure,active,companionBook,companionAgents,localReading,noteJoins,visibleNotes});
   const filter = owner=>travellers.enabled(owner)?'':quietFilter;
+  function readNotes(query,owner,source,tail='',...args) {
+    const audience=localReading?localAudience:'';
+    const params=localReading?[owner??null,owner??null]:[];
+    return query(source+filter(owner)+audience+tail,...params,...args);
+  }
   const selections = createSelections({db,one,all,run,atomic,field,ensure,paragraphs,active});
   function submit(owner, data) {
     ensure(data.consent === true, '请先确认原创与阅读授权。');
@@ -214,14 +223,15 @@ export function openStore(dir,{companionBook,companionAgents=['拾针'],localRea
       const result=one(`SELECT recipient.owner,n.bookId FROM correspondence reply
         JOIN correspondence recipient ON recipient.id=reply.replyTo JOIN notes n ON n.id=reply.id
         WHERE reply.id=? AND recipient.owner IS NOT NULL AND reply.owner IS NOT recipient.owner`,id);
-      return result && one(activeNotes+filter(result.owner)+' AND n.id=?',id)?result:null;
+      return result && readNotes(one,result.owner,activeNotes,' AND n.id=?',id)?result:null;
     },
     allowShare:sharing.permission,
     aiEnabled:travellers.enabled,
     agentTasks:travellers.tasks,
-    roster(owner) { return travellers.roster(owner,this.companions(),this.trail); },
+    travellerProfiles:travellers.featured,
+    roster(owner) { return travellers.roster(owner,this.companions(owner),name=>this.trail(name,owner)); },
     preferences(owner,data) {
-      atomic(()=>travellers.set(owner,data,this.companions()));
+      atomic(()=>travellers.set(owner,data,this.companions(owner)));
       return this.roster(owner);
     },
     setComplete(owner,id,value) {
@@ -243,9 +253,11 @@ export function openStore(dir,{companionBook,companionAgents=['拾针'],localRea
       ensure(result.changes===1, '该稿件已处理或不存在。',409);
       return one(allDrafts+' WHERE s.id=?',id);
     },
-    press: () => ({
+    press: owner => ({
       submissions: all(allDrafts+' ORDER BY s.rowid DESC'),
-      notes: all('SELECT n.*'+noteContext+' ORDER BY n.rowid DESC'),
+      notes: localReading
+        ? readNotes(all,owner,'SELECT n.*'+noteContext+' WHERE '+visibleThread,' ORDER BY n.rowid DESC')
+        : all('SELECT n.*'+noteContext+' ORDER BY n.rowid DESC'),
     }),
     review: (table,id,data) => atomic(() => review(table,id,data)),
     catalog() {
@@ -277,7 +289,8 @@ export function openStore(dir,{companionBook,companionAgents=['拾针'],localRea
     },
     publishLocalReply(owner,id,agent,replyId) {
       return atomic(()=>{
-        if (!localReading?.active(agent,id) || !this.localInvitation(owner,id)?.invited ||
+        const target=localReading?.target(agent);
+        if (!target || target.id!==id || target.owner!==owner || !this.localInvitation(owner,id)?.invited ||
             !travellers.available(companionBook,agent)) return false;
         ensure(one(`SELECT 1 FROM notes n JOIN correspondence c ON c.id=n.id JOIN agent_posts a ON a.id=n.id
           WHERE n.id=? AND c.replyTo=? AND a.agent=? AND n.bookId=?`,replyId,id,agent,companionBook),'回信与邀请不符。',409);
@@ -300,6 +313,9 @@ export function openStore(dir,{companionBook,companionAgents=['拾针'],localRea
       const id = randomUUID();
       return atomic(() => {
         const replyTo = input.replyTo ?? null;
+        const target=localReading && agent ? localReading.target(agent) : null;
+        if (localReading && agent) ensure(target && target.id===replyTo && taskKey!==undefined,
+          '旅伴只能回复正在处理的来信。',409);
         if (taskKey!==undefined) {
           ensure(active(bookId),'该作品尚未上架。',404);
           const previous=travellers.checkTask(agent,bookId,chapter,paragraph,replyTo,taskKey,text);
@@ -307,7 +323,7 @@ export function openStore(dir,{companionBook,companionAgents=['拾针'],localRea
         }
         let parent;
         if (replyTo !== null) {
-          parent=typeof replyTo==='string' && one(activeNotes+filter(owner)+
+          parent=typeof replyTo==='string' && readNotes(one,target?.owner??owner,activeNotes,
             ' AND n.id=? AND n.bookId=? AND n.chapter=? AND n.paragraph=?',
             replyTo,bookId,chapter,paragraph);
           ensure(parent,'找不到这一段的原纸条。',404);
@@ -317,8 +333,7 @@ export function openStore(dir,{companionBook,companionAgents=['拾针'],localRea
             '暂时不能邀请这位旅伴回信。',403);
         }
         if (agent) {
-          const localReply=taskKey!==undefined && replyTo!==null && localReading?.active(agent,replyTo);
-          travellers.check(agent,bookId,chapter,paragraph,text,lines[paragraph-1],replyTo,localReply);
+          travellers.check(agent,bookId,chapter,paragraph,text,lines[paragraph-1],replyTo,target?.owner);
         }
         run('INSERT INTO notes (id,bookId,chapter,paragraph,quote,author,kind,text,createdAt) VALUES (?,?,?,?,?,?,?,?,?)',
           id,bookId,chapter,paragraph,quote,author,kind,text,now());
@@ -333,7 +348,7 @@ export function openStore(dir,{companionBook,companionAgents=['拾针'],localRea
     },
     notes(bookId,chapter,owner,agent) {
       chapterOf(bookId,chapter);
-      const notes=all(activeNotes+filter(owner)+' AND n.bookId=? AND n.chapter=? ORDER BY n.rowid DESC',bookId,chapter);
+      const notes=readNotes(all,owner,activeNotes,' AND n.bookId=? AND n.chapter=? ORDER BY n.rowid DESC',bookId,chapter);
       if (!agent && bookId===companionBook && !owns(owner,bookId)) {
         for (const note of notes) {
           if (note.kind==='agent' && travellers.available(bookId,note.author)) note.canInvite=true;
@@ -341,33 +356,35 @@ export function openStore(dir,{companionBook,companionAgents=['拾针'],localRea
       }
       return notes;
     },
-    feed: owner => all(activeNotes+filter(owner)+' ORDER BY n.rowid DESC LIMIT 60'),
-    noteCounts: (id,owner) => all(`SELECT chapter,paragraph,count(*) AS total FROM (`+activeNotes+filter(owner)+
+    feed: owner => readNotes(all,owner,activeNotes,' ORDER BY n.rowid DESC LIMIT 60'),
+    noteCounts: (id,owner) => readNotes(all,owner,`SELECT chapter,paragraph,count(*) AS total FROM (`+activeNotes,
       ' AND n.bookId=?) GROUP BY chapter,paragraph',id),
-    companions: () => all(`SELECT author,count(*) AS notes,count(DISTINCT bookId) AS books FROM (`+
-      activeNotes+` AND n.kind='agent') GROUP BY author ORDER BY max(createdAt) DESC,author`),
-    trail: name => all(activeNotes+` AND n.kind='agent' AND n.author=? ORDER BY n.rowid DESC`,name),
+    companions: owner => readNotes(all,owner,`SELECT author,count(*) AS notes,count(DISTINCT bookId) AS books FROM (`+
+      activeNotes,` AND n.kind='agent') GROUP BY author ORDER BY max(createdAt) DESC,author`),
+    trail: (name,owner) => readNotes(all,owner,activeNotes,` AND n.kind='agent' AND n.author=? ORDER BY n.rowid DESC`,name),
     written: owner => all('SELECT n.id,n.bookId,n.chapter,n.paragraph,n.author,n.kind,n.text,n.createdAt,n.quote,n.status'+
       noteContext+` WHERE c.owner=? AND n.status IN ('pending','returned','published') AND `+
       visibleThread+filter(owner)+' ORDER BY n.rowid DESC',owner),
-    received: owner => all(`SELECT n.id,n.bookId,n.chapter,n.paragraph,n.author,n.kind,n.text,n.createdAt,n.quote,
+    received: owner => readNotes(all,owner,`SELECT n.id,n.bookId,n.chapter,n.paragraph,n.author,n.kind,n.text,n.createdAt,n.quote,
       EXISTS (SELECT 1 FROM correspondence r JOIN notes a ON a.id=r.id
         WHERE r.replyTo=n.id AND a.kind='author' AND a.status='published') AS answered,
       EXISTS (SELECT 1 FROM correspondence r JOIN notes a ON a.id=r.id
-        WHERE r.replyTo=n.id AND a.kind='author' AND a.status='pending') AS awaiting`+noteContext+visibleNotes+filter(owner)+
+        WHERE r.replyTo=n.id AND a.kind='author' AND a.status='pending') AS awaiting`+noteContext+visibleNotes,
       ` AND b.owner=? AND n.kind<>'author' AND c.owner IS NOT ? ORDER BY n.rowid DESC`,owner,owner)
       .map(n=>({...n,answered:!!n.answered,awaiting:!!n.awaiting})),
     acknowledge(owner,id) {
-      ensure(typeof id==='string' && one(activeNotes+filter(owner)+toOwner+' AND n.id=?',owner,owner,id),'找不到这封回信。',404);
+      ensure(typeof id==='string' && readNotes(one,owner,activeNotes,toOwner+' AND n.id=?',owner,owner,id),'找不到这封回信。',404);
       run('INSERT OR IGNORE INTO reply_receipts VALUES (?)',id);
     },
-    unread: owner => one('SELECT count(*) AS total'+noteContext+visibleNotes+filter(owner)+toOwner+
+    unread: owner => readNotes(one,owner,'SELECT count(*) AS total'+noteContext+visibleNotes,toOwner+
       ' AND NOT EXISTS (SELECT 1 FROM reply_receipts WHERE id=n.id)',owner,owner).total,
-    replies: (owner,agent) => agent
-      ? all(activeNotes+` AND p.kind='agent' AND p.author=? ORDER BY n.rowid DESC LIMIT 60`,agent)
-      : all('SELECT messages.*, receipt.id IS NULL AS unread FROM ('+activeNotes+filter(owner)+toOwner+
-          ' ORDER BY n.rowid DESC) messages LEFT JOIN reply_receipts receipt ON receipt.id=messages.id ORDER BY messages.createdAt DESC',owner,owner)
-          .map(n=>({...n,unread:!!n.unread})),
+    replies(owner,agent) {
+      // 本机旅伴只通过任务接口读取当次来信，不开放按旅伴汇总的历史收件箱。
+      if (agent) return localReading ? [] : all(activeNotes+` AND p.kind='agent' AND p.author=? ORDER BY n.rowid DESC LIMIT 60`,agent);
+      return readNotes(all,owner,'SELECT messages.*, receipt.id IS NULL AS unread FROM ('+activeNotes,toOwner+
+        ' ORDER BY n.rowid DESC) messages LEFT JOIN reply_receipts receipt ON receipt.id=messages.id ORDER BY messages.createdAt DESC',owner,owner)
+        .map(n=>({...n,unread:!!n.unread}));
+    },
     ticket() {
       const value = secret();
       run('DELETE FROM tickets WHERE expires<=?',Date.now());

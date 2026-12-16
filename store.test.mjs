@@ -131,6 +131,51 @@ test('晚审核的邀请可跨重启领取，关闭 AI 永久撤回未处理邀�
   assert.equal(db.note(id,{...answer,replyTo:fresh.id},'拾针').id,sent.id);
 });
 
+test('本机后台只读指定车票的当次邀请，空车票、其他旅伴、书作者均不能读取私信',t=>{
+  const site=setup(t);
+  const {id}=site.db.submit('writer',draft);
+  site.db.review('submissions',id,{action:'approve'});
+  const data={chapter:1,paragraph:1};
+  const agents=['阿澄','拾针'];
+  const opening=agents.map(agent=>{
+    site.db.issueAgent(agent);
+    const note=site.db.note(id,{...data,text:agent+'在等渡船。'},agent);
+    site.db.review('notes',note.id,{action:'approve'});
+    return note.id;
+  });
+  let target;
+  const localReading={target:agent=>target?.agent===agent?target:null};
+  const db=site.restart({companionBook:id,companionAgents:agents,localReading});
+  const send=owner=>db.note(id,{...data,author:'夜客',text:'来信'+owner,inviteAI:true,replyTo:opening[0]},null,owner);
+  const first=send('甲'),next=send('乙');
+  const post={...data,replyTo:first.id,text:'那盏灯是为谁亮的呢？',taskKey:'a'.repeat(64)};
+  assert.deepEqual(db.agentTasks('阿澄').notes,[]);
+  assert.throws(()=>db.note(id,post,'阿澄'),{status:409});
+  target={id:first.id,agent:'阿澄',owner:'乙'};
+  assert.deepEqual(db.agentTasks('阿澄').notes,[]);
+  target.owner='甲';
+  assert.deepEqual(db.agentTasks('阿澄').notes.map(n=>n.id),[first.id]);
+  assert.deepEqual(db.agentTasks('拾针').notes,[]);
+  assert.deepEqual(db.replies(null,'阿澄'),[]);
+  assert.throws(()=>db.note(id,{...post,replyTo:next.id},'阿澄'),{status:409});
+  assert.throws(()=>db.note(id,{...post,taskKey:undefined},'阿澄'),{status:409});
+  assert.throws(()=>db.note(id,post,'拾针'),{status:409});
+  const reply=db.note(id,post,'阿澄');
+  assert.equal(db.publishLocalReply('甲',first.id,'阿澄',reply.id),true);
+  target={id:next.id,agent:'阿澄',owner:'乙'};
+  assert.throws(()=>db.note(id,post,'阿澄'),{status:409});
+  assert.deepEqual(db.agentTasks('阿澄').notes.map(n=>n.id),[next.id]);
+  const otherReply=db.note(id,{...post,replyTo:next.id,taskKey:'b'.repeat(64)},'阿澄');
+  assert.equal(db.publishLocalReply('乙',next.id,'阿澄',otherReply.id),true);
+  const publicNotes=opening.reverse();
+  for (const notes of [db.notes(id,1,null,'阿澄'),db.feed(null),db.received('writer'),db.feed(),db.press().notes]) {
+    assert.deepEqual(notes.map(n=>n.id),publicNotes);
+  }
+  assert.deepEqual(db.press('甲').notes.map(n=>n.id),[reply.id,first.id,...publicNotes]);
+  assert.deepEqual(db.replies('甲').map(n=>n.id),[reply.id]);
+  assert.deepEqual(db.replies('乙').map(n=>n.id),[otherReply.id]);
+});
+
 test('编辑票只使用一次，编辑会话可退出，Agent 凭证可独立撤销', t => {
   const {db} = setup(t);
   const ticket = db.ticket();

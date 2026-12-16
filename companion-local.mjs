@@ -40,7 +40,7 @@ function localQueue(workers,maxCalls) {
     const {agent,text}=letter;
     if ([...text].length<2 || !/[\p{L}\p{N}]/u.test(text)) return {status:'skipped'};
     if (!maxCalls) return {status:'budget'};
-    current={agent,id};
+    current={agent,id,owner};
     try {
       const trial=await workers.get(agent).tick({read:false}).catch(()=>({status:'error'}));
       if (closed || !db.localInvitation(owner,id)?.invited) return {status:'cancelled'};
@@ -53,7 +53,7 @@ function localQueue(workers,maxCalls) {
     } finally { current=undefined; }
   }
   return {
-    active:(agent,id)=>!closed && current?.agent===agent && current.id===id,
+    target:agent=>!closed && current?.agent===agent ? current : null,
     invite(db,owner,id) {
       results.set(id,{status:'waiting'});
       queue=queue.then(async()=>{

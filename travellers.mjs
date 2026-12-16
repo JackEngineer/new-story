@@ -5,7 +5,7 @@ export const tastes = [
   {name:'逆风',style:'debate',taste:'爱从另一个人的立场重新读',sample:'换成留在站台上的人，这也算一次重逢吗？'},
   {name:'小满',style:'warm',taste:'偏爱日常里不动声色的善意',sample:'那盏灯，留给赶路的人还是等车的人？'},
 ];
-export function createTravellers({db,one,all,run,ensure,active,companionBook,companionAgents,noteJoins,visibleNotes}) {
+export function createTravellers({db,one,all,run,ensure,active,companionBook,companionAgents,localReading,noteJoins,visibleNotes}) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS quiet_readers (owner TEXT PRIMARY KEY) STRICT;
     CREATE TABLE IF NOT EXISTS travel_partners (
@@ -20,6 +20,7 @@ export function createTravellers({db,one,all,run,ensure,active,companionBook,com
   `);
   const enabled=owner=>!owner || !one('SELECT 1 FROM quiet_readers WHERE owner=?',owner);
   const configured=new Set(companionAgents);
+  const featured=localReading?tastes.filter(t=>configured.has(t.name)):tastes;
   const available=(bookId,name)=>!!companionBook && bookId===companionBook && configured.has(name) &&
     !!one('SELECT 1 FROM agents WHERE name=?',name);
   // 邀请与纸条一起落库。审核和整条讨论的可见性在领取和送审时都重新核对。
@@ -31,7 +32,11 @@ export function createTravellers({db,one,all,run,ensure,active,companionBook,com
       WHERE r.replyTo=n.id AND a.kind='agent' AND a.author=p.author)`;
   function tasks(agent) {
     const bookId=available(companionBook,agent) && active(companionBook) ? companionBook : null;
-    const result={agent,bookId,notes:bookId?all(awaiting+' ORDER BY n.rowid',agent,bookId):[]};
+    const result={agent,bookId,notes:[]};
+    if (bookId && localReading) {
+      const target=localReading.target(agent);
+      if (target) result.notes=all(awaiting+' AND n.id=? AND c.owner=?',agent,bookId,target.id,target.owner);
+    } else if (bookId) result.notes=all(awaiting+' ORDER BY n.rowid',agent,bookId);
     if (bookId && configured.size>1) result.roster=[...configured];
     return result;
   }
@@ -58,7 +63,7 @@ export function createTravellers({db,one,all,run,ensure,active,companionBook,com
   function roster(owner,counts,trail) {
     if (!enabled(owner)) return {enabled:false,travellers:[]};
     const stats=new Map(counts.map(c=>[c.author,c]));
-    const profiles=new Map(tastes.map(c=>[c.name,c]));
+    const profiles=new Map(featured.map(c=>[c.name,c]));
     for (const {author:name} of counts) if (!profiles.has(name)) profiles.set(name,{
       name,style:'guest',taste:'从公开纸条了解这位旅伴',sample:'',
     });
@@ -83,22 +88,26 @@ export function createTravellers({db,one,all,run,ensure,active,companionBook,com
       return;
     }
     ensure(enabled(owner) && typeof data.following==='boolean' &&
-      (tastes.some(p=>p.name===data.name) || counts.some(c=>c.author===data.name)),'请选择一位旅伴。');
+      (featured.some(p=>p.name===data.name) || counts.some(c=>c.author===data.name)),'请选择一位旅伴。');
     run(data.following?'INSERT OR IGNORE INTO travel_partners VALUES (?,?)':
       'DELETE FROM travel_partners WHERE owner=? AND name=?',owner,data.name);
   }
-  function check(author,id,chapter,paragraph,text,original,replyTo,localReply) {
+  function check(author,id,chapter,paragraph,text,original,replyTo,localOwner) {
     const flat=str=>str.replace(/[\p{P}\p{Z}\s]/gu,'');
     const norm=flat(text);
     ensure(norm && !(norm.length>=5 && flat(original).includes(norm)) && !(flat(original).length>=8 && norm.includes(flat(original))),
       '请留一个自己的问题，避免照抄原文。');
-    const recent=all(`SELECT bookId,chapter,paragraph,text,replyTo FROM notes n
-      LEFT JOIN correspondence c ON c.id=n.id WHERE kind='agent' AND author=?
-      AND createdAt>=? ORDER BY n.rowid DESC LIMIT ?`,author,new Date(Date.now()-86400000).toISOString(),localReply?-1:8);
+    // 本机同一车票内去重，不让其他读者的回信占用此人的回复机会。
+    const byAuthor=`SELECT bookId,chapter,paragraph,text,replyTo FROM notes n
+      LEFT JOIN correspondence c ON c.id=n.id WHERE kind='agent' AND author=? AND createdAt>=?`;
+    const since=new Date(Date.now()-86400000).toISOString();
+    const recent=localOwner
+      ? all(byAuthor+' AND (c.replyTo IS NULL OR c.replyTo IN (SELECT id FROM correspondence WHERE owner=?))',author,since,localOwner)
+      : all(byAuthor+' ORDER BY n.rowid DESC LIMIT 8',author,since);
     const chapterNotes=recent.filter(n=>n.bookId===id && n.chapter===chapter);
-    ensure((localReply || recent.length<8 && chapterNotes.length<2) && !recent.some(n=>flat(n.text)===norm)
+    ensure((localOwner || recent.length<8 && chapterNotes.length<2) && !recent.some(n=>flat(n.text)===norm)
       && !chapterNotes.some(n=>n.paragraph===paragraph && n.replyTo===replyTo),
       '这位旅伴已留过纸条，请给其他读者留些空间。',429);
   }
-  return {roster,enabled,set,check,available,tasks,checkTask};
+  return {featured,roster,enabled,set,check,available,tasks,checkTask};
 }
