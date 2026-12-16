@@ -99,7 +99,7 @@ export async function openLocalReading({dir,sample,apiKey,modelFetch,maxCalls,ma
     const base='http://127.0.0.1:'+server.address().port;
     for (const [agent,pass] of passes) {
       const stages=readingStages({agent,model:'gpt-5.4',replyStyle:'conversation'},apiKey,modelFetch);
-      workers.set(agent,openCompanion({dir,base,bookId,agent,pass,trial:true,submit:true,maxCalls,maxCost,...stages}));
+      workers.set(agent,openCompanion({dir,base,bookId,agent,pass,trial:true,localReading:true,submit:true,maxCalls,maxCost,...stages}));
     }
     return {base,bookId,notes,usage:workers.get(agents[0]).usage,close:()=>closing??=shutdown()};
   } catch (error) {

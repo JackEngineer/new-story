@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {mkdtemp,readdir,rm} from 'node:fs/promises';
+import {mkdtemp,readdir,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as wait} from 'node:timers/promises';
 import {createStation} from './server.mjs';
-import {openStore} from './store.mjs';
+import {openPrivate,openStore} from './store.mjs';
 import {openLocalReading} from './companion-local.mjs';
 
 const sample={title:'等渡船',passages:['老人把钟拨快了一刻。','他把船票压在钟下。'],future:'后来他把船卖了。',
@@ -154,6 +154,28 @@ test('同一旅伴写稿断流、复核拒绝、复核断流和重复稿均不�
   assert.deepEqual(replies.map(n=>[n.replyTo,n.text]),[[ids[5],answer(10).text],[ids[3],answer(6).text]]);
   assert.ok(station.usage().spent>11*400);
   assert.equal(station.usage().calls,11);
+});
+
+test('重复稿被限流后立即关站，同一账本只记试读状态和用量，不留重试稿或改动其他站的稿件',async t=>{
+  const actions=[answer(1),keep,answer(1),keep];
+  const {station,client,config}=await fixture(t,{modelFetch:async()=>model(actions.shift())});
+  const ledger=openPrivate(config.dir,'companion.sqlite');
+  const other=JSON.stringify({scope:'ordinary',text:'另一座普通站的待审稿。'});
+  try {
+    ledger.prepare("INSERT INTO work VALUES ('other','pending',?,123)").run(other);
+    const send=async text=>client.result(await client.send(station.notes[0].id,text));
+    assert.equal((await send('我担心会迟到。')).status,'ready');
+    assert.deepEqual(await send('我还担心船会晚点。'),{status:'error'});
+    assert.equal(actions.length,0);
+    await station.close();
+    assert.deepEqual(await readdir(config.dir),['companion.sqlite']);
+    assert.deepEqual(ledger.prepare("SELECT * FROM work WHERE draft IS NOT NULL OR state='pending'").all().map(r=>({...r})),
+      [{key:'other',state:'pending',draft:other,retryAt:123}]);
+    assert.ok(!(await readFile(join(config.dir,'companion.sqlite'))).includes(answer(1).text));
+    const fresh=await openLocalReading(config);
+    try { assert.deepEqual({...fresh.usage()},{calls:4,spent:1600}); }
+    finally { await fresh.close(); }
+  } finally { ledger.close(); }
 });
 
 test('写稿中关闭 AI 同时撤销正在处理和排队的邀请，重开后只接新信',async t=>{

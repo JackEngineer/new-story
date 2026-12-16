@@ -41,11 +41,12 @@ function acceptable(result,task) {
 
 // 注入 review 时，decide 只写初稿。初稿只在本轮内存里交给复核函数。
 export function openCompanion({dir,base,bookId,pass,agent='拾针',decide,review,submit=false,maxCalls=0,
-  clock=Date.now,fetchImpl=fetch,trial=false,retryInterrupted=false,maxCost=0,reserveCost=()=>0,actualCost=()=>0,
+  clock=Date.now,fetchImpl=fetch,trial=false,localReading=false,retryInterrupted=false,maxCost=0,reserveCost=()=>0,actualCost=()=>0,
   reserveReviewCost=reserveCost,actualReviewCost=actualCost,reviewLimit=()=>0}) {
   const url=new URL(base);
   if (!tastes.some(t=>t.name===agent) || url.origin!==base || !(url.protocol==='https:' || url.hostname==='127.0.0.1' && url.protocol==='http:') ||
-      typeof submit!=='boolean' || typeof retryInterrupted!=='boolean' || !/^ns-[a-z0-9-]+$/.test(bookId) || !/^[\w-]{43}$/.test(pass) ||
+      typeof submit!=='boolean' || typeof retryInterrupted!=='boolean' || typeof localReading!=='boolean' ||
+      !/^ns-[a-z0-9-]+$/.test(bookId) || !/^[\w-]{43}$/.test(pass) ||
       review!==undefined && typeof review!=='function' ||
       ![maxCalls,maxCost].every(n=>Number.isSafeInteger(n)&&n>=0)) throw Error('请检查车站地址、旅伴和额度。');
   const db=openPrivate(dir,'companion.sqlite');
@@ -59,7 +60,9 @@ export function openCompanion({dir,base,bookId,pass,agent='拾针',decide,review
   `);
   const one=(sql,...args)=>db.prepare(sql).get(...args);
   const run=(sql,...args)=>db.prepare(sql).run(...args);
-  const key=(...args)=>digest([base,agent,bookId,submit,...args]);
+  const scope=[base,agent,bookId,submit];
+  if (localReading) scope.push('local-reading');
+  const key=(...args)=>digest([...scope,...args]);
   const record=k=>one('SELECT * FROM work WHERE key=?',k);
   const save=(k,state,draft=null,retryAt=0)=>run('INSERT OR REPLACE INTO work VALUES (?,?,?,?)',k,state,draft,retryAt);
   const period=()=>trial?'pilot':dayAt(clock());
@@ -86,7 +89,7 @@ export function openCompanion({dir,base,bookId,pass,agent='拾针',decide,review
   async function select(read) {
     const tasks=await inbox(),letters=tasks?.notes;
     const valid=new Set((letters||[]).map(l=>key(l.id)));
-    const pending=db.prepare("SELECT key,draft,retryAt FROM work WHERE state='pending'").all();
+    const pending=localReading?[]:db.prepare("SELECT key,draft,retryAt FROM work WHERE state='pending'").all();
     const cooling=new Set();
     for (const row of pending) {
       const draft=JSON.parse(row.draft);
@@ -205,7 +208,9 @@ export function openCompanion({dir,base,bookId,pass,agent='拾针',decide,review
         return {status:'preview',chapter,paragraph,text};
       }
       draft={text,reviewed:!!review,scope:key(),chapter,paragraph,reply:!!replyTo,context:expected};
-      save(k,'pending',JSON.stringify(draft));
+      // 临时站只送一次。发送结果不明或被限流也不跨会话重试，不把正文写入共用账本。
+      if (localReading) save(k,'closed');
+      else save(k,'pending',JSON.stringify(draft));
     }
     const {text}=draft;
     if (!await permitted(job,draft.context)) {
@@ -220,7 +225,7 @@ export function openCompanion({dir,base,bookId,pass,agent='拾针',decide,review
       return {status:'submitted',id:note.id,chapter,paragraph};
     } catch(e) {
       if (e.status===429) {
-        save(k,'pending',JSON.stringify(draft),clock()+3600000);
+        if (!localReading) save(k,'pending',JSON.stringify(draft),clock()+3600000);
         return {status:'paused'};
       }
       if (![400,404,409].includes(e.status)) throw e;
