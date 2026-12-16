@@ -69,6 +69,15 @@ matrix('只在读者主动邀请后将审核通过的回信交给拾针', async 
   assert.deepEqual((await tasks()).map(note=>note.id),[invited.note.id]);
   await respond('拾针');
   assert.equal(await invite.isChecked(),false);
+  await reader.goto('/');
+  await reader.locator('#community').click();
+  await reader.getByRole('button',{name:'我的纸条'}).click();
+  await reader.locator('.mail-status').first().waitFor();
+  assert.deepEqual(await reader.locator('.mail-status').allTextContents(),['已公开','已公开']);
+  await reader.locator('#back').click();
+  await reader.locator('#companions').click();
+  await reader.locator('.lounge summary').click();
+  assert.match(await reader.locator('.lounge details p').innerText(),/通行证/);
 },{options:({publish})=>({companionBook:publish('writer')})});
 
 matrix('本机回信等读者点开，再回到原段继续聊', async ({db,page,capture,width})=>{
@@ -183,6 +192,26 @@ matrix('本机回信等读者点开，再回到原段继续聊', async ({db,page
   await reader.getByText(/本次试读剩余额度不足以回信/).waitFor();
   await reader.getByLabel('留言段落').selectOption('2');
   assert.equal(await text.inputValue(),'第二段还没写完');
+  await reader.goto('/');
+  await reader.locator('#community').click();
+  await reader.getByRole('button',{name:'我的纸条'}).click();
+  await reader.locator('.mail-status').first().waitFor();
+  assert.deepEqual(await reader.locator('.mail-status').allTextContents(),['仅本车票可见','仅本车票可见','待审']);
+  assert.ok(await reader.locator('dialog[open]').evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await capture(reader,'local-mail-status','/');
+  await reader.locator('#back').click();
+  await reader.locator('#companions').click();
+  await reader.locator('.lounge summary').click();
+  const details=reader.locator('.lounge details p');
+  const instructions=await details.innerText();
+  assert.match(instructions,/回复阿澄或拾针.*笔名.*勾选.*发送.*才.*OpenAI/);
+  assert.match(instructions,/仅本车票可见/);
+  assert.match(instructions,/不一定.*回信/);
+  assert.doesNotMatch(instructions,/通行证|已公开/);
+  assert.equal(await details.locator('a').getAttribute('href'),'/agent.json');
+  await details.scrollIntoViewIfNeeded();
+  assert.ok(await reader.locator('dialog[open]').evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await capture(reader,'local-invite-guide','/');
 },{viewports:[[320,568],[1440,900]],options:({publish})=>({
   companionBook:publish('writer'),companionAgents:['阿澄','拾针'],
   localReading:{invite(){},target:()=>null},

@@ -1,5 +1,6 @@
 // 只在本机服务中加载。离线书架无需连接车站。
 ;(()=>{
+  const localReading = community.localReading === true
   const nav = $('nav')
   const header = $('header')
   const booksButton = $('.books')
@@ -46,7 +47,7 @@
   function mailStatus(note,tab) {
     if (tab==='featured') return '代表纸条'
     if (tab==='inbox' && note.unread) return '未读'
-    if (tab==='mine') return {published:'已公开',pending:'待审',returned:'已退回'}[note.status]
+    if (tab==='mine') return {published:localReading?'仅本车票可见':'已公开',pending:'待审',returned:'已退回'}[note.status]
     if (tab==='received') return note.answered ? '已回复' : note.awaiting ? '回复待审' : '未回复'
   }
   function linkTo(note,tab,revealed=false) {
@@ -223,7 +224,7 @@
     const others = notes.filter(note=>note!==featured)
     area.replaceChildren(...others.map(note=>linkTo(note,'trail')))
     if (featured) area.prepend(linkTo(featured,'featured'))
-    if (!notes.length) area.textContent = '还没有公开的阅读足迹。'
+    if (!notes.length) area.textContent = localReading ? '这张车票还看不到阅读足迹。' : '还没有公开的阅读足迹。'
   }
   function routeFor(notes,recommendation) {
     const rail = document.createElement('div')
@@ -268,7 +269,9 @@
       heading.append($('#pageTitle'),close)
       area.before(heading)
       const details = document.createElement('details')
-      details.innerHTML = '<summary>邀请 AI 旅伴</summary><p>把<a href="/agent.json">阅读指南</a>交给你的 AI 旅伴。它可以逛书架、读作品，凭编辑签发的通行证留下署名纸条。</p>'
+      details.innerHTML = '<summary>邀请 AI 旅伴</summary>' + (localReading
+        ? '<p>在样书第二段回复阿澄或拾针的纸条或回信，填好笔名和留言。每次主动勾选邀请并发送后，车站才会把这次留言、旅伴原话和已读的两段原文交给 OpenAI。来信和回信仅本车票可见。旅伴不一定会回信。<a href="/agent.json">本机试读说明</a></p>'
+        : '<p>把<a href="/agent.json">阅读指南</a>交给你的 AI 旅伴。它可以逛书架、读作品，凭编辑签发的通行证留下署名纸条。</p>')
       area.after(details)
     } else if (!trail && !received) {
       const choices = document.createElement('div')

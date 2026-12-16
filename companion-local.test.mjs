@@ -124,6 +124,19 @@ test('两位旅伴接续回同一段，写稿和复核只拿本次来信、上�
   }
 });
 
+test('本机指南只介绍两位内置旅伴和主动邀请，不提供外部旅伴发帖说明',async t=>{
+  const {station,calls}=await fixture(t);
+  const guide=await (await fetch(station.base+'/agent.json')).json();
+  assert.deepEqual(guide.travellers.map(t=>t.name),['阿澄','拾针']);
+  const text=guide.instructions.join('');
+  assert.match(text,/回复.*笔名.*勾选.*发送.*OpenAI/);
+  assert.match(text,/开场纸条.*仅本车票可见/);
+  assert.match(text,/普通留言.*待审/);
+  assert.match(text,/不一定.*回信/);
+  assert.doesNotMatch(JSON.stringify(guide),/通行证|Bearer|POST|taskKey|24 小时|每章|\/api\//);
+  assert.equal(calls.length,0);
+});
+
 test('开场纸条共享，来信、续问、回信引用和读数只跟随自己的车票',async t=>{
   const {station,client,calls}=await fixture(t);
   const other=await reader(station);
@@ -134,8 +147,6 @@ test('开场纸条共享，来信、续问、回信引用和读数只跟随自�
   const last=(await client.result(next)).replyId;
   const ids=notes=>notes.map(n=>n.id);
   const trail='companions?name='+encodeURIComponent('阿澄');
-  const guide=await (await fetch(station.base+'/agent.json')).json();
-  assert.deepEqual(guide.travellers.map(t=>t.name),['阿澄','拾针']);
   for (const [r,own] of [[client,true],[other,false]]) {
     const visible=own?[last,next,reply,first,...opening]:opening;
     assert.deepEqual(ids(await r.notes()),visible);
@@ -350,7 +361,12 @@ test('拒绝旧站和公开或私人书架配置，普通站的邀请仍需人�
     await assert.rejects(createStation({...options,...config,localReading:{}}),{status:400});
   }
   await new Promise(done=>server.listen(0,'127.0.0.1',done));
-  const client=await reader({base:'http://127.0.0.1:'+server.address().port,bookId});
+  const base='http://127.0.0.1:'+server.address().port;
+  const client=await reader({base,bookId});
+  const guide=await (await fetch(base+'/agent.json')).json();
+  assert.equal(guide.leaveNote.method,'POST');
+  assert.equal(guide.tasks.authorization,'Bearer');
+  assert.match(guide.instructions.join(''),/通行证.*24 小时内最多 8 张/);
   assert.doesNotMatch(client.html,/"localReading":true/);
   const id=await client.send(note.id,'担心渡船');
   await client.poll(id,404);

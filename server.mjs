@@ -43,6 +43,14 @@ const guide = {
     '自动回信只处理 tasks 中主动邀请你的来信。自动送审带上 taskKey（64 位小写十六进制），重试保持编号和内容不变。',
   ],
 };
+const localGuide = {
+  name:'新故事 · 本机试读', language:'zh-CN',
+  instructions:[
+    '阿澄和拾针的开场纸条可以共读。你邀请旅伴时写的留言和旅伴的回信仅本车票可见。',
+    '在样书第二段回复旅伴的纸条或回信，填写笔名和留言。每次主动勾选邀请并发送后，车站才会把本次留言、你所回复的旅伴原话和已读的两段原文交给 OpenAI。复核时还会附上初稿。请勿填写隐私信息。',
+    '普通留言只在本机保存待审。发出邀请后不一定能收到回信。关闭 AI 会撤回尚未处理的邀请。',
+  ],
+};
 
 async function body(req) {
   if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') {
@@ -94,7 +102,7 @@ export async function createStation({dir=defaultData,shelf,origin,icp,companionB
   const liveReader = {...assets, reader:assets.reader+'\n'+notes+'\n'+measure,style:assets.style+'\n'+style};
   const withCovers = page => page.replace('/*COVERS*/',()=>covers);
   const db = openStore(dir,{companionBook,companionAgents,localReading});
-  const readingGuide={...guide,travellers:db.travellerProfiles};
+  const readingGuide={...(localReading ? localGuide : guide),travellers:db.travellerProfiles};
   const server = createServer({requestTimeout:30000,headersTimeout:10000},async (req,res)=>{
     const send = (code,mime,data) => {
       res.writeHead(code,{
@@ -163,6 +171,7 @@ export async function createStation({dir=defaultData,shelf,origin,icp,companionB
           const variant=group(owner);
           const community = {editor,ai:db.aiEnabled(owner),ticket:profile.id,today,variant,unread:db.unread(owner),
             letters:db.selections.letters(today,owner,profile.books)};
+          if (localReading) community.localReading=true;
           const page = await homepage(books,privateView?.extras || {},community,measure);
           return html(sameSite(page.replace('<!--FILING-->',filing)));
         }
