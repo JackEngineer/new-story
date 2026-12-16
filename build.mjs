@@ -9,13 +9,17 @@ const usage = '用法：node build.mjs --title 书名 --out 外部路径/reader.
 
 export function parseChapter(markdown) {
   const lines = markdown.replace(/^\uFEFF/u, '').replace(/\r\n?/gu, '\n').split('\n');
-  const match = /^#[\t ]+(第[0-9零〇一二三四五六七八九十百千万两]+章)(?:[\t ]*[：:][\t ]*|[\t ]+)(.+)$/u.exec(lines[0]);
+  const volume = /^#[\t ]+(第[0-9零〇一二三四五六七八九十百千万两]+卷(?:(?:[\t ]*[：:][\t ]*|[\t ]+)\S.*)?)$/u.exec(lines[0].trimEnd());
+  const start = volume ? lines.findIndex((line, i) => i > 0 && line.trim()) : 0;
+  const match = /^#[\t ]+(第[0-9零〇一二三四五六七八九十百千万两]+章)(?:[\t ]*[：:][\t ]*|[\t ]+)(.+)$/u.exec(lines[start]);
   if (!match) throw new Error('章节首行需要包含章序和章名。');
   const title = match[2].replace(/\s*(?:（v\d+(?:\.\d+)*）|\(v\d+(?:\.\d+)*\))\s*$/iu, '').trim();
-  const paragraphs = lines.slice(1).join('\n').split(/\n[\t ]*\n/gu).map(text => text.trim()).filter(Boolean);
+  const paragraphs = lines.slice(start + 1).join('\n').split(/\n[\t ]*\n/gu).map(text => text.trim()).filter(Boolean);
   if (!title) throw new Error('章节缺少章名。');
   if (!paragraphs.length) throw new Error('章节正文不能为空。');
-  return { heading: match[1], title, paragraphs };
+  const chapter = { heading: match[1], title, paragraphs };
+  if (volume) chapter.volume = volume[1];
+  return chapter;
 }
 
 export function scriptJSON(value) {

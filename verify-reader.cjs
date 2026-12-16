@@ -15,7 +15,8 @@ async function openReader(t, reducedMotion = 'no-preference') {
     const file = join(dir, num + '.md');
     const paragraphs = Array.from({ length: 42 }, (_, i) =>
       '第' + (i + 1) + '段。' + '海鸥停在一盏**旧灯**上，等远处的船调头。'.repeat(3));
-    await fs.writeFile(file, ['# 第' + num + '章 灯塔（v1）', ...paragraphs].join('\n\n'));
+    const volume = num === 2 ? '# 第二卷：远航\n\n' : '';
+    await fs.writeFile(file, volume + ['# 第' + num + '章 灯塔（v1）', ...paragraphs].join('\n\n'));
     files.push(file);
   }
   const out = join(dir, 'reader.html');
@@ -45,8 +46,12 @@ test('离线阅读支持连续滚动、跳章、重排和续读', async t => {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
 
   await click('目录');
+  assert.equal(await page.locator('#contents button').count(), 3);
+  assert.equal(await page.locator('#contents button').nth(1).locator('.volume').innerText(), '第二卷：远航');
   await page.getByRole('button', { name: /第2章/ }).click();
   const second = page.getByRole('article').nth(1);
+  assert.equal(await second.locator('.chapter .volume').innerText(), '第二卷：远航');
+  assert.equal(await second.getByRole('paragraph').count(), 42);
   assert.ok(Math.abs((await second.boundingBox()).y) < 2);
   const target = second.getByRole('paragraph').nth(20);
   const checkPosition = async () => {

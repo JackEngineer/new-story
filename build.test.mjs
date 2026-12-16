@@ -30,6 +30,16 @@ test('解析中文章序、版本、CRLF 和空行，保留正文标记', () => 
   assert.deepEqual(parseChapter('# 第01章 章名 (v2.1)\n\n正文'), { heading: '第01章', title: '章名', paragraphs: ['正文'] });
 });
 
+test('章名前的卷名独立保留，不改变段号或跳过正文', () => {
+  assert.deepEqual(parseChapter('\ufeff# 第二卷：远航\r\n \r\n# 第十章：潮声（v2）\r\n\r\n第一段。\r\n\r\n第二段。'), {
+    volume: '第二卷：远航', heading: '第十章', title: '潮声', paragraphs: ['第一段。', '第二段。'],
+  });
+  assert.equal(parseChapter('# 第3卷\n# 第11章 渡口\n风停了。').volume, '第3卷');
+  for (const text of ['# 第二卷：远航', '# 第二卷\n\n# 第十章 潮声', '# 第二卷\n不能丢的题记\n# 第十章 潮声\n正文', '# 其他标题\n# 第十章 潮声\n正文']) {
+    assert.throws(() => parseChapter(text));
+  }
+});
+
 test('拒绝无标题和空章', () => {
   for (const text of ['正文', '\n# 第一章 标题\n正文', '# 第一章\n正文', '# 第一章 (v2)\n正文', '# 第一章 标题\n \n']) {
     assert.throws(() => parseChapter(text));

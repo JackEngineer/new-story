@@ -175,6 +175,8 @@ h1 {
   opacity: .19;
   background-color: color-mix(in srgb, var(--tint-ink) 29%, transparent);
 }
+.volume { display: block; color: var(--muted); font: 14px/1.6 var(--song); overflow-wrap: anywhere }
+.chapter .volume { max-width: min(25em,78vw); letter-spacing: .08em; margin-bottom: 12px }
 .number, .ornament { display: flex; align-items: center; justify-content: center; gap: 18px; color: var(--gold) }
 .number { font: 16px var(--song); letter-spacing: .24em; text-indent: .24em }
 .number::before, .number::after, .ornament::before, .ornament::after {
@@ -284,7 +286,8 @@ dialog::backdrop { background: #040b185e; backdrop-filter: blur(4px) }
   overflow-wrap: anywhere;
 }
 #contents button + button { border-top: 1px solid var(--line) }
-#contents span { flex: none; font: 14px var(--sans); color: var(--muted) }
+#contents button > span:first-child { flex: none; font: 14px var(--sans); color: var(--muted) }
+#contents .volume { margin-bottom: 4px }
 #contents button[aria-current], #contents button[aria-current] span { color: var(--gold); font-weight: bold }
 #prefs { padding: 24px 26px 30px }
 .group { gap: 10px; font-size: 15px }

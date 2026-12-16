@@ -32,7 +32,12 @@ function paragraph(source) {
 
 const articles = book.chapters.map((chapter, index) => {
   const entry = element('button');
-  entry.append(element('span', chapter.heading), chapter.title);
+  entry.append(element('span', chapter.heading));
+  if (chapter.volume) {
+    const label = element('span');
+    label.append(element('small', chapter.volume, 'volume'), chapter.title);
+    entry.append(label);
+  } else entry.append(chapter.title);
   entry.onclick = () => jump(index, !!ticket);
   contents.append(entry);
 
@@ -46,7 +51,9 @@ const articles = book.chapters.map((chapter, index) => {
   }
   title.id = 'chapter-' + (index + 1);
   article.setAttribute('aria-labelledby', title.id);
-  intro.append(art, element('div', chapter.heading, 'number'), title);
+  intro.append(art);
+  if (chapter.volume) intro.append(element('div', chapter.volume, 'volume'));
+  intro.append(element('div', chapter.heading, 'number'), title);
   const body = element('div', '', 'text');
   body.append(...chapter.paragraphs.map(paragraph));
   article.append(intro, body);
