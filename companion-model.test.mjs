@@ -607,7 +607,7 @@ test('对话试读只写一封，独立复核不改写，四人按单稿计费',
     assert.equal(stages.actualReviewCost(usage,reply),estimate(usage));
     value={anchor:'',readerCue:'',verdict:'skip',reason:'答非所问'};
     assert.deepEqual(await stages.review(reply,draft),{action:'skip',text:'',usage});
-    for (const patch of [{verdict:'rewrite'},{text:'改稿'},{reason:''},{anchor:'家门'},{readerCue:'不是'}]) {
+    for (const patch of [{verdict:'rewrite'},{text:'改稿'},{reason:''},{anchor:'家门'},{readerCue:'不是'},{readerCue:'绕开'}]) {
       value={...keep,...patch};
       await assert.rejects(stages.review(reply,draft),{permanent:true,usage});
     }
@@ -618,10 +618,15 @@ test('对话试读只写一封，独立复核不改写，四人按单稿计费',
     const legacy=readingStages({agent},apiKey);
     assert.match(writer.instructions,/不用引号/);
     assert.ok(writer.instructions.includes({拾针:'字眼',小满:'搭把手',逆风:'换个位置',阿澄:'没说出口'}[agent]));
-    assert.match(writer.instructions,/读者没说过/);
+    assert.match(writer.instructions,/接着上张纸条.*转念/);
+    assert.match(editor.instructions,/无故推翻.*有理由地转念/);
+    assert.match(editor.instructions,/共鸣.*不要求新解读/);
     for (const body of [writer,editor]) {
-      assert.match(body.instructions,/没写不等于没做/);
-      assert.match(body.instructions,/先后.*同时/);
+      const input=JSON.parse(body.input);
+      assert.equal(input.我之前写的纸条,reply.parentText);
+      assert.equal(input.读者刚回给我的话,reply.text);
+      assert.match(body.instructions,/书中人.*原文.*读者.*来信.*不能.*互换/);
+      assert.match(body.instructions,/纸条.*旅伴.*读者没说过/);
     }
     value={action:'note',text:'这回停下来的时间是不是长了些？'};
     await stages.decide(note);
@@ -634,17 +639,21 @@ test('对话试读只写一封，独立复核不改写，四人按单稿计费',
     }
     if (agent==='逆风') {
       for (const body of [writer,noteBody]) assert.match(body.instructions,/人物能看到或听到/);
+      assert.match(noteBody.instructions,/此刻.*不同.*不算换位/);
     }
-    if (agent==='小满' || agent==='逆风') {
-      assert.match(noteBody.instructions,/没有依据.*skip/);
-      for (const body of [writer,noteBody]) assert.match(body.instructions,/语病/);
-    }
+    if (agent==='小满' || agent==='逆风') assert.match(noteBody.instructions,/没有依据.*skip/);
     assert.deepEqual(noteBody.text.format.schema.required,['action','text']);
     assert.equal(stages.reserveCost(note),cost(calls.at(-1)));
     assert.ok(stages.reserveReviewCost(note,draft)>legacy.reserveReviewCost(note,draft));
     value={verdict:'keep',anchor:'门槛',readerCue:'',fault:'none',fragment:'',issue:'',text:''};
     await stages.review(note,draft);
-    assert.match(JSON.parse(calls.at(-1)).instructions,/没写不等于没做/);
+    const noteEditor=JSON.parse(calls.at(-1));
+    for (const body of [writer,editor,noteBody,noteEditor]) {
+      assert.match(body.instructions,/没写不等于没做/);
+      assert.match(body.instructions,/先后.*同时/);
+      assert.match(body.instructions,/转述.*语气/);
+      assert.match(body.instructions,/语病.*英文/);
+    }
     assert.equal(stages.reserveReviewCost(note,draft),cost(calls.at(-1)));
   }
 });
