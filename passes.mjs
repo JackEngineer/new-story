@@ -137,10 +137,12 @@ export function createPasses({db,one,all,run,atomic,active,chapterOf,ensure,now,
       return atomic(() => {
         book(owner,id);
         ensure(typeof saved==='boolean','请检查收藏状态。');
+        // 读过的书用书签时间和本机阅读记录合并排序，收藏操作不能抢占续读。
         if (saved) run(`INSERT INTO pass_books(owner,bookId,saved,updatedAt) VALUES (?,?,1,?)
-          ON CONFLICT(owner,bookId) DO UPDATE SET saved=1,updatedAt=excluded.updatedAt`,owner,id,now());
+          ON CONFLICT(owner,bookId) DO UPDATE SET saved=1,
+          updatedAt=CASE WHEN chapter>0 THEN updatedAt ELSE excluded.updatedAt END`,owner,id,now());
         else {
-          run('UPDATE pass_books SET saved=0,updatedAt=? WHERE owner=? AND bookId=?',now(),owner,id);
+          run('UPDATE pass_books SET saved=0 WHERE owner=? AND bookId=?',owner,id);
           prune(owner,id);
         }
       });

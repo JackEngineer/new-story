@@ -13,6 +13,21 @@ function setup(t) {
   t.after(() => { db.close(); rmSync(path, { recursive:true, force:true }); });
   return { db, path, restart(options) { db.close(); return db = openStore(path,options); } };
 }
+test('书库按最后上架章节排序，待审续章不改变顺序', t => {
+  const {db}=setup(t);
+  const post = changes => db.submit('one',{...draft,...changes}).id;
+  const approve = id => db.review('submissions',id,{action:'approve'});
+  const order = () => db.catalog().map(book=>book.id);
+  const first=post({});
+  approve(first);
+  const second=post({title:'橘色窗户'});
+  approve(second);
+  const next=post({bookId:first});
+  assert.deepEqual(order(),[second,first]);
+  approve(next);
+  assert.deepEqual(order(),[first,second]);
+});
+
 test('初稿与续章分别审核，待审内容只对投稿人和编辑可见，重启保留', t => {
   const f = setup(t);
   const { db } = f;

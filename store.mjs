@@ -263,7 +263,9 @@ export function openStore(dir,{companionBook,companionAgents=['拾针'],localRea
     catalog() {
       return all(`SELECT s.id,s.title,s.author,s.cover,s.intro,${completeFlag('s')},substr(s.text,1,180) AS sample,s.chapterTitle,
           (SELECT count(*) FROM submissions c WHERE c.bookId=s.id AND c.status='published') AS count
-          FROM submissions s WHERE s.chapterNumber=1 AND s.status='published' ORDER BY s.rowid DESC`)
+          FROM submissions s WHERE s.chapterNumber=1 AND s.status='published'
+          ORDER BY (SELECT max(updatedAt) FROM submissions c WHERE c.bookId=s.id AND c.status='published') DESC,
+            (SELECT max(rowid) FROM submissions c WHERE c.bookId=s.id AND c.status='published') DESC`)
         .map(({sample,chapterTitle,...row}) => {
           const excerpt = paragraphs(sample).slice(0,2).join('\n').replaceAll('**','');
           return { ...row, complete:!!row.complete, world:worlds.get(row.cover), intro:row.intro || [...excerpt.split('\n')[0]].slice(0,75).join(''),

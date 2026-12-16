@@ -23,6 +23,26 @@ function publish(db, owner, data = {}) {
 }
 const end = {chapter:1,block:2,fraction:1,finished:true,seenCount:1};
 
+test('收藏或取消收藏旧书不会改写阅读时间和最近在读的顺序', t => {
+  t.mock.timers.enable({apis:['Date'],now:Date.UTC(2027,0,1)});
+  const {db}=setup(t);
+  const {owner}=db.passes.identify(secret());
+  const old=publish(db,'one');
+  const latest=publish(db,'two',{title:'又见潮水'});
+  const mark={chapter:1,block:1,fraction:0,finished:false,seenCount:1};
+  db.passes.progress(owner,old,mark);
+  const first=db.passes.profile(owner).books[0];
+  t.mock.timers.tick(1000);
+  db.passes.progress(owner,latest,mark);
+  for(const saved of [true,false]){
+    t.mock.timers.tick(1000);
+    db.passes.save(owner,old,saved);
+    const [current,previous]=db.passes.profile(owner).books;
+    assert.equal(current.id,latest);
+    assert.deepEqual(previous,{...first,saved});
+  }
+});
+
 test('车票接管旧投稿，身份和书架重开仍在，前端 ID 不含凭证或摘要', t => {
   const f = setup(t), raw = secret();
   const book = publish(f.db,hash(raw));
