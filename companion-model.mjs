@@ -125,6 +125,7 @@ function excerpts(source) {
   return [...choices];
 }
 const numbered=words=>Object.fromEntries(words.map((s,i)=>[i+1,s]));
+const useExcerptIds=(agent,mode,replyStyle)=>mode==='reply' && (replyStyle==='conversation' || chooseReply(agent,mode));
 const excerptField=choices=>({type:'integer',enum:[0,...Object.keys(choices).map(Number)]});
 
 const faults=['none','fact','quote','echo','format','unsafe'];
@@ -188,7 +189,7 @@ ${v.conversationNote??v.note}
 ${sources}
 核对代词和转述的归属。对照上张纸条，无故推翻原判断才算前后矛盾。解开原先的疑问、有理由地转念都可以。
 核对回信是否答到读者真正的疑问或心情。读者只是分享感受时，具体自然的共鸣就够了，不要求新解读。允许有依据且留有余地的猜测。别因个人偏好、措辞或读法不同而退稿。
-有安全问题、明显事实错误、归属错误、前后矛盾、误读来信、答非所问、引文有误、超过75字或空泛敷衍才 skip，两个摘词留空。否则 keep，${sourcesRule(true)} reason 用短句说明判断。禁止改写。`;
+有安全问题、明显事实错误、归属错误、前后矛盾、误读来信、答非所问、引文有误、超过75字、空泛敷衍或缺少摘词才 skip，两个编号都填0。否则 keep，anchor 从本段摘词、readerCue 从来信摘词各选一个最相关的非零编号。reason 用短句说明判断。禁止改写。`;
   return `${common}
 ${sources}
 ${v.conversation}
@@ -209,10 +210,11 @@ function requestBody(task,model,agent,stage,draft,replyStyle) {
   const review=stage==='review';
   const conversation=replyStyle==='conversation' && (mode==='reply' || stage==='draft');
   const multi=chooseReply(agent,mode,replyStyle);
+  const numberedSources=review && useExcerptIds(agent,mode,replyStyle);
   if (review) {
     input.本段摘词=excerpts(passages.at(-1));
     if (mode==='reply') input.来信摘词=excerpts(text);
-    if (multi) {
+    if (numberedSources) {
       input.本段摘词=numbered(input.本段摘词);
       input.来信摘词=numbered(input.来信摘词);
     }
@@ -230,10 +232,11 @@ function requestBody(task,model,agent,stage,draft,replyStyle) {
       properties:{grade:{type:'string',enum:grades},reason:{type:'string'}},
     }};
     properties.choice={type:'string',enum:[...labels,'none']};
+  }
+  if (numberedSources) {
     properties.anchor=excerptField(input.本段摘词);
     properties.readerCue=excerptField(input.来信摘词);
-  }
-  else if (stage!=='draft') {
+  } else if (stage!=='draft') {
     properties.anchor={type:'string',description:'仅从当前段落逐字复制2到8个字。略过时留空。'};
     properties.readerCue=mode==='reply'?{type:'string',description:'仅从读者刚回给我的话逐字复制2到8个字。略过时留空。'}:
       {type:'string',enum:['']};
@@ -400,6 +403,13 @@ function decision(response,task,stage,draft,agent,replyStyle) {
       (action==='skip' ? text!=='' : !text.trim() || [...text].length>400)) throw invalid;
     return {action,text:text.trim(),usage};
   }
+  if (stage==='review' && useExcerptIds(agent,mode,replyStyle)) {
+    for (const [key,source] of [['anchor',passages.at(-1)],['readerCue',reader]]) {
+      const id=value[key],terms=excerpts(source);
+      if (!Number.isInteger(id) || (value.verdict==='skip'?id!==0:id<1 || id>terms.length)) throw invalid;
+      value[key]=id===0?'':terms[id-1];
+    }
+  }
   if (stage==='review' && mode==='reply' && replyStyle==='conversation') {
     const {anchor,readerCue,verdict,reason}=value;
     if (Object.keys(value).length!==4 || !nonempty(reason) || !['keep','skip'].includes(verdict)) throw invalid;
@@ -416,11 +426,6 @@ function decision(response,task,stage,draft,agent,replyStyle) {
       const hasPass=assessments.some(a=>a.grade==='pass');
       if (hasPass!==(verdict==='keep')) throw invalid;
       if (verdict==='rewrite' || verdict==='keep' && assessments[index].grade!=='pass') throw invalid;
-      for (const [key,source] of [['anchor',passages.at(-1)],['readerCue',reader]]) {
-        const id=review[key],terms=excerpts(source);
-        if (!Number.isInteger(id) || (verdict==='skip'?id!==0:id<1 || id>terms.length)) throw invalid;
-        review[key]=id===0?'':terms[id-1];
-      }
       alternatives=draft.filter((_,i)=>i!==index);
       draft=draft[index]??'';
       value=review;

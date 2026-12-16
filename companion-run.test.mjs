@@ -102,7 +102,7 @@ for (const conversation of [false,true]) test(conversation?'单稿对话服务�
   if (conversation) {
     env.STORY_COMPANION_REPLY_STYLE='conversation';
     replies.splice(2,2,{action:'reply',text:'可能想进来，又怕鞋底的水弄湿地板吧。'},
-      {verdict:'keep',anchor:'门外',readerCue:'想进来',reason:'回答了读者的猜测'});
+      {verdict:'keep',anchor:1,readerCue:1,reason:'回答了读者的猜测'});
   }
   const worker=openService(env,async(_,req)=>{
     requests.push(JSON.parse(req.body).model);

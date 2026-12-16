@@ -10,7 +10,7 @@ import {openLocalReading} from './companion-local.mjs';
 
 const sample={title:'等渡船',passages:['老人把钟拨快了一刻。','他把船票压在钟下。'],future:'后来他把船卖了。',
   notes:{阿澄:'他怕有人等急了吧。',拾针:'那一刻钟，跟发船的时间一样长吗？'}};
-const keep={verdict:'keep',anchor:'船票',readerCue:'担心',reason:'回应了来信。'};
+const keep={verdict:'keep',anchor:1,readerCue:1,reason:'回应了来信。'};
 const answer=i=>({action:'reply',text:'把时间藏在票下面，是不是怕盯着看更慢？第'+i+'回。'});
 function model(value) {
   return Response.json({status:'completed',usage:{input_tokens:100,output_tokens:10},
@@ -194,7 +194,7 @@ test('普通留言待审，缺少车票、非旅伴原帖和无法摘词的邀�
 test('同一旅伴写稿断流、复核拒绝、复核断流和重复稿均不重发，后续来信仍各自对应',async t=>{
   const seen=[];
   const fail=()=>{ throw Object.assign(Error('断流'),{code:'ECONNRESET'}); };
-  const actions=[fail,answer(2),{...keep,anchor:'',readerCue:'',verdict:'skip'},answer(4),fail,
+  const actions=[fail,answer(2),{...keep,anchor:0,readerCue:0,verdict:'skip'},answer(4),fail,
     answer(6),keep,answer(6),keep,answer(10),keep];
   const {station,client}=await fixture(t,{modelFetch:async(_,req)=>{
     const input=JSON.parse(JSON.parse(req.body).input);

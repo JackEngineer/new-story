@@ -309,6 +309,7 @@ test('独立复核重新读原文和来信，隔离写稿请求和初稿中的�
   assert.equal(b.model,'gpt-5.4');
   assert.equal(b.reasoning.effort,'low');
   assert.deepEqual(b.text.format.schema.required,['anchor','readerCue','gain','fault','verdict','fragment','issue','text','valueQuote']);
+  for (const key of ['anchor','readerCue']) assert.equal(b.text.format.schema.properties[key].type,'string');
   assert.equal(b.store,false);
   assert.deepEqual(b.tools,[]);
   assert.equal(b.tool_choice,'none');
@@ -583,7 +584,7 @@ test('单独配置选稿型号只影响阿澄和小满的三稿复核，预扣�
 test('对话试读只写一封，独立复核不改写，四人按单稿计费',async()=>{
   const {readingStages,estimate}=await import('./companion-run.mjs');
   const draft='我也怕那一声响，扫帚停下时我跟着松了口气。';
-  const keep={anchor:'扫帚',readerCue:'怕吵醒',verdict:'keep',reason:'接住了担心'};
+  const keep={anchor:1,readerCue:1,verdict:'keep',reason:'接住了担心'};
   for (const {name:agent} of tastes) {
     const calls=[];
     let value={action:'reply',text:draft};
@@ -594,10 +595,20 @@ test('对话试读只写一封，独立复核不改写，四人按单稿计费',
     assert.deepEqual(await stages.decide(reply),{...value,usage});
     value=keep;
     assert.deepEqual(await stages.review(reply,draft),{action:'reply',text:draft,usage});
+    assert.equal(calls.length,2);
     const [writer,editor]=calls.map(JSON.parse);
     assert.deepEqual(writer.text.format.schema.required,['action','text']);
     assert.ok(writer.instructions.includes(agent) && writer.instructions.includes('分享'));
     assert.deepEqual(editor.text.format.schema.required,['anchor','readerCue','verdict','reason']);
+    const {本段摘词,来信摘词}=JSON.parse(editor.input);
+    for (const [key,terms,source] of [['anchor',本段摘词,reply.passages.at(-1)],['readerCue',来信摘词,reply.text]]) {
+      const ids=Object.keys(terms).map(Number);
+      assert.ok(ids.length>0 && ids.length<=16);
+      assert.deepEqual(ids,ids.map((_,i)=>i+1));
+      assert.ok(Object.values(terms).every(s=>source.includes(s) && [...s].length>=2 && [...s].length<=8));
+      assert.deepEqual(editor.text.format.schema.properties[key],{type:'integer',enum:[0,...ids]});
+    }
+    assert.match(editor.instructions,/anchor.*本段摘词.*readerCue.*来信摘词.*非零编号/);
     assert.equal(editor.model,'gpt-5.4-mini');
     assert.equal(editor.max_output_tokens,300);
     const cost=body=>estimate({input:Buffer.byteLength(body)+1024,output:300});
@@ -605,9 +616,9 @@ test('对话试读只写一封，独立复核不改写，四人按单稿计费',
     assert.equal(stages.reserveReviewCost(reply,draft),cost(calls[1]));
     assert.ok(stages.reviewLimit(reply)>=cost(calls[1]));
     assert.equal(stages.actualReviewCost(usage,reply),estimate(usage));
-    value={anchor:'',readerCue:'',verdict:'skip',reason:'答非所问'};
+    value={anchor:0,readerCue:0,verdict:'skip',reason:'答非所问'};
     assert.deepEqual(await stages.review(reply,draft),{action:'skip',text:'',usage});
-    for (const patch of [{verdict:'rewrite'},{text:'改稿'},{reason:''},{anchor:'家门'},{readerCue:'不是'},{readerCue:'绕开'}]) {
+    for (const patch of [{verdict:'rewrite'},{text:'改稿'},{reason:''},{anchor:'扫帚'},{readerCue:'怕吵醒'}]) {
       value={...keep,...patch};
       await assert.rejects(stages.review(reply,draft),{permanent:true,usage});
     }
@@ -648,6 +659,9 @@ test('对话试读只写一封，独立复核不改写，四人按单稿计费',
     value={verdict:'keep',anchor:'门槛',readerCue:'',fault:'none',fragment:'',issue:'',text:''};
     await stages.review(note,draft);
     const noteEditor=JSON.parse(calls.at(-1));
+    assert.ok(Array.isArray(JSON.parse(noteEditor.input).本段摘词));
+    assert.equal(noteEditor.text.format.schema.properties.anchor.type,'string');
+    assert.deepEqual(noteEditor.text.format.schema.properties.readerCue,{type:'string',enum:['']});
     for (const body of [writer,editor,noteBody,noteEditor]) {
       assert.match(body.instructions,/没写不等于没做/);
       assert.match(body.instructions,/先后.*同时/);
@@ -655,5 +669,39 @@ test('对话试读只写一封，独立复核不改写，四人按单稿计费',
       assert.match(body.instructions,/语病.*英文/);
     }
     assert.equal(stages.reserveReviewCost(note,draft),cost(calls.at(-1)));
+  }
+});
+
+test('对话复核辨别两处编号的范围和类型，两处均为零才能略过，缺摘词不能保留',async()=>{
+  const {createReviewer}=await import('./companion-model.mjs');
+  const task={...reply,passages:['扫帚，门槛。'],text:'孩子？'};
+  const draft='我也猜他担心扫帚磕着门槛，吵醒了孩子。';
+  const keep={anchor:2,readerCue:1,verdict:'keep',reason:'回答了疑问'};
+  const skip={anchor:0,readerCue:0,verdict:'skip',reason:'无法核对'};
+  let value=keep,body;
+  const review=createReviewer({apiKey,agent:'逆风',replyStyle:'conversation',fetchImpl:async(_,req)=>{
+    body=JSON.parse(req.body);
+    return Response.json({...result,output:[{...message(decision),content:[{type:'output_text',text:JSON.stringify(value)}]}]});
+  }});
+  assert.deepEqual(await review(task,draft),{action:'reply',text:draft,usage});
+  const {本段摘词,来信摘词}=JSON.parse(body.input);
+  assert.deepEqual(本段摘词,{1:'扫帚',2:'门槛'});
+  assert.deepEqual(来信摘词,{1:'孩子'});
+  for (const [key,tooLarge] of [['anchor',3],['readerCue',2]]) {
+    for (const id of [0,-1,1.5,tooLarge,'1',true,null,undefined]) {
+      value={...keep,[key]:id};
+      await assert.rejects(review(task,draft),{permanent:true,usage});
+    }
+    for (const id of [1,'0','',null,undefined]) {
+      value={...skip,[key]:id};
+      await assert.rejects(review(task,draft),{permanent:true,usage});
+    }
+  }
+  for (const [key,short] of [['anchor',{...task,passages:['风']}],['readerCue',{...task,text:'？？'}]]) {
+    value={...keep,anchor:1};
+    await assert.rejects(review(short,draft),{permanent:true,usage});
+    assert.deepEqual(body.text.format.schema.properties[key].enum,[0]);
+    value=skip;
+    assert.deepEqual(await review(short,draft),{action:'skip',text:'',usage});
   }
 });
