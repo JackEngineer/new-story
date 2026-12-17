@@ -4,6 +4,7 @@ club.css
 club.js
 covers.js
 cues.mjs
+edition.mjs
 gallery.css
 gallery.js
 home.html
@@ -19,6 +20,7 @@ notes.css
 notes.js
 passes.mjs
 press.html
+publish.mjs
 reader.css
 reader.js
 scene.js

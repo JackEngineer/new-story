@@ -26,6 +26,7 @@
 | 验证打包、阅读和动效 | [验证说明](README.md#验证)、[打包测试](build.test.mjs)、[阅读测试](verify-reader.cjs)、[车站测试](verify-station.cjs) |
 | 判断内容能否公开 | [公开范围](README.md#公开范围) |
 | 整理公网发布包 | [部署说明](README.md#部署到独立域名)、[运行文件清单](release-files.txt)、[独立开站测试](release.test.mjs) |
+| 已授权作品定稿后公开连载 | [发布说明](README.md#授权连载同步到公网)、[本机发送](online-sync.mjs)、[服务器入库](publish.mjs)、[阅读记录迁移](edition.mjs)、[上架测试](publish.test.mjs) |
 | 新增源码或配置 | [.gitignore](.gitignore) 中的公开路径 |
 
 ## 提交前

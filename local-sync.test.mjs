@@ -9,7 +9,8 @@ import { once } from 'node:events';
 import { openStore } from './store.mjs';
 import { createStation } from './server.mjs';
 import { syncBook, watchFinals } from './local-sync.mjs';
-import { digest, positions, scanManuscript } from './manuscript.mjs';
+import { positions } from './edition.mjs';
+import { digest, scanManuscript } from './manuscript.mjs';
 
 const owner='offline-listing-simulation';
 const start=['雾落在湿漉漉的货架上。','渡口的灯还在亮。','小舟已经靠岸了。'];

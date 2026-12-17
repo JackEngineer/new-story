@@ -6,8 +6,8 @@ import { chmod, lstat, mkdir, readdir, realpath, rename, writeFile } from 'node:
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { within } from './build.mjs';
-import { digest, positions, scanManuscript, stableRead } from './manuscript.mjs';
-import { excerpt } from './selections.mjs';
+import { digest, scanManuscript, stableRead } from './manuscript.mjs';
+import { relocate } from './edition.mjs';
 
 const here=fileURLToPath(import.meta.url);
 const project=dirname(here);
@@ -96,7 +96,7 @@ function changes(old,source) {
   return delta;
 }
 
-function approval(source,old,mode,scope,delta,ledgers) {
+function approval(source,old,mode,scope,delta,ledgers,publication) {
   const count=source.chapters.length;
   if (mode==='check') return 'preview';
   if (mode==='approve' && (!scope.length || scope.some(n=>!Number.isInteger(n) || n<1 || n>count)))
@@ -114,58 +114,9 @@ function approval(source,old,mode,scope,delta,ledgers) {
   const newest=Math.max(...delta.versions.map(n=>source.chapters[n-1].latest));
   if (!last || !ledgers.length || !ledgers.every((s,i)=>s.hash!==last[i] && s.mtime>=newest)) return 'waiting';
   // 旧章即使放在正式稿目录，也可能仍是修订草稿。用章纲中本批章号圈定自动同步范围。
-  const confirmed=ledgers[1].scope || delta.added;
+  const confirmed=ledgers[1].scope || (publication ? [] : delta.added);
   if (delta.versions.some(n=>!confirmed.includes(n))) return 'waiting';
   return 'approved';
-}
-
-function relocate(db,bookId,number,before,after,totals) {
-  const {exact,bookmark}=positions(before,after);
-  const marks=db.prepare('SELECT owner,block,finished,fraction FROM pass_books WHERE bookId=? AND chapter=?').all(bookId,number);
-  for (const m of marks) {
-    const block=m.finished ? after.length : bookmark(m.block);
-    const fraction=m.finished ? 1 : m.block && !exact(m.block) ? 0 : m.fraction;
-    db.prepare('UPDATE pass_books SET block=?,fraction=? WHERE owner=? AND bookId=?').run(block,fraction,m.owner,bookId);
-    if (block!==m.block || fraction!==m.fraction) totals.bookmarks++;
-  }
-  // 纸条和所有回复一起移动。匹配有歧义时保留原文和审核状态，不把讨论挂到猜测的段落。
-  const notes=db.prepare('SELECT id,paragraph,status FROM notes WHERE bookId=? AND chapter=?').all(bookId,number);
-  for (const note of notes) {
-    if (note.status==='detached') {
-      const saved=db.prepare('SELECT original,previous,canRestore FROM local_unplaced WHERE noteId=?').get(note.id);
-      if (!saved?.canRestore) continue;
-      const index=after.indexOf(saved.original);
-      if (index<0 || after.lastIndexOf(saved.original)!==index) continue;
-      db.prepare('UPDATE notes SET paragraph=?,status=? WHERE id=?').run(index+1,saved.previous,note.id);
-      db.prepare('DELETE FROM local_unplaced WHERE noteId=?').run(note.id);
-      totals.restored++;
-      continue;
-    }
-    const target=exact(note.paragraph);
-    if (target) {
-      if (target!==note.paragraph) {
-        db.prepare('UPDATE notes SET paragraph=? WHERE id=?').run(target,note.id);
-        totals.notes++;
-      }
-    } else {
-      const line=before[note.paragraph-1];
-      if (!line) throw Error('纸条的原始段落不存在');
-      const unique=before.indexOf(line)===before.lastIndexOf(line);
-      db.prepare('INSERT INTO local_unplaced VALUES (?,?,?,?)').run(note.id,line,note.status,Number(unique));
-      db.prepare("UPDATE notes SET status='detached' WHERE id=?").run(note.id);
-      totals.detached++;
-    }
-  }
-  const links=db.prepare('SELECT digest,paragraph FROM story_letters WHERE bookId=? AND chapter=?').all(bookId,number);
-  for (const link of links) {
-    const target=exact(link.paragraph);
-    if (!target) throw Error('已有摘录的原文发生变化，请先核对摘录');
-    db.prepare('UPDATE story_letters SET paragraph=? WHERE digest=?').run(target,link.digest);
-  }
-  if (number===1) {
-    const quotes=db.prepare("SELECT opening FROM openings WHERE bookId=? UNION SELECT opening FROM selections WHERE bookId=? AND opening<>''").all(bookId,bookId);
-    if (quotes.some(row=>!excerpt(after,row.opening))) throw Error('已选来信与新版首章不匹配，请先核对摘录');
-  }
 }
 
 function apply(db,config,old,source,proof,totals) {
@@ -246,7 +197,7 @@ export async function syncBook(file,{mode='check',chapters=[]}={}) {
     const proof=await ledgers(config.control);
     const source=await scanManuscript(config);
     const delta=changes(old,source);
-    const state=approval(source,old,mode,chapters,delta,proof);
+    const state=approval(source,old,mode,chapters,delta,proof,config.publication);
     const totals={state,...delta,chapters:source.chapters.length,paragraphs:source.chapters.reduce((n,c)=>n+c.paragraphs.length,0),
       unplaced:db.prepare("SELECT count(*) n FROM notes WHERE bookId=? AND status='detached'").get(config.id).n,
       images:source.assets.size,bookmarks:0,notes:0,detached:0,restored:0};
@@ -287,11 +238,28 @@ function describe(r) {
 
 // 仅监听写作流程第六步的控纲变动。普通的正文保存不会触发上架。
 export async function watchFinals(file,report=console.log) {
-  let watcher,timer,pending=Promise.resolve(),closed=false;
+  let watcher,timer,retry,pending=Promise.resolve(),closed=false;
+  const {publication}=await binding(file);
+  async function forward(){
+    if(closed || !publication) return;
+    clearTimeout(retry);
+    try {
+      const {sendEdition}=await import('./online-sync.mjs');
+      const result=await sendEdition(file);
+      if(result && !result.unchanged) report('已同步公网 '+result.revision.slice(0,12));
+    } catch(e) {
+      report('公网待同步，五分钟后重试。'+e.message);
+      if(!closed) retry=setTimeout(forward,300000);
+    }
+  }
   function check() {
     pending=pending.then(async()=>{
       if (closed) return;
-      try { report(describe(await syncBook(file,{mode:'resume'}))); }
+      try {
+        const result=await syncBook(file,{mode:'resume'});
+        report(describe(result));
+        if(result.state!=='waiting') void forward();
+      }
       catch (e) { report('同步暂停，保留原版。'+(e.code || e.message)); }
     });
     return pending;
@@ -309,7 +277,7 @@ export async function watchFinals(file,report=console.log) {
   }
   watcher?.on('error',()=>report('控纲监听已停止，请使用定稿同步命令并重启本机读者站。'));
   await check();
-  return ()=>{closed=true;clearTimeout(timer);watcher?.close();return pending;};
+  return ()=>{closed=true;clearTimeout(timer);clearTimeout(retry);watcher?.close();return pending;};
 }
 
 async function run([mode,file,...args]) {
@@ -319,12 +287,18 @@ async function run([mode,file,...args]) {
   if (mode!=='serve') {
     const result=await syncBook(file,{mode,chapters:args.map(Number)});
     console.log(describe(result));
+    if (mode!=='check' && result.state!=='waiting') {
+      const {sendEdition}=await import('./online-sync.mjs');
+      const sent=await sendEdition(file);
+      if(sent) console.log(sent.unchanged?'公网已是本次定稿':'公网同步成功',sent.revision.slice(0,12));
+    }
     return;
   }
   const {createStation}=await import('./server.mjs');
   const config=await binding(file);
   const server=await createStation({dir:config.dir,localBookId:config.id});
-  const stop=await watchFinals(file,line=>console.log(new Date().toISOString(),line));
+  const log=line=>console.log(new Date().toISOString(),line);
+  const stop=await watchFinals(file,log);
   server.once('close',stop);
   server.listen(4368,'127.0.0.1',()=>console.log('本机普通读者站已开启 http://127.0.0.1:4368/'));
 }

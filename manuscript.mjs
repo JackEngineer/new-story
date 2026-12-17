@@ -127,36 +127,3 @@ export async function scanManuscript(config) {
   }
   return {chapters,assets};
 }
-
-// 进度以一开始的段号为准，0 为章首。纸条只允许回到能精确识别的段落。
-export function positions(before, after) {
-  const index = lines => {
-    const result=new Map();
-    lines.forEach((text,i)=>result.set(text,result.has(text) ? 0 : i+1));
-    return result;
-  };
-  const old=index(before), current=index(after);
-  function exact(n) {
-    const text=before[n-1];
-    return old.get(text)===n ? current.get(text) || 0 : 0;
-  }
-  function bookmark(n) {
-    if (n===0 || exact(n)) return n===0 ? 0 : exact(n);
-    const text=before[n-1];
-    const candidates=[];
-    // 拆段、并段或小幅润色时，优先找仍保留原段首尾的唯一候选。
-    const prefix=text.slice(0,14), suffix=text.slice(-14);
-    after.forEach((line,i)=>{
-      if (line===text || (text.length>=14 && (line.includes(prefix) || line.includes(suffix)))) candidates.push(i+1);
-    });
-    if (candidates.length===1) return candidates[0];
-    let a=n-1, b=n+1;
-    while (a>0 && !exact(a)) a--;
-    while (b<=before.length && !exact(b)) b++;
-    const start=exact(a), end=exact(b) || (after.length+1);
-    const target=start<end ? start+(n-a)*(end-start)/(b-a) : n;
-    if (candidates.length) return candidates.reduce((x,y)=>Math.abs(x-target)<=Math.abs(y-target) ? x : y);
-    return Math.max(1,Math.min(after.length,Math.round(target)));
-  }
-  return {exact,bookmark};
-}

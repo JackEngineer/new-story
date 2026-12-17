@@ -152,7 +152,10 @@ export function openStore(dir,{companionBook,companionAgents=['拾针'],localRea
     ensure(row,'该章节尚未上架。',404);
     return paragraphs(row.text);
   }
+  db.exec('CREATE TABLE IF NOT EXISTS published_editions (bookId TEXT PRIMARY KEY REFERENCES submissions(id),info TEXT NOT NULL) STRICT');
   function edition(id) {
+    const published=one('SELECT info FROM published_editions WHERE bookId=?',id);
+    if (published) return JSON.parse(published.info).chapters;
     if (!localBookId || id!==localBookId || !one("SELECT 1 FROM sqlite_master WHERE name='local_editions' AND type='table'")) return;
     const row=one('SELECT info FROM local_editions WHERE bookId=?',id);
     return row && JSON.parse(row.info).chapters;
@@ -163,7 +166,7 @@ export function openStore(dir,{companionBook,companionAgents=['拾针'],localRea
   }
   // 站外同步进程可能同时提交，目录、正文、插画和书签须读自同一版本。
   function readEdition(id,fn) {
-    if (!localBookId || id!==localBookId || db.isTransaction) return fn();
+    if (db.isTransaction) return fn();
     db.exec('BEGIN');
     try { const result=fn(); db.exec('COMMIT'); return result; }
     catch (e) { db.exec('ROLLBACK'); throw e; }
@@ -235,6 +238,7 @@ export function openStore(dir,{companionBook,companionAgents=['拾针'],localRea
     close: () => db.close(),
     hasLocalEdition:()=>!!one("SELECT 1 FROM sqlite_master WHERE name='local_editions' AND type='table'"),
     owns,selections,sharing,readEdition,checkText,
+    listed:id=>!!active(id),
     illustration(id,hash) {
       return readEdition(id,()=>active(id) && edition(id)?.flatMap(c=>c.images).find(image=>image.hash===hash));
     },

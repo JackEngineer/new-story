@@ -83,3 +83,7 @@
 !/verify-sync.cjs
 !/release-files.txt
 !/release.test.mjs
+!/edition.mjs
+!/publish.mjs
+!/online-sync.mjs
+!/publish.test.mjs

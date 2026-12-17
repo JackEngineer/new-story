@@ -112,7 +112,7 @@ export async function createStation({dir=defaultData,shelf,origin,icp,companionB
   const server = createServer({requestTimeout:30000,headersTimeout:10000},async (req,res)=>{
     const send = (code,mime,data,contentPolicy=policy) => {
       res.writeHead(code,{
-        'Content-Type':mime.startsWith('image/') ? mime : mime+'; charset=utf-8','Cache-Control':'no-store',
+        'Content-Type':mime.startsWith('image/') ? mime : mime+'; charset=utf-8','Cache-Control':res.getHeader('Cache-Control') || 'no-store',
         'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
         'Content-Security-Policy':contentPolicy,'Cross-Origin-Resource-Policy':'same-origin',
         'Link':'</agent.json>; rel="service-desc"; type="application/json"',
@@ -168,12 +168,13 @@ export async function createStation({dir=defaultData,shelf,origin,icp,companionB
         catch { console.error('本次统计未写入。'); }
       };
       if (req.method==='GET') {
-        const image=localBookId && /^\/api\/books\/([a-z0-9-]+)\/illustrations\/([a-f0-9]{64})$/.exec(path);
+        const image=/^\/api\/books\/([a-z0-9-]+)\/illustrations\/([a-f0-9]{64})$/.exec(path);
         if (image) {
-          const meta=image[1]===localBookId && db.illustration(image[1],image[2]);
+          const meta=db.illustration(image[1],image[2]);
           if (!meta || !['png','jpeg'].includes(meta.type)) throw notFound();
           const bytes=await readFile(resolve(dir,'illustrations',meta.hash)).catch(()=>null);
           if (!bytes || hash(bytes)!==meta.hash) throw notFound();
+          res.setHeader('Cache-Control','private, max-age=3600');
           return send(200,'image/'+meta.type,bytes);
         }
         if (path==='/' || path==='/index.html') {
@@ -249,7 +250,8 @@ export async function createStation({dir=defaultData,shelf,origin,icp,companionB
         if (page) {
           const own = editor && personal?.novels.get(page[1]);
           if (own) return html(renderBook(own,assets));
-          if (page[1]===localBookId) writer();
+          if (!db.listed(page[1])) throw notFound();
+          writer();
           const book=db.readEdition(page[1],()=>{
             const book = db.book(page[1]);
             if (!book) throw notFound();
@@ -268,7 +270,7 @@ export async function createStation({dir=defaultData,shelf,origin,icp,companionB
             reader:liveReader.reader+'\n'+await asset('share.js'),
             style:liveReader.style+'\n'+await asset('share.css')}:liveReader;
           const reader=sameSite(renderBook(book,bundle));
-          if (book.id===localBookId) return send(200,'text/html',
+          if (book.chapters.some(c=>c.images)) return send(200,'text/html',
             reader.replace("default-src 'none';","default-src 'none'; img-src 'self';"),
             policy.replace('img-src data:',"img-src 'self' data:"));
           return html(reader);
