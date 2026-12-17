@@ -81,3 +81,5 @@
 !/local-sync.mjs
 !/local-sync.test.mjs
 !/verify-sync.cjs
+!/release-files.txt
+!/release.test.mjs

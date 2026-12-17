@@ -25,6 +25,7 @@
 | 修改夜车、景观或动效开关 | [互动说明](README.md#背景互动)、[车站](station.js)、[山景与天气](scene.js)、[海港和城市](worlds.js)、[播放与暂停](motion.js) |
 | 验证打包、阅读和动效 | [验证说明](README.md#验证)、[打包测试](build.test.mjs)、[阅读测试](verify-reader.cjs)、[车站测试](verify-station.cjs) |
 | 判断内容能否公开 | [公开范围](README.md#公开范围) |
+| 整理公网发布包 | [部署说明](README.md#部署到独立域名)、[运行文件清单](release-files.txt)、[独立开站测试](release.test.mjs) |
 | 新增源码或配置 | [.gitignore](.gitignore) 中的公开路径 |
 
 ## 提交前

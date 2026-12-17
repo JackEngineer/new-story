@@ -72,6 +72,14 @@ node local-sync.mjs serve ../本机站/本机同步.json
 
 ### 部署到独立域名
 
+发布前运行 `node --test release.test.mjs`，验证只使用[运行文件清单](release-files.txt)就能启动独立站并打开书页。新增运行依赖时同步维护清单。确认工作区干净、待发布提交已审核后，从该提交导出运行文件。不要直接打包工作目录。
+
+```sh
+revision=$(git rev-parse HEAD)
+files=$(git show "$revision:release-files.txt") && test -n "$files" &&
+  printf '%s\n' "$files" | xargs git archive --format=tar --output="../new-story-$revision.tar" "$revision" --
+```
+
 1. 用独立系统用户运行 Node.js 24。将 `STORY_DATA` 指向站外的专用空目录，权限设为 `0700`。只部署运行所需的源码、模板和站标 [logo.svg](logo.svg)，保留数据库及备份目录，勿复制本机书架或体验站数据库。
 2. 设置 `STORY_ORIGIN=https://story.example`，替换为实际 HTTPS 来源，不带末尾斜杠。不要设置 `STORY_SHELF`。可用 `STORY_ICP` 在首页显示对应的备案号。服务仍监听 `127.0.0.1:4367`，管理命令沿用同一组环境变量。
 3. 在反向代理上终止 TLS，仅转发本站请求。上游 Host 必须与来源一致，保留浏览器的 Origin。限制请求频率和大小，禁用页面缓存。证书续签后检查代理配置再平滑重载。
