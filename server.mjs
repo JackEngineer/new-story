@@ -1,3 +1,4 @@
+import {qrRows} from './qr.mjs';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -209,6 +210,7 @@ export async function createStation({dir=defaultData,shelf,origin,icp,companionB
           return html((await readTemplate('share.html')).replace('/*LETTER*/',()=>scriptJSON(letter)));
         }
         if (path==='/enter') return html(entry);
+        if (path==='/continue') return html(await readTemplate('continue.html'));
         if (path==='/ticket') return html(withCovers(ticketPage));
         if (path==='/submit') {
           writer();
@@ -272,7 +274,7 @@ export async function createStation({dir=defaultData,shelf,origin,icp,companionB
             book.allowShare=db.sharing.allowed(book.id);
             const profile = db.passes.profile(writer());
             book.nextStory = db.selections.next(today,book.id,profile.books);
-            book.ticket = {id:profile.id,mark:profile.books.find(b=>b.id===book.id) ?? null};
+            book.ticket = {id:profile.id,paired:db.passes.paired(writer(),book.id),mark:profile.books.find(b=>b.id===book.id) ?? null};
             return book;
           });
           const bundle=book.allowShare?{...liveReader,
@@ -301,6 +303,25 @@ export async function createStation({dir=defaultData,shelf,origin,icp,companionB
           throw new Problem(400,'未知的阅读记录。');
         if (!editor) db.metrics.log({owner,variant:group(owner),day:today,event:data.event,bookId:data.bookId,chapter:data.chapter});
         return json({ok:true});
+      }
+      if (path==='/api/continue') {
+        const owner=checkTicket(data.ticket);
+        if(data.action==='inspect') return json(db.passes.inspectReading(owner,data.code));
+        if(data.action==='join') return json(db.passes.joinReading(owner,data.code));
+        if(data.action==='cancel'){
+          db.passes.cancelReading(owner,data.code);
+          return json({ok:true});
+        }
+        const id=data.bookId;
+        if(typeof id!=='string'||!db.listed(id)) throw notFound();
+        if(data.action==='start'){
+          const code=db.passes.startReading(owner,id,data.revision);
+          return json({code,rows:qrRows(origin+'/continue#'+code)});
+        }
+        if(data.action==='stop') db.passes.stopReading(owner,id);
+        else if(data.action!=='status') throw notFound();
+        const mark=db.passes.profile(owner).books.find(b=>b.id===id);
+        return json({waiting:db.passes.waiting(owner,id,data.code),paired:db.passes.paired(owner,id),revision:mark?.revision??0,chapter:mark?.chapter});
       }
       if (path==='/api/session') {
         setCookie(res,editorKey,db.login(data.ticket),43200,publicOrigin);

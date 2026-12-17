@@ -421,3 +421,13 @@ output { min-width: 58px; text-align: center }
 @media (prefers-reduced-motion: reduce) {
   #tools, #chaptersBar, :root[data-motion="on"] #margins, :root[data-motion="on"] #track { transition: none }
 }
+
+#handoff, #pairPanel button, #managePair { color: var(--gold) }
+@media(max-width: 840px) { #handoff { display: none } }
+#pairPanel { padding: 20px 24px 22px; text-align: center }
+#pairPanel h3 { font: bold 21px/1.5 var(--song); color: var(--bright); margin: 0 0 6px }
+#pairPosition, #pairPanel p { font: 14px/1.7 var(--sans); color: var(--muted) }
+#pairPanel canvas { display: block; margin: 18px auto; width: min(270px,100%); border-radius: 8px }
+#pairPanel p { white-space: pre-line; margin: 14px 0 4px }
+#pairPanel button { padding: 0 12px; font-size: 14px }
+#newMark { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(84px + env(safe-area-inset-bottom)); z-index:10; background:var(--panel); color:var(--gold); border:1px solid var(--line); padding:0 18px; border-radius:24px; white-space:nowrap; box-shadow:0 3px 18px #0003; font-size:14px }

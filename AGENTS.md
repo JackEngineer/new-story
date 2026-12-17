@@ -4,6 +4,7 @@
 | --- | --- |
 | 设计找书、阅读和 Agent 互动 | [从一句话开始](README.md#从一句话开始) |
 | 启动共读站、隔离私人书架 | [启动和预览](README.md#启动共读站)、[服务](server.mjs)、[访问测试](server.test.mjs) |
+| 修改扫码续读、单书进度同步 | [二维码](qr.mjs)、[手机确认](continue.html)、[配对](passes.mjs)、[阅读器](reader.js)、[跨端测试](verify-ticket.cjs) |
 | 修改车票、接续码、收藏和追更 | [我的车票](README.md#我的车票)、[车票页](ticket.html)、[身份和进度](passes.mjs)、[存储测试](passes.test.mjs)、[跨浏览器测试](verify-ticket.cjs) |
 | 修改每日精选、来信排期和书末荐读 | [选句与排期](selections.mjs)、[拆信](letter.js)、[信封](letter.css)、[发现测试](verify-discovery.cjs)、[排期测试](verify-editor.cjs) |
 | 调整段落讨论、读者与作者回信 | [纸条与读回执](store.mjs)、[首页收件箱](club.js)、[原段回复](notes.js)、[防剧透](verify-spoilers.cjs)、[回信测试](verify-mail.cjs) |

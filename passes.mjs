@@ -10,6 +10,14 @@ export function createPasses({db,one,all,run,atomic,active,chapterOf,checkText,e
       revoked INTEGER NOT NULL DEFAULT 0 CHECK(revoked IN (0,1))
     ) STRICT;
     CREATE INDEX IF NOT EXISTS pass_session_owner ON pass_sessions(owner);
+    CREATE TABLE IF NOT EXISTS reading_codes (
+      digest TEXT PRIMARY KEY, owner TEXT NOT NULL, bookId TEXT NOT NULL,
+      expires INTEGER NOT NULL, UNIQUE(owner,bookId)
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS reading_pairs (
+      bookId TEXT NOT NULL, a TEXT NOT NULL, b TEXT NOT NULL,
+      PRIMARY KEY(bookId,a), UNIQUE(bookId,b), CHECK(a<>b)
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS followed_books (
       owner TEXT NOT NULL REFERENCES personal_passes(owner),
       bookId TEXT NOT NULL REFERENCES submissions(id), PRIMARY KEY(owner,bookId)
@@ -62,8 +70,70 @@ export function createPasses({db,one,all,run,atomic,active,chapterOf,checkText,e
       || one('SELECT 1 FROM correspondence WHERE owner=? LIMIT 1',owner)
       || one('SELECT 1 FROM pass_books WHERE owner=? LIMIT 1',owner);
   }
+  function writeMark(owner,id,{chapter,block,fraction,finished,seenCount}){
+    const order = one('SELECT coalesce(max(readOrder),0)+1 AS value FROM pass_books WHERE owner=?',owner).value;
+    run(`INSERT INTO pass_books(owner,bookId,chapter,block,fraction,finished,seenCount,readOrder,updatedAt)
+      VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(owner,bookId) DO UPDATE SET
+      chapter=excluded.chapter,block=excluded.block,fraction=excluded.fraction,
+      finished=excluded.finished,seenCount=excluded.seenCount,readOrder=excluded.readOrder,updatedAt=excluded.updatedAt`,
+      owner,id,chapter,block,fraction,finished?1:0,seenCount,order,now());
+    return order;
+  }
+  function partner(owner,id){
+    const row=one('SELECT a,b FROM reading_pairs WHERE bookId=? AND (a=? OR b=?)',id,owner,owner);
+    return row && (row.a===owner ? row.b : row.a);
+  }
+  function disconnect(owner,id){
+    run('DELETE FROM reading_pairs WHERE bookId=? AND (a=? OR b=?)',id,owner,owner);
+    run('DELETE FROM reading_codes WHERE owner=? AND bookId=?',owner,id);
+  }
+  function lookup(code){
+    const row=credential(code) && one('SELECT * FROM reading_codes WHERE digest=? AND expires>?',hash(code),Date.now());
+    ensure(row,'二维码已失效，请在电脑上重新生成。',410);
+    const mark=one('SELECT * FROM pass_books WHERE owner=? AND bookId=?',row.owner,row.bookId);
+    const info=active(row.bookId);
+    ensure(info && mark?.chapter,'这本书暂时无法续读。',404);
+    return {...row,mark,title:info.title};
+  }
   return {
     identify: raw => atomic(() => identify(raw)),
+    waiting:(owner,id,code)=>!!(credential(code) && one('SELECT 1 FROM reading_codes WHERE digest=? AND owner=? AND bookId=? AND expires>?',hash(code),owner,id,Date.now())),
+    paired:(owner,id)=>!!partner(owner,id),
+    startReading(owner,id,revision){
+      return atomic(()=>{
+        book(owner,id);
+        const mark=one('SELECT chapter,readOrder FROM pass_books WHERE owner=? AND bookId=?',owner,id);
+        ensure(mark?.chapter && mark.readOrder===revision,'书签已变化，请刷新后再扫码。',409);
+        run('DELETE FROM reading_codes WHERE expires<=? OR (owner=? AND bookId=?)',Date.now(),owner,id);
+        const code=secret();
+        run('INSERT INTO reading_codes VALUES (?,?,?,?)',hash(code),owner,id,Date.now()+300000);
+        return code;
+      });
+    },
+    inspectReading(owner,code){
+      const {bookId,title,mark}=lookup(code);
+      const old=one('SELECT chapter FROM pass_books WHERE owner=? AND bookId=?',owner,bookId);
+      return {title,chapter:mark.chapter,block:mark.block,previous:old?.chapter||0};
+    },
+    joinReading(owner,code){
+      return atomic(()=>{
+        const {owner:source,bookId,mark}=lookup(code);
+        run('DELETE FROM reading_codes WHERE digest=?',hash(code));
+        if(owner!==source){
+          disconnect(source,bookId);
+          disconnect(owner,bookId);
+          run('INSERT INTO reading_pairs VALUES (?,?,?)',bookId,source,owner);
+          writeMark(owner,bookId,mark);
+        }
+        return {bookId};
+      });
+    },
+    stopReading(owner,id){
+      return atomic(()=>disconnect(owner,id));
+    },
+    cancelReading(owner,code){
+      if(credential(code)) run('DELETE FROM reading_codes WHERE owner=? AND digest=?',owner,hash(code));
+    },
     profile(owner) {
       const {id,recovery} = pass(owner);
       const books = all(`SELECT b.id,b.title,b.author,b.cover,
@@ -89,6 +159,8 @@ export function createPasses({db,one,all,run,atomic,active,chapterOf,checkText,e
         const code = secret();
         run('UPDATE personal_passes SET recovery=? WHERE owner=?',hash(code),owner);
         if (current.recovery) {
+          run('DELETE FROM reading_codes WHERE owner=?',owner);
+          run('DELETE FROM reading_pairs WHERE a=? OR b=?',owner,owner);
           run('UPDATE pass_sessions SET revoked=1 WHERE owner=? AND digest<>?',owner,credential(raw)?hash(raw):'');
         }
         return {code};
@@ -170,12 +242,9 @@ export function createPasses({db,one,all,run,atomic,active,chapterOf,checkText,e
         const rereading = previous?.finished && previous.seenCount===seenCount;
         ensure(!finished || rereading || (chapter===seenCount && block===lines.length && fraction===1),
           '请读完已加载的章节后再标记读完。');
-        const order = one('SELECT coalesce(max(readOrder),0)+1 AS value FROM pass_books WHERE owner=?',owner).value;
-        run(`INSERT INTO pass_books(owner,bookId,chapter,block,fraction,finished,seenCount,readOrder,updatedAt)
-          VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(owner,bookId) DO UPDATE SET
-          chapter=excluded.chapter,block=excluded.block,fraction=excluded.fraction,
-          finished=excluded.finished,seenCount=excluded.seenCount,readOrder=excluded.readOrder,updatedAt=excluded.updatedAt`,
-          owner,id,chapter,block,fraction,finished?1:0,seenCount,order,now());
+        const order=writeMark(owner,id,data);
+        const peer=partner(owner,id);
+        if(peer) writeMark(peer,id,data);
         return order;
       });
     },

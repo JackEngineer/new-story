@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>接着读 · 新故事</title>
+<style>
+body{margin:0;background:#101b2a;color:#d9dcd9;font:16px/1.8 system-ui}
+main{max-width:24rem;margin:12vh auto;padding:24px}
+small,a{color:#f2c98b;letter-spacing:.12em}
+h1{font: bold 26px/1.5 serif;color:#fff0cf;margin:24px 0 8px}
+p{color:#afbdce;font-size:15px}
+button{width:100%;background:#f2c98b;color:#101b2a;border:none;border-radius:10px;font:bold 17px system-ui;padding:15px;margin:22px 0}
+a{display:block;text-align:center;font-size:14px}
+</style>
+<main><small>新故事　/　扫码续读</small>
+<h1>正在读取书签…</h1><strong></strong><p role="status"></p>
+<button hidden>接着读并同步进度</button><a href="/">返回首页</a></main>
+<script>
+const code=location.hash.slice(1);
+history.replaceState(null,'','/continue');
+const button=document.querySelector('button'),title=document.querySelector('h1'),message=document.querySelector('p');
+let ticket;
+async function request(action){
+  const r=await fetch('/api/continue',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,ticket,code})});
+  const result=await r.json();
+  if(!r.ok)throw Error(result.error);
+  return result;
+}
+async function openBook(){
+  ticket=(await (await fetch('/api/ticket')).json()).id;
+  const {title:name,chapter,block,previous}=await request('inspect');
+  title.textContent=name;
+  document.querySelector('strong').textContent='第 '+chapter+' 章'+(block?' · 第 '+block+' 段':' · 章首');
+  message.textContent=(previous?'本机原书签在第 '+previous+' 章，将替换为电脑进度。':'')+
+    '仅与这台电脑双向同步本书进度，替换原有配对。收藏、私信和投稿保持独立。请只连接自己的设备。';
+  button.hidden=false;
+  button.onclick=async()=>{
+    button.disabled=true;
+    try{
+      const {bookId}=await request('join');
+      location.replace('/'+bookId+'.html#station');
+    }catch(e){message.textContent=e.message;button.disabled=false;}
+  };
+}
+openBook().catch(e=>{title.textContent='暂时无法续读';message.textContent=e.message;});
+</script></html>

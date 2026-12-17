@@ -441,3 +441,54 @@ test('快速返回车站时，先等刚打开的书签落库再读取首页',asy
   assert.equal(await p.locator('#stage h1').innerText(),sample.title);
   assert.match(await p.locator('#start').innerText(),/继续阅读/);
 });
+
+for(const engine of [chromium,webkit]){
+  test(engine.name()+' 扫码续读跨独立浏览器双向同步，手机可解除',async t=>{
+    const {db,page}=await visit(t,engine);
+    const {id}=db.submit('samples',sample);
+    db.review('submissions',id,{action:'approve'});
+    const desktop=await page(1280),phone=await page(390);
+    await desktop.goto('/'+id+'.html#station');
+    await scrollToLine(desktop,12);
+    await marked(desktop,12);
+    await desktop.keyboard.press('Escape');
+    const start=desktop.waitForResponse(r=>r.url().endsWith('/api/continue')&&r.request().postDataJSON().action==='start');
+    await desktop.locator('#handoff').click();
+    const {code}=await (await start).json();
+    await desktop.locator('#pairPanel canvas').waitFor();
+    await visible(desktop);
+    if(process.env.STORY_EVIDENCE){
+      const file=join(process.env.STORY_EVIDENCE,engine.name()+'-scan.png');
+      await desktop.screenshot({path:file});
+    }
+    await phone.goto('/continue#'+code);
+    await phone.getByText('第 1 章 · 第 12 段').waitFor();
+    assert.ok(!phone.url().includes('#'));
+    await visible(phone);
+    await phone.getByRole('button',{name:'接着读并同步进度'}).click();
+    await phone.locator('#novel article').waitFor();
+    assert.ok(await phone.locator('#handoff').isHidden());
+    assert.notEqual((await profile(phone)).id,(await profile(desktop)).id);
+    assert.ok(Math.abs((await phone.locator('.text p').nth(11).boundingBox()).y)<4);
+    await scrollToLine(phone,24);
+    await marked(desktop,24);
+    await desktop.getByText(/手机已接续/).waitFor();
+    await desktop.locator('#close').click();
+    await desktop.bringToFront();
+    await desktop.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    await desktop.locator('#newMark').click();
+    await desktop.waitForLoadState('load');
+    assert.ok(Math.abs((await desktop.locator('.text p').nth(23).boundingBox()).y)<4);
+    await scrollToLine(desktop,18);
+    await marked(phone,18);
+    await phone.reload();
+    await phone.keyboard.press('Escape');
+    await phone.locator('#layout').click();
+    await phone.locator('#managePair').click();
+    await phone.locator('#stopPair').click();
+    await phone.getByText(/已停止同步/).waitFor();
+    await scrollToLine(desktop,14);
+    await marked(desktop,14);
+    await marked(phone,18);
+  });
+}

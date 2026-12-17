@@ -238,3 +238,49 @@ test('快速刷新重复提交同一位置时复用版本，旧页的不同位�
   assert.equal(db.passes.progress(owner,id,{...end,revision:first}),second);
   assert.throws(()=>db.passes.progress(owner,id,start),{status:409});
 });
+
+test('扫码只同步指定书的进度，码单次使用、可取消，旧页面不能回写，解除后互不影响',t=>{
+  const {db}=setup(t), p=db.passes;
+  const a=p.identify().owner,b=p.identify().owner,c=p.identify().owner;
+  const id=publish(db,'甲'), other=publish(db,'乙',{title:'另一条河'});
+  p.save(a,id,true);p.save(a,other,true);
+  const data={chapter:1,block:1,fraction:0.42,finished:false,seenCount:1};
+  const rev=p.progress(a,id,data);
+  const cancelled=p.startReading(a,id,rev);
+  p.cancelReading(a,cancelled);
+  assert.throws(()=>p.joinReading(b,cancelled),/失效/);
+  const old=p.startReading(a,id,rev),code=p.startReading(a,id,rev);
+  assert.throws(()=>p.joinReading(b,old),/失效/);
+  assert.equal(p.inspectReading(b,code).block,1);
+  assert.equal(p.profile(b).books.length,0);
+  p.joinReading(b,code);
+  assert.throws(()=>p.joinReading(c,code),/失效/);
+  const profile=p.profile(b);
+  assert.equal(profile.books.length,1);
+  assert.equal(profile.books[0].saved,false);
+  assert.equal(profile.books[0].fraction,0.42);
+  p.progress(b,id,end);
+  assert.equal(p.profile(a).books[0].finished,true);
+  assert.throws(()=>p.progress(a,id,{...data,revision:rev}),/其他页面/);
+  p.stopReading(b,id);
+  p.progress(a,id,data);
+  assert.equal(p.profile(b).books[0].finished,true);
+  assert.equal(p.paired(a,id),false);
+});
+
+test('二维码过期拒绝接续，重新配对后旧手机不能影响电脑',t=>{
+  const {db,path}=setup(t), p=db.passes;
+  const a=p.identify().owner,b=p.identify().owner,c=p.identify().owner;
+  const id=publish(db,'甲'),rev=p.progress(a,id,end);
+  const expired=p.startReading(a,id,rev);
+  const sql=new DatabaseSync(join(path,'station.sqlite'));
+  sql.exec('UPDATE reading_codes SET expires=0');
+  sql.close();
+  assert.throws(()=>p.joinReading(b,expired),/失效/);
+  p.joinReading(b,p.startReading(a,id,rev));
+  p.joinReading(c,p.startReading(a,id,rev));
+  assert.equal(p.paired(b,id),false);
+  p.progress(b,id,{...end,block:1,finished:false});
+  assert.equal(p.profile(a).books[0].block,2);
+  assert.equal(p.profile(c).books[0].block,2);
+});

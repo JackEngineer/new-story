@@ -19,6 +19,9 @@
     </button>
     <h1></h1>
     <div class="actions">
+      <button id="handoff" hidden aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></svg>手机续读
+      </button>
       <button id="toc" aria-label="目录" title="目录">
         <svg viewBox="0 0 24 24"><path d="M8 5h13M8 12h13M8 19h13M3 5h.3M3 12h.3M3 19h.3"/></svg>目录
       </button>
@@ -76,6 +79,12 @@
         <button id="latestChapter">最新章</button>
       </div>
     </div>
+    <section id="pairPanel" hidden>
+      <h3></h3><div id="pairPosition"></div>
+      <canvas width="270" height="270" hidden aria-label="手机续读二维码"></canvas>
+      <p role="status"></p>
+      <button id="newCode">重新生成二维码</button><button id="stopPair" hidden>停止同步</button>
+    </section>
     <nav id="contents" aria-label="章节目录"></nav>
     <p id="noChapter" role="status" hidden>没找到这一章，请换个章号或章节名。</p>
     <section id="prefs" aria-label="阅读偏好">
@@ -97,6 +106,7 @@
       </div>
     </section>
   </dialog>
+  <button id="newMark" hidden></button>
   <div id="hint" role="status"></div>
   <script type="application/json" id="book-data"><!--BOOK--></script>
   <script><!--SCENE--></script>

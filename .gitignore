@@ -88,3 +88,5 @@
 !/online-sync.mjs
 !/publish.test.mjs
 !/image-sizes.mjs
+!/qr.mjs
+!/continue.html

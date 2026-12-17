@@ -630,3 +630,114 @@ addEventListener('resize', () => {
   restore(readingMark);
   update();
 });
+
+// 两张车票独立，只同步当前书签。另一端更新后提示接续，不强行打断正在读的段落。
+if(ticket){
+  const entry=get('#handoff'), box=get('#pairPanel'), canvas=box.querySelector('canvas');
+  const status=box.querySelector('p'), renew=get('#newCode'), stop=get('#stopPair'), resume=get('#newMark');
+  const manage=element('button','管理本书进度同步');
+  manage.id='managePair';
+  get('#prefs').append(manage);
+  let paired=ticket.paired, code='', timer, expiry, generation=0;
+  entry.hidden=false;
+  manage.hidden=!paired;
+  resume.onclick=()=>location.reload();
+  async function call(action,extra={}){
+    const response=await fetch('/api/continue',{method:'POST',keepalive:action==='cancel',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({ticket:ticket.id,bookId:book.id,action,code,...extra})});
+    const data=await response.json();
+    if(!response.ok) throw Error(data.error||'暂时无法同步');
+    return data;
+  }
+  function clearCode(){
+    generation++;
+    clearTimeout(expiry);
+    if(code) void call('cancel').then(()=>check(true)).catch(()=>{});
+    code='';
+    canvas.hidden=true;
+  }
+  function schedule(){
+    clearTimeout(timer);
+    if(code || paired) timer=setTimeout(check,code?2000:15000);
+  }
+  async function check(force=false){
+    const turn=generation;
+    try{
+      if(document.hidden || (!force && !paired && !code)) return;
+      const state=await call('status');
+      if(turn!==generation) return;
+      paired=state.paired;
+      manage.hidden=stop.hidden=!paired;
+      if(code && !state.waiting){
+        code='';
+        clearCode();
+        status.textContent=paired?'手机已接续，两端会自动保存本书进度。':'二维码已失效，请重新生成。';
+        renew.hidden=false;
+      }
+      if(state.revision>revision && !postingProgress && state.chapter){
+        resume.textContent='另一端读到第 '+state.chapter+' 章 · 接着读';
+        resume.hidden=false;
+      }
+    }catch{} finally{schedule();}
+  }
+  async function generate(){
+    clearCode();
+    const turn=generation;
+    renew.hidden=true;
+    status.textContent='正在保存书签…';
+    try{
+      if(!previewBar.hidden) throw Error('正在预览，请先选择「从这里读」或回到书签。');
+      if(!caughtUp() && !dirtyProgress && !postingProgress && (!recordedMark || failedSync)) queueProgress();
+      await flushProgress();
+      if(turn!==generation) return;
+      if(failedSync) throw Error('书签尚未同步，请联网重试。');
+      const data=await call('start',{revision});
+      if(turn!==generation){void call('cancel',{code:data.code}).catch(()=>{});return;}
+      code=data.code;
+      const ctx=canvas.getContext('2d');
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,270,270);ctx.fillStyle='#101b2a';
+      data.rows.forEach((row,y)=>[...row].forEach((bit,x)=>{
+        if(bit==='1') ctx.fillRect(24+x*6,24+y*6,6,6);
+      }));
+      canvas.hidden=false;
+      status.textContent='用手机相机扫码，确认后双向同步本书进度。\n仅限本人使用，5 分钟内有效，关闭即失效。';
+      expiry=setTimeout(()=>{clearCode();renew.hidden=false;status.textContent='二维码已过期，请重新生成。';},300000);
+      schedule();
+    }catch(e){
+      if(turn===generation){status.textContent=e.message;renew.hidden=false;}
+    }
+  }
+  function openPair(scan){
+    contents.hidden=get('#prefs').hidden=get('#chapterSearch').hidden=get('#noChapter').hidden=true;
+    box.hidden=false;
+    get('#panelName').textContent=scan?'手机续读':'本书进度同步';
+    box.querySelector('h3').textContent=book.title;
+    const mark=recordedMark||position();
+    get('#pairPosition').textContent='第 '+(mark.chapter+1)+' 章 · '+(mark.block?'第 '+mark.block+' 段':'章首');
+    stop.hidden=!paired;
+    renew.hidden=!scan;
+    if(!menu.open) menu.showModal();
+    menu.scrollTop=0;
+    if(scan) void generate();
+    else status.textContent='正在与另一台设备同步本书进度。停止后，两端保留各自的书签。';
+  }
+  entry.onclick=()=>openPair(true);
+  manage.onclick=()=>openPair(false);
+  renew.onclick=generate;
+  stop.onclick=async()=>{
+    code='';
+    clearCode();
+    try{
+      await call('stop');
+      paired=false;
+      manage.hidden=stop.hidden=true;
+      status.textContent='已停止同步，双方保留当前书签。';
+    }catch(e){status.textContent=e.message;}
+  };
+  menu.addEventListener('close',()=>{if(!box.hidden){box.hidden=true;clearCode();schedule();}});
+  addEventListener('pagehide',()=>{if(!box.hidden) menu.close();clearCode();});
+  addEventListener('focus',()=>check());
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden) void check();});
+  schedule();
+}

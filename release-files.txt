@@ -2,6 +2,7 @@ access.mjs
 build.mjs
 club.css
 club.js
+continue.html
 covers.js
 cues.mjs
 edition.mjs
@@ -21,6 +22,7 @@ notes.js
 passes.mjs
 press.html
 publish.mjs
+qr.mjs
 reader.css
 reader.js
 scene.js
