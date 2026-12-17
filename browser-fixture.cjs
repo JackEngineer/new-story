@@ -24,7 +24,8 @@ function matrix(title, run, { viewports=sizes, engines=[chromium,webkit], option
       t.after(async ()=>browser.close());
       for (const [width,height] of viewports) {
         await t.test(width+'×'+height, async t=>{
-          const dir = await mkdtemp(join(tmpdir(),'new-story-browser-'));
+          const folder = await mkdtemp(join(tmpdir(),'new-story-browser-'));
+          const dir = join(folder,'书库');
           const db = openStore(dir);
           const config = typeof options === 'function' ? options({db,publish}) : options;
           const server = await createStation({...config,dir});
@@ -33,7 +34,7 @@ function matrix(title, run, { viewports=sizes, engines=[chromium,webkit], option
             for (const context of contexts) await context.close();
             await new Promise(done=>{ server.close(done); server.closeAllConnections(); });
             db.close();
-            await rm(dir,{recursive:true,force:true});
+            await rm(folder,{recursive:true,force:true});
             assert.deepEqual(errors,[]);
           });
           await new Promise(done=>server.listen(0,'127.0.0.1',done));

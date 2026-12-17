@@ -357,7 +357,9 @@
     retry.hidden = true;
     render();
     try {
-      const response = await fetch(endpoint + '?chapter=' + chapter, { signal: request.signal, credentials: 'same-origin' });
+      const version=book.chapters[chapter-1].textVersion;
+      const query='?chapter='+chapter+(version ? '&version='+encodeURIComponent(version) : '');
+      const response = await fetch(endpoint + query, { signal: request.signal, credentials: 'same-origin' });
       const value = await readResponse(response);
       if (number !== requestNumber || panel.hidden) return;
       notes = parseNotes(value);
@@ -530,6 +532,7 @@
     event.preventDefault();
     if (sending) return;
     const payload = { chapter, paragraph, author: author.value.trim(), text: text.value.trim() };
+    if (book.chapters[chapter-1].textVersion) payload.textVersion=book.chapters[chapter-1].textVersion;
     if (book.ticket) payload.ticket = book.ticket.id;
     if (replying) payload.replyTo = replying.id;
     const invited = invitee();

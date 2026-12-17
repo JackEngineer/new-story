@@ -16,6 +16,7 @@
 | 在本机与阿澄和拾针对话 | [试读说明](README.md#在本机和旅伴通信)、[本机试读站](companion-local.mjs)、[邀请和额度测试](companion-local.test.mjs)、[阅读页收信](notes.js) |
 | 评估四位旅伴的纸条和回信 | [盲审规则](README.md#四人匿名试读)、[隔离车站](companion-trial.mjs)、[样本与计数测试](companion-trial.test.mjs) |
 | 连载、换稿、新增小说 | [更新书架](README.md#更新书架)、[书架打包](library.mjs)、[更新测试](library.test.mjs) |
+| 本机定稿后更新普通读者站 | [定稿同步](README.md#本机定稿同步)、[稿件和插画](manuscript.mjs)、[同步和备份](local-sync.mjs)、[存储测试](local-sync.test.mjs)、[阅读测试](verify-sync.cjs) |
 | 编辑书架首页 | [车站模板](home.html)、[入口与短篇](home.js) |
 | 调整选书与试读 | [交互](gallery.js)、[布局与翻页](gallery.css)、[像素封面](covers.js)、[书架配置](README.md#更新书架)、[选书测试](verify-gallery.cjs) |
 | 选景和换景时机 | [情境配置](README.md#情境配置)、[本地识别](cues.mjs)、[识别测试](cues.test.mjs) |

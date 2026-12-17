@@ -76,6 +76,19 @@ const oldKey = 'new-story:' + Array.from(book.title).reduce((hash, c) =>
 const ticket = book.id && typeof book.ticket?.id === 'string' && book.ticket.id ? book.ticket : null;
 const key = ticket ? 'new-story:ticket:' + ticket.id + ':book:' + book.id : book.id ? 'new-story:book:' + book.id : oldKey;
 const endpoint = ticket ? '/api/books/' + encodeURIComponent(book.id) : null;
+// 段号、天气切换和纸条只跟正文走。取得段落引用后再安放插画。
+if (endpoint) book.chapters.forEach(({images},index)=>{
+  for (const image of images || []) {
+    const node=element('img','','illustration');
+    node.width=image.width;
+    node.height=image.height;
+    node.alt=image.alt;
+    node.loading='lazy';
+    node.decoding='async';
+    node.src=endpoint+'/illustrations/'+image.hash;
+    articles[index].lastChild.insertBefore(node,blocksByChapter[index][image.after+1] ?? null);
+  }
+});
 let hintTimer;
 function hint(message) {
   clearTimeout(hintTimer);
@@ -124,6 +137,12 @@ let anchor;
 function currentChapter() {
   return anchor?.chapter ?? Math.max(0, chapterAt(scrollY + innerHeight * .25));
 }
+function blockEnd(article,blocks,index) {
+  const next=blocks[index+1];
+  const sibling=index===0 ? blocks[1]?.parentElement.firstElementChild : blocks[index]?.nextElementSibling;
+  if (sibling?.classList.contains('illustration')) return sibling.offsetTop;
+  return next?.offsetTop ?? article.offsetTop + article.offsetHeight;
+}
 function position() {
   if (anchor) return anchor;
   const chapter = Math.max(0, chapterAt(scrollY));
@@ -131,7 +150,7 @@ function position() {
   const blocks = blocksByChapter[chapter];
   const block = Math.max(0, blocks.findLastIndex(node => node.offsetTop <= scrollY + 1));
   const here = blocks[block].offsetTop;
-  const next = blocks[block + 1]?.offsetTop ?? article.offsetTop + article.offsetHeight;
+  const next = blockEnd(article,blocks,block);
   return { chapter, block, fraction: Math.min(1, Math.max(0, (scrollY - here) / Math.max(1, next - here))) };
 }
 
@@ -140,7 +159,7 @@ function restore(mark) {
   if (!article || !Number.isInteger(mark.block)) return;
   const blocks = blocksByChapter[mark.chapter];
   const here = blocks[mark.block]?.offsetTop ?? article.offsetTop;
-  const next = blocks[mark.block + 1]?.offsetTop ?? article.offsetTop + article.offsetHeight;
+  const next = blockEnd(article,blocks,mark.block);
   const fraction = Number.isFinite(mark.fraction) ? Math.min(1, Math.max(0, mark.fraction)) : 0;
   anchor = { chapter: mark.chapter, block: mark.block, fraction };
   scrollTo(0, here + (next - here) * fraction);
@@ -156,7 +175,8 @@ let pending;
 if (ticket && storage) {
   try {
     const local = JSON.parse(storage.getItem(pendingKey));
-    if (local?.revision === revision && articles[local.mark?.chapter]) pending = local.mark;
+    if (local?.revision === revision && articles[local.mark?.chapter] &&
+        local.mark.textVersion===book.chapters[local.mark.chapter].textVersion) pending = local.mark;
     else if (local) storage.removeItem(pendingKey);
   } catch {}
 }
@@ -193,7 +213,7 @@ function queueProgress(finish = false) {
   const mark = finish
     ? { chapter: articles.length - 1, block: blocksByChapter.at(-1).length - 1, fraction: 1 }
     : position();
-  recordedMark = { ...mark, finished: finish, seenCount: articles.length };
+  recordedMark = { ...mark, finished: finish, seenCount: articles.length, textVersion:book.chapters[mark.chapter].textVersion };
   if (finish) renderEnd();
   dirtyProgress = true;
   remember();
@@ -222,7 +242,8 @@ async function saveProgress(mark,keepalive) {
     const response = await fetch(endpoint + '/progress', {
       method: 'POST', credentials: 'same-origin', keepalive,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ticket: ticket.id, revision, chapter: mark.chapter + 1, block: mark.block, fraction: mark.fraction, finished: mark.finished, seenCount: mark.seenCount }),
+      body: JSON.stringify({ ticket: ticket.id, revision, chapter: mark.chapter + 1, block: mark.block, fraction: mark.fraction,
+        finished: mark.finished, seenCount: mark.seenCount, textVersion:mark.textVersion }),
     });
     const result = await response.json();
     if (!response.ok || result?.ok !== true) {

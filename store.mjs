@@ -86,7 +86,7 @@ export function openPrivate(dir, fileName='station.sqlite') {
   return new DatabaseSync(file);
 }
 
-export function openStore(dir,{companionBook,companionAgents=['拾针'],localReading}={}) {
+export function openStore(dir,{companionBook,companionAgents=['拾针'],localReading,localBookId}={}) {
   ensure(Array.isArray(companionAgents) && companionAgents.length>0 && companionAgents.length<=tastes.length &&
     new Set(companionAgents).size===companionAgents.length && [...companionAgents].every(name=>tastes.some(t=>t.name===name)),
     '请用英文逗号分隔 STORY_COMPANION_AGENTS 中不重复的内置旅伴名。');
@@ -151,6 +151,22 @@ export function openStore(dir,{companionBook,companionAgents=['拾针'],localRea
     const row = active(id) && one("SELECT text FROM submissions WHERE bookId=? AND chapterNumber=? AND status='published'", id, number);
     ensure(row,'该章节尚未上架。',404);
     return paragraphs(row.text);
+  }
+  function edition(id) {
+    if (!localBookId || id!==localBookId || !one("SELECT 1 FROM sqlite_master WHERE name='local_editions' AND type='table'")) return;
+    const row=one('SELECT info FROM local_editions WHERE bookId=?',id);
+    return row && JSON.parse(row.info).chapters;
+  }
+  function checkText(id,number,version) {
+    const current=edition(id)?.[number-1]?.textVersion;
+    ensure(!current || current===version,'本章已修订，请刷新后再试。',409);
+  }
+  // 站外同步进程可能同时提交，目录、正文、插画和书签须读自同一版本。
+  function readEdition(id,fn) {
+    if (!localBookId || id!==localBookId || db.isTransaction) return fn();
+    db.exec('BEGIN');
+    try { const result=fn(); db.exec('COMMIT'); return result; }
+    catch (e) { db.exec('ROLLBACK'); throw e; }
   }
   const sharing = createSharing({db,one,run,atomic,ensure,field,chapterOf,owns,active,secret,hash});
   const travellers = createTravellers({db,one,all,run,ensure,active,companionBook,companionAgents,localReading,noteJoins,visibleNotes});
@@ -217,7 +233,11 @@ export function openStore(dir,{companionBook,companionAgents=['拾针'],localRea
   }
   return {
     close: () => db.close(),
-    owns,selections,sharing,
+    hasLocalEdition:()=>!!one("SELECT 1 FROM sqlite_master WHERE name='local_editions' AND type='table'"),
+    owns,selections,sharing,readEdition,checkText,
+    illustration(id,hash) {
+      return readEdition(id,()=>active(id) && edition(id)?.flatMap(c=>c.images).find(image=>image.hash===hash));
+    },
     metrics:createMetrics({db,one,run,secret,hash,ensure}),
     recipient(id) {
       const result=one(`SELECT recipient.owner,n.bookId FROM correspondence reply
@@ -245,7 +265,7 @@ export function openStore(dir,{companionBook,companionAgents=['拾针'],localRea
         } else run('DELETE FROM completed_books WHERE bookId=?',id);
       });
     },
-    passes: createPasses({db,one,all,run,atomic,active,chapterOf,ensure,now,hash,secret}),
+    passes: createPasses({db,one,all,run,atomic,active,chapterOf,checkText,ensure,now,hash,secret}),
     submit: (owner,data) => atomic(() => submit(owner,data)),
     mine: owner => all(allDrafts + ' WHERE s.owner=? ORDER BY s.rowid DESC', owner),
     withdraw(owner,id) {
@@ -257,7 +277,7 @@ export function openStore(dir,{companionBook,companionAgents=['拾针'],localRea
       submissions: all(allDrafts+' ORDER BY s.rowid DESC'),
       notes: localReading
         ? readNotes(all,owner,'SELECT n.*'+noteContext+' WHERE '+visibleThread,' ORDER BY n.rowid DESC')
-        : all('SELECT n.*'+noteContext+' ORDER BY n.rowid DESC'),
+        : all('SELECT n.*'+noteContext+" WHERE n.status<>'detached' ORDER BY n.rowid DESC"),
     }),
     review: (table,id,data) => atomic(() => review(table,id,data)),
     catalog() {
@@ -273,14 +293,21 @@ export function openStore(dir,{companionBook,companionAgents=['拾针'],localRea
         });
     },
     book(id) {
-      const book = active(id);
-      if (!book) return null;
-      const rows = all("SELECT chapterTitle,chapterNumber,text FROM submissions WHERE bookId=? AND status='published' ORDER BY chapterNumber",id);
-      book.chapters = rows.map(row => {
-        const chapter = { title:row.chapterTitle, heading:'第'+row.chapterNumber+'章', paragraphs:paragraphs(row.text) };
-        return { ...chapter, ...planScenes(chapter) };
+      return readEdition(id,()=>{
+        const book = active(id);
+        if (!book) return null;
+        const rows = all("SELECT chapterTitle,chapterNumber,text FROM submissions WHERE bookId=? AND status='published' ORDER BY chapterNumber",id);
+        const metadata=edition(id);
+        book.chapters = rows.map(row => {
+          const chapter = { title:row.chapterTitle, heading:'第'+row.chapterNumber+'章', paragraphs:paragraphs(row.text) };
+          const meta=metadata?.[row.chapterNumber-1];
+          if (meta?.volume) chapter.volume=meta.volume;
+          if (meta?.images.length) chapter.images=meta.images;
+          if (meta?.textVersion) chapter.textVersion=meta.textVersion;
+          return { ...chapter, ...planScenes(chapter) };
+        });
+        return book;
       });
-      return book;
     },
     localInvitation(owner,id,{statusOnly=false}={}) {
       // 撤邀后仍可向来信人确认取消，停用期间不读取信件正文。
@@ -302,9 +329,7 @@ export function openStore(dir,{companionBook,companionAgents=['拾针'],localRea
     },
     note(bookId,input,agent,owner) {
       const { chapter,paragraph,taskKey } = input;
-      const lines = chapterOf(bookId,chapter);
-      ensure(Number.isInteger(paragraph) && paragraph>=1 && paragraph<=lines.length,'请检查段落位置。');
-      const quote = [...lines[paragraph-1]].slice(0,120).join('');
+      ensure(active(bookId),'该作品尚未上架。',404);
       const byWriter = !agent && owns(owner,bookId);
       const pen = active(bookId).author;
       const author = agent || (byWriter ? pen : field(input.author,'笔名',24));
@@ -314,6 +339,10 @@ export function openStore(dir,{companionBook,companionAgents=['拾针'],localRea
       const text = field(input.text,'纸条',400,1,true);
       const id = randomUUID();
       return atomic(() => {
+        const lines = chapterOf(bookId,chapter);
+        checkText(bookId,chapter,input.textVersion);
+        ensure(Number.isInteger(paragraph) && paragraph>=1 && paragraph<=lines.length,'请检查段落位置。');
+        const quote = [...lines[paragraph-1]].slice(0,120).join('');
         const replyTo = input.replyTo ?? null;
         const target=localReading && agent ? localReading.target(agent) : null;
         if (localReading && agent) ensure(target && target.id===replyTo && taskKey!==undefined,

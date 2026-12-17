@@ -237,6 +237,15 @@ h1 {
   text-align: justify;
 }
 .text p { margin: 0 0 .91em; text-indent: 2em; white-space: pre-line }
+.text .illustration {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 82vh;
+  max-height: 82svh;
+  object-fit: contain;
+  margin: 1.4em auto;
+}
 .text strong { color: var(--bright); font-weight: 700 }
 .item { padding-left: 2em }
 .item::before { content: "◆"; color: var(--gold); font-size: .5em; vertical-align: .3em; margin-right: 1.4em }

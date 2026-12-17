@@ -1,6 +1,6 @@
 const credential = value => typeof value==='string' && /^[A-Za-z0-9_-]{43}$/.test(value);
 
-export function createPasses({db,one,all,run,atomic,active,chapterOf,ensure,now,hash,secret}) {
+export function createPasses({db,one,all,run,atomic,active,chapterOf,checkText,ensure,now,hash,secret}) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS personal_passes (
       owner TEXT PRIMARY KEY, id TEXT UNIQUE NOT NULL, recovery TEXT UNIQUE
@@ -155,6 +155,7 @@ export function createPasses({db,one,all,run,atomic,active,chapterOf,ensure,now,
         ensure(Number.isSafeInteger(seenCount) && seenCount>=1 && seenCount<=count
           && Number.isSafeInteger(chapter) && chapter>=1 && chapter<=seenCount,'请检查阅读章号。');
         const lines = chapterOf(id,chapter);
+        checkText(id,chapter,data.textVersion);
         ensure(Number.isSafeInteger(block) && block>=0 && block<=lines.length,'请检查阅读段落。');
         ensure(typeof fraction==='number' && Number.isFinite(fraction) && fraction>=0 && fraction<=1
           && typeof finished==='boolean','请检查阅读进度。');
