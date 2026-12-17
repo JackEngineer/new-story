@@ -76,7 +76,7 @@ node local-sync.mjs serve ../本机站/本机同步.json
 
 ```sh
 revision=$(git rev-parse HEAD)
-files=$(git show "$revision:release-files.txt") && test -n "$files" &&
+files=$(git show "${revision}:release-files.txt") && test -n "$files" &&
   printf '%s\n' "$files" | xargs git archive --format=tar --output="../new-story-$revision.tar" "$revision" --
 ```
 
