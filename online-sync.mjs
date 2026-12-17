@@ -56,7 +56,8 @@ export async function sendEdition(config,{first=false,send=remote}={}){
   if(last?.revision===revision) return {revision,unchanged:true};
   if(!last && (!first || publication.initial!==revision)) throw Error('请先确认首批定稿摘要');
   const keys=[...new Set(book.chapters.flatMap(c=>c.images.map(i=>i.hash)))];
-  const cmd='sudo -n -u new-story /opt/new-story/node/bin/node /opt/new-story/current/publish.mjs /var/lib/new-story';
+  // current 是指向实际版本的软链接。先进入版本目录，让 CLI 的入口路径与模块路径一致。
+  const cmd='cd /opt/new-story/current && sudo -n -u new-story /opt/new-story/node/bin/node publish.mjs /var/lib/new-story';
   for(const key of keys){
     if(!/^[a-f0-9]{64}$/.test(key)) throw Error('插画摘要无效');
     if(last?.keys.includes(key) || (!last && publication.staged===revision)) continue;

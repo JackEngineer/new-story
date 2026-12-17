@@ -35,6 +35,7 @@ test('仅传定稿。公网首次上架、增量换稿、插画、断线重试�
   let count=0,lost=false;
   const send=async(host,cmd,data)=>{
     assert.equal(host,'fiction');
+    assert.ok(cmd.includes('cd /opt/new-story/current && ') && cmd.includes('node publish.mjs '));
     if(Buffer.isBuffer(data)){
       const key=hash(data);
       writeFileSync(join(remote,'illustrations',key),data);
