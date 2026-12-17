@@ -91,7 +91,15 @@ if(resolve(process.argv[1]||'')===fileURLToPath(import.meta.url)){
     if(process.argv[3]==='--image'){
       const bytes=readFileSync(0), key=hash(bytes);
       check(key===process.argv[4] && bytes.length<=24*1024*1024,'插画传输不完整');
-      const target=join(process.argv[2],'illustrations',key),temp=target+'.'+randomUUID();
+      let name=key;
+      if(process.argv.length>5){
+        const [source,size]=process.argv.slice(5);
+        check(/^[a-f0-9]{64}$/.test(source) && ['480','800','1120'].includes(size),'插画规格无效');
+        check(bytes.toString('ascii',0,4)==='RIFF' && bytes.toString('ascii',8,12)==='WEBP' &&
+          bytes.readUInt32LE(4)+8===bytes.length,'阅读图格式无效');
+        name=source+'-'+size+'.webp';
+      }
+      const target=join(process.argv[2],'illustrations',name),temp=target+'.'+randomUUID();
       writeFileSync(temp,bytes,{mode:0o600,flag:'wx'});
       renameSync(temp,target);
       console.log(JSON.stringify({key}));

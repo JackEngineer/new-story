@@ -4,7 +4,7 @@ const { mkdir, realpath, writeFile } = require('node:fs/promises');
 const { matrix,story } = require('./browser-fixture.cjs');
 
 const lines=Array.from({length:32},(_,i)=>'第'+(i+1)+'班车向北开去，乘客在起雾的车窗上画下了一只小猫。');
-const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64');
+const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAABLAAAAMgAQMAAAAJLglBAAAAA1BMVEWHzushofHvAAAAjElEQVR42u3BMQEAAADCoPVPbQdvoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD4D1+8AARpxgZ8AAAAASUVORK5CYII=','base64');
 matrix('本机改稿不打断阅读，图文、选段、续读和更新提醒随定稿生效',async ({page,db,dir,capture})=>{
   const {digest}=await import('./manuscript.mjs');
   const {syncBook}=await import('./local-sync.mjs');
@@ -20,7 +20,8 @@ matrix('本机改稿不打断阅读，图文、选段、续读和更新提醒随
   const update=(...chapters)=>syncBook(file,{mode:'approve',chapters});
   await write(1,lines);
   await update(1);
-  const p=await page();
+  const p=await page({deviceScaleFactor:2});
+  const phone=p.viewportSize().width===390;
   const path='/'+id+'.html';
   const progress=()=>p.waitForResponse(r=>r.url().endsWith('/progress') && r.ok());
   const mark=async ()=>(await (await p.request.get('/api/ticket')).json()).books[0];
@@ -40,8 +41,11 @@ matrix('本机改稿不打断阅读，图文、选段、续读和更新提醒随
   const image=p.getByAltText('清晨的车窗');
   await image.waitFor();
   await image.evaluate(node=>node.decode());
+  const selected=await image.evaluate(node=>node.currentSrc);
+  assert.ok(selected.endsWith(phone?'?w=800':'?w=1120'),selected);
+  assert.equal(await image.getAttribute('loading'),'lazy');
   assert.equal(await p.locator('.text > p').count(),33);
-  assert.ok(await image.evaluate(node=>node.naturalWidth===1 && node.getBoundingClientRect().width<=node.parentElement.clientWidth+1));
+  assert.ok(await image.evaluate(node=>node.naturalWidth>0 && node.getBoundingClientRect().width<=node.parentElement.clientWidth+1));
   assert.ok(await image.evaluate(node=>node.nextElementSibling.textContent.startsWith('第12班车')));
   const target=p.locator('.text > p').nth(12);
   assert.ok(Math.abs((await target.boundingBox()).y)<4,'正文插画不应挪动书签');

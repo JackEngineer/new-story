@@ -85,7 +85,14 @@ if (endpoint) book.chapters.forEach(({images},index)=>{
     node.alt=image.alt;
     node.loading='lazy';
     node.decoding='async';
-    node.src=endpoint+'/illustrations/'+image.hash;
+    const original=endpoint+'/illustrations/'+image.hash;
+    const widths=[480,800,1120].filter(w=>w<image.width);
+    if(widths.length){
+      node.sizes='auto, (max-width: 780px) 90vw, 700px';
+      node.srcset=widths.map(w=>original+'?w='+w+' '+w+'w').join(', ');
+      node.addEventListener('error',()=>node.removeAttribute('srcset'),{once:true});
+    }
+    node.src=original;
     articles[index].lastChild.insertBefore(node,blocksByChapter[index][image.after+1] ?? null);
   }
 });

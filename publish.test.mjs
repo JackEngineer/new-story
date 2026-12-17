@@ -1,3 +1,4 @@
+import {execFileSync} from 'node:child_process';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
@@ -108,10 +109,24 @@ test('正常站点仅开放已上架的插画，缺图或下架后不可见',asy
   const base='http://127.0.0.1:'+server.address().port;
   const url=base+'/api/books/'+id+'/illustrations/'+key;
   assert.equal((await fetch(url)).status,404);
+  const webp=Buffer.from('UklGRioAAABXRUJQVlA4TB0AAAAv38FPAAdQ5x52vf8BAUnS//9kRP8z/vOf//xfYAA=','base64');
+  const file=join(dir,'illustrations',key+'-480.webp');
+  const ack=execFileSync(process.execPath,['publish.mjs',dir,'--image',hash(webp),key,'480'],{input:webp});
+  assert.equal(JSON.parse(ack).key,hash(webp));
+  assert.deepEqual(readFileSync(file),webp);
+  assert.equal((await fetch(url+'?w=480')).status,404);
   publish(dir,packet,true);
+  const small=await fetch(url+'?w=480');
+  assert.equal(small.headers.get('content-type'),'image/webp');
+  assert.deepEqual(Buffer.from(await small.arrayBuffer()),webp);
+  writeFileSync(file,webp.subarray(0,24));
+  for(const w of [480,800,1234])
+    assert.deepEqual(Buffer.from(await (await fetch(url+'?w='+w)).arrayBuffer()),bytes);
+  writeFileSync(file,webp);
   assert.deepEqual(Buffer.from(await (await fetch(url)).arrayBuffer()),bytes);
   assert.ok((await (await fetch(base+'/'+id+'.html')).text()).includes("img-src 'self'"));
   db.review('submissions',id,{action:'hide'});
+  assert.equal((await fetch(url+'?w=480')).status,404);
   assert.equal((await fetch(url)).status,404);
   assert.throws(()=>publish(dir,packet,true));
 });

@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { readFile, writeFile, rename } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { hash } from './store.mjs';
+import { previews } from './image-sizes.mjs';
 import { revisionOf } from './publish.mjs';
 
 export function approvedCopy(dir,id){
@@ -55,7 +56,8 @@ export async function sendEdition(config,{first=false,send=remote}={}){
   if(last && (last.id!==id || last.host!==host)) throw Error('回执与目标不符');
   if(last?.revision===revision) return {revision,unchanged:true};
   if(!last && (!first || publication.initial!==revision)) throw Error('请先确认首批定稿摘要');
-  const keys=[...new Set(book.chapters.flatMap(c=>c.images.map(i=>i.hash)))];
+  const widths=new Map(book.chapters.flatMap(c=>c.images.map(i=>[i.hash,i.width])));
+  const keys=[...widths.keys()];
   // current 是指向实际版本的软链接。先进入版本目录，让 CLI 的入口路径与模块路径一致。
   const cmd='cd /opt/new-story/current && sudo -n -u new-story /opt/new-story/node/bin/node publish.mjs /var/lib/new-story';
   for(const key of keys){
@@ -65,6 +67,13 @@ export async function sendEdition(config,{first=false,send=remote}={}){
     if(hash(bytes)!==key)throw Error('本机插画不完整');
     const reply=await send(host,cmd+' --image '+key,bytes);
     if(reply.key!==key)throw Error('插画回执不符');
+    if(publication.cwebp){
+      const variants=await previews(publication.cwebp,join(dir,'illustrations',key),widths.get(key));
+      for(const {size,digest,data} of variants){
+        const ack=await send(host,cmd+' --image '+digest+' '+key+' '+size,data);
+        if(ack.key!==digest)throw Error('阅读图回执不符');
+      }
+    }
   }
   if(revisionOf(approvedCopy(dir,id))!==revision) throw Error('已有更新的定稿，请重试');
   const packet=JSON.stringify({book,revision,parent:last?.revision??null});

@@ -172,6 +172,15 @@ export async function createStation({dir=defaultData,shelf,origin,icp,companionB
         if (image) {
           const meta=db.illustration(image[1],image[2]);
           if (!meta || !['png','jpeg'].includes(meta.type)) throw notFound();
+          const size=searchParams.get('w');
+          if (['480','800','1120'].includes(size)) {
+            const preview=await readFile(resolve(dir,'illustrations',meta.hash+'-'+size+'.webp')).catch(()=>null);
+            if (preview && preview.toString('ascii',0,4)==='RIFF' && preview.toString('ascii',8,12)==='WEBP'
+                && preview.readUInt32LE(4)+8===preview.length) {
+              res.setHeader('Cache-Control','private, max-age=3600, immutable');
+              return send(200,'image/webp',preview);
+            }
+          }
           const bytes=await readFile(resolve(dir,'illustrations',meta.hash)).catch(()=>null);
           if (!bytes || hash(bytes)!==meta.hash) throw notFound();
           res.setHeader('Cache-Control','private, max-age=3600');
